@@ -6,6 +6,8 @@
 
 **开源应用与侧载雷达 · Open-source app & sideload radar.**
 
+完全开源（AGPL-3.0）· 无需登录 · 数据仅存本地 · 纯净无广告追踪。仅索引公开开源项目，不托管安装包，不提供盗版/侵权软件。
+
 [![Latest Release](https://img.shields.io/github/v/release/capbeard/polaris?filter=ipa-v*&label=Release&color=f5c04f&style=flat-square)](https://github.com/capbeard/polaris/releases/latest)
 [![iOS Unsigned IPA](https://img.shields.io/badge/iOS-Unsigned%20IPA-111827?style=flat-square&logo=apple&logoColor=white)](https://github.com/capbeard/polaris/releases)
 [![Live PWA](https://img.shields.io/badge/PWA-Online-0ea5e9?style=flat-square&logo=cloudflare&logoColor=white)](https://polaris.finn199502.workers.dev/)
@@ -28,13 +30,13 @@
 
 > 已有软件源为什么还要 Polaris？因为它把散落在各个源和 GitHub 的应用**跨源四维聚合搜索**到一处，**收藏即 ETag 实时追更**新版本，找到后**五大签名器一键转签**安装——源只是仓库，Polaris 是雷达。
 
+液态玻璃界面、深浅双色与分体底栏，细节看上方预览图。
 
-1. **液态玻璃视觉与极简排版**：浅色苹果冷灰 `#F2F2F7` + 纯白卡 + 曜石黑 `#111318` 主按钮，深色 `#090B10` + 顶部 `1px` 镜面高光；固定悬浮层采用 `blur(24px) saturate(180%)` 液态玻璃，滚动卡片零模糊滤镜保 `120Hz` 顺滑；单行纯文本元数据 + 无框实心星标 `★`；全新 A+ 极简光学切面北极星图标（含 iOS 18 `Light / Dark / Tinted` 三版）与轻/中分级触觉反馈。
-2. **分体底栏 & 全站四维 Spotlight 搜索**：左侧 3 栏胶囊 Dock（Apple 层级化双层透叠图标）+ 右侧独立正圆液态玻璃搜索按钮，支持 `/` 或 `Cmd/Ctrl+K` 同页唤起并自动聚焦（`Esc` 关闭），一次检索「收藏 / 已订自定义源 / 精选库 / GitHub 公开仓库」四维结果。
-3. **GitHub 开源直链与无限应用库**：精选库支持隐藏装机热度 / 最近更新 / 高星三维内联排序、历史版本懒加载与停更预警；GitHub 搜索结果直出等权卡片，严格按 `owner/repo` 精确去重并支持一键收藏追更与 `.ipa` / `.apk`（`arm64-v8a` 优先）按需解析。
-4. **5 款签名工具分裂转签**：紧凑实心分裂按钮 `[LCSign | ▾]`，支持 **LCSign / Feather / SideStore / AltStore / TrollStore** 一键唤起或长按/下拉切换，未安装自动回退复制直链，可选开启 6 天重签提醒。
-5. **纯浏览器自定义源（支持 `.ipa` / `.apk`）**：零后端、零 CORS 代理；支持 **AltSource / Polaris JSON / TeleStore** 格式；2 个及以上源默认折叠为紧凑概览卡并记忆会话选中源；支持主动「粘贴并添加」（不自动读剪贴板）、关键词检索 GitHub 开源源、iOS 分享扩展导入（支持 JSON 源及 GitHub 仓库）与原生端局域网 / Tailscale `http://` 直连；自定义源可识别 Telegram 来源链接，展开卡片一键直跳 Telegram 客户端原速下载，避免私有源或内网中转限速。
-6. **收藏即追踪、静默降噪与本地备份**：收藏即记录追踪版本 `trackedVersion` 并纳入 ETag `304` 更新雷达（可选配置本地 GitHub Token 提限至 5,000 次/小时）；常态卡片静默降噪、仅在有新版本时显示高亮对比条；支持 `暂停追踪` 全链路静默、`可更新 > 已置顶 > 普通` 三段排序、`标记已更` / `跳过`、`version: 4` JSON 备份恢复；GHProxy 镜像加速默认关闭、按需开启；IPA 原生端启动时静默检查更新，仅在设置页以微红点提示，不打断操作。
+1. **四维聚合搜索 + 反“唯星标论”热度雷达**：收藏 / 自定义源 / 精选库 / GitHub 一次搜全；按发版新鲜度 + 对数星标 + 7 日增速综合推荐，可切换「综合推荐 / 最近更新 / 最多星标」，近期蹿升的黑马有专属标识。
+2. **五大自签工具一键转签**：LCSign / Feather / SideStore / AltStore / TrollStore 一键唤起，未安装自动回退复制直链。
+3. **自定义软件源**：支持 AltSource / Polaris JSON / TeleStore，原生端可直连局域网 / Tailscale `http://` 源；识别 Telegram 来源链接，展开卡片一键直跳客户端原速下载。
+4. **收藏即追更**：收藏自动记版本并省配额核对更新，可暂停追踪降噪；IPA 启动静默查更，收藏与配置可本地 JSON 备份恢复。
+5. **完全开源、纯净无扰**：AGPL-3.0 开源 · 无需登录 · 数据仅存本地 · 无广告追踪，网页 PWA 与 iOS IPA 双形态。
 
 ## 快速上手
 
@@ -68,9 +70,9 @@
 
 ## 页面结构（分体底栏：应用 / 收藏 / 设置 + 全局搜索）
 
-- **应用**（`/`）：极简 `[北极星图标] Polaris` 顶栏、「精选库 / 自定义源」双视图、内联 `按热度 ⌄` 三维排序（热度 / 最近更新 / 高星）与 iOS / 安卓切换；自定义源在 2 个及以上源时默认折叠并记忆会话选中源，保留主动「粘贴并添加」与关键词搜 GitHub 开源源。桌面端（`>=1024px`）双列网格。
+- **应用**（`/`）：极简 `[北极星图标] Polaris` 顶栏、「精选库 / 自定义源」双视图、内联三维排序（综合推荐 / 最近更新 / 最多星标）与 iOS / 安卓切换；自定义源在 2 个及以上源时默认折叠并记忆会话选中源，保留主动「粘贴并添加」与关键词搜 GitHub 开源源。桌面端（`>=1024px`）双列网格。
 - **收藏**（`/favorites`）：单行 2 格紧凑分段条（`全部` / `可更新`）+ 并排 ETag 实时检查更新按钮；支持 `可更新 > 已置顶 > 普通` 三段排序、常态静默降噪、展开行 `暂停追踪` / 恢复、点击版本对比条直看更新日志与 `标记已更` / `跳过` / `全部标为已装`。
-- **设置**（`/settings`）：默认签名工具、镜像下载加速（默认关闭）、内联外观（`浅色 | 深色 | 系统`）与默认首页（`应用 | 收藏`）、本地更新通知与 6 天重签提醒（原生壳）、本地 GitHub Token（进阶）、备份与恢复、Telegram 交流反馈群与 GitHub Issues。
+- **设置**（`/settings`）：偏好与外观、备份与进阶两组，末组精简为 Telegram 交流反馈群、检查更新、关于 Polaris 三行（关于内收纳开源仓库、官方频道、Issues 与协议说明）。
 - **全局搜索浮层**（底栏右侧独立正圆液态玻璃按钮）：同页唤起 Spotlight 式全站搜索弹窗并自动聚焦，一次检索「收藏 / 已订自定义源 / 精选库 / GitHub 公开仓库」四维结果；桌面端支持 `/` 或 `Cmd/Ctrl+K` 打开、`Esc` 关闭。
 
 ## 本地开发与构建
@@ -94,7 +96,7 @@ npm run pipeline:check
 npm run pipeline:sync
 ```
 
-iOS 未签名 IPA 由 `.github/workflows/build-ipa.yml` 在 `macos-latest` 上自动执行 `npx cap sync ios`、`xcodebuild` 无签名构建并发布至 GitHub Releases（推送 `ipa-v*` tag 或手动 `workflow_dispatch` 触发）。
+iOS 未签名 IPA 由 `.github/workflows/build-ipa.yml` 在 `macos-15` 上自动执行 `npx cap sync ios`、`xcodebuild` 无签名构建并发布至 GitHub Releases（推送 `ipa-v*` tag 或手动 `workflow_dispatch` 触发）。
 
 <details>
 <summary>从 v0.2.x 旧版升级迁移说明</summary>
