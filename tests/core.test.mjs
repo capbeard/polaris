@@ -110,9 +110,12 @@ const {
 const { sortAppsByRadar } = await import('@/lib/data');
 const {
   exportBackupJson,
+  getDefaultPrefs,
   getFavorites,
   getGitHubToken,
+  getPrefs,
   importBackupJson,
+  savePrefs,
   setGitHubToken,
   toggleFavorite,
   toggleFavoriteTrackingPaused
@@ -558,5 +561,23 @@ describe('6. 反“唯星标论”热度雷达排序算法（computeRadarScore /
     assert.notEqual(sameDayRun1, nextDay);
     assert.ok(Math.abs(sameDayRun1 - noJitter) <= noJitter * 0.030001);
     assert.ok(Math.abs(nextDay - noJitter) <= noJitter * 0.030001);
+  });
+});
+
+describe('7. 通知与提醒偏好默认值及老用户配置兼容', () => {
+  it('新用户默认关闭应用更新提醒与 6 天重签提醒，老用户已开启配置保持兼容', () => {
+    const defaults = getDefaultPrefs();
+    assert.equal(defaults.localUpdateNotifyEnabled, false);
+    assert.equal(defaults.resignReminderEnabled, false);
+
+    const freshPrefs = getPrefs();
+    assert.equal(freshPrefs.localUpdateNotifyEnabled, false);
+    assert.equal(freshPrefs.resignReminderEnabled, false);
+
+    // 模拟老用户此前已开启两项提醒，确认读写与重新读取不会丢失
+    savePrefs({ localUpdateNotifyEnabled: true, resignReminderEnabled: true });
+    const legacyPrefs = getPrefs();
+    assert.equal(legacyPrefs.localUpdateNotifyEnabled, true);
+    assert.equal(legacyPrefs.resignReminderEnabled, true);
   });
 });

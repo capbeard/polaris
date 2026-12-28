@@ -213,7 +213,7 @@ export function getDefaultPrefs(): UserPrefs {
       channelUrl: '',
       feedbackUrl: ''
     },
-    localUpdateNotifyEnabled: true,
+    localUpdateNotifyEnabled: false,
     resignReminderEnabled: false
   };
 }
@@ -859,11 +859,11 @@ export function getPrefs(): UserPrefs {
     localUpdateNotifyEnabled:
       typeof raw.localUpdateNotifyEnabled === 'boolean'
         ? raw.localUpdateNotifyEnabled
-        : true,
+        : defaults.localUpdateNotifyEnabled,
     resignReminderEnabled:
       typeof raw.resignReminderEnabled === 'boolean'
         ? raw.resignReminderEnabled
-        : false,
+        : defaults.resignReminderEnabled,
     lastSignedAt:
       typeof raw.lastSignedAt === 'string' && raw.lastSignedAt.trim()
         ? raw.lastSignedAt.trim()

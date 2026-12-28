@@ -99,7 +99,7 @@ export async function checkFavoriteUpdatesAndNotify(
     return { checked: false, reason: 'unavailable', updatableTotal: 0, newlyNotified: 0 };
   }
   const prefs = getPrefs();
-  if (prefs.localUpdateNotifyEnabled === false) {
+  if (!prefs.localUpdateNotifyEnabled) {
     return { checked: false, reason: 'disabled', updatableTotal: 0, newlyNotified: 0 };
   }
   if (isChecking) {

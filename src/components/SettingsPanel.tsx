@@ -67,7 +67,7 @@ const InfoLegalModal = lazy(() =>
   import('./me/MeModals').then((m) => ({ default: m.InfoLegalModal }))
 );
 
-type SubmenuKey = 'backup' | null;
+type SubmenuKey = 'backup' | 'notifications' | null;
 
 // Build-time static defaults guarantee zero CLS on first paint (no async row popping)
 const STATIC_SITE_CONFIG = siteConfigJson as SiteConfig;
@@ -592,114 +592,30 @@ export default function SettingsPanel() {
           </div>
         </div>
 
-        {hasLocalNotifyCap && (
-          <>
-            <div className="px-4 py-3" style={{ borderColor: 'var(--polaris-border)' }}>
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-2.5 text-sm font-medium">
-                    <Bell size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-                    <span>本地更新通知</span>
-                  </div>
-                  <div className="text-[11px] pl-[25px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
-                    {lastNotifyCheckAt
-                      ? `启动与每日最多 1 次检查收藏更新（上次 ${formatCacheTimestamp(lastNotifyCheckAt)}）`
-                      : '启动与每日最多 1 次检查收藏更新，同版本不重复提醒'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={prefs.localUpdateNotifyEnabled !== false}
-                  onClick={() => {
-                    void (async () => {
-                      const nextEnabled = prefs.localUpdateNotifyEnabled === false;
-                      if (nextEnabled) {
-                        const perm = await requestLocalNotifyPermission();
-                        if (perm === 'denied') {
-                          showToast('未获得系统通知权限，可在 iOS 设置中开启');
-                        }
-                      }
-                      const next = savePrefs({ localUpdateNotifyEnabled: nextEnabled });
-                      setPrefs(next);
-                      triggerHaptic('selection');
-                      showToast(nextEnabled ? '已开启本地更新通知' : '已关闭本地更新通知');
-                    })();
-                  }}
-                  className="shrink-0 px-3 py-1 rounded-full border text-[11px] font-semibold transition-colors"
-                  style={
-                    prefs.localUpdateNotifyEnabled !== false
-                      ? {
-                          backgroundColor: 'var(--polaris-primary-bg)',
-                          color: 'var(--polaris-primary-fg)',
-                          borderColor: 'var(--polaris-primary-bg)'
-                        }
-                      : {
-                          backgroundColor: 'var(--polaris-surface)',
-                          color: 'var(--polaris-muted)',
-                          borderColor: 'var(--polaris-border)'
-                        }
-                  }
-                >
-                  {prefs.localUpdateNotifyEnabled !== false ? '已开' : '已关'}
-                </button>
-              </div>
-            </div>
-
-            <div className="px-4 py-3" style={{ borderColor: 'var(--polaris-border)' }}>
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-2.5 text-sm font-medium">
-                    <Clock size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-                    <span>6 天重签提醒</span>
-                  </div>
-                  <div className="text-[11px] pl-[25px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
-                    {prefs.lastSignedAt
-                      ? `SideStore / AltStore 续签提醒（上次转签 ${formatCacheTimestamp(prefs.lastSignedAt)}）`
-                      : '面向 SideStore / AltStore 用户，在点击转签 6 天后提醒续签'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={Boolean(prefs.resignReminderEnabled)}
-                  onClick={() => {
-                    void (async () => {
-                      const nextEnabled = !prefs.resignReminderEnabled;
-                      if (nextEnabled) {
-                        const perm = await requestLocalNotifyPermission();
-                        if (perm === 'denied') {
-                          showToast('未获得系统通知权限，可在 iOS 设置中开启');
-                        }
-                      }
-                      const next = savePrefs({ resignReminderEnabled: nextEnabled });
-                      setPrefs(next);
-                      await syncResignReminderSchedule(nextEnabled, next.lastSignedAt);
-                      triggerHaptic('selection');
-                      showToast(nextEnabled ? '已开启 6 天重签提醒' : '已关闭 6 天重签提醒');
-                    })();
-                  }}
-                  className="shrink-0 px-3 py-1 rounded-full border text-[11px] font-semibold transition-colors"
-                  style={
-                    prefs.resignReminderEnabled
-                      ? {
-                          backgroundColor: 'var(--polaris-primary-bg)',
-                          color: 'var(--polaris-primary-fg)',
-                          borderColor: 'var(--polaris-primary-bg)'
-                        }
-                      : {
-                          backgroundColor: 'var(--polaris-surface)',
-                          color: 'var(--polaris-muted)',
-                          borderColor: 'var(--polaris-border)'
-                        }
-                  }
-                >
-                  {prefs.resignReminderEnabled ? '已开' : '已关'}
-                </button>
-              </div>
-            </div>
-          </>
-        )}
+        {hasLocalNotifyCap && (() => {
+          const notifyEnabledCount =
+            (prefs.localUpdateNotifyEnabled ? 1 : 0) + (prefs.resignReminderEnabled ? 1 : 0);
+          return (
+            <button
+              type="button"
+              onClick={() => setActiveSubmenu('notifications')}
+              className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left"
+              style={{ borderColor: 'var(--polaris-border)' }}
+            >
+              <span className="inline-flex items-center gap-2.5 min-w-0">
+                <Bell size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+                <span className="font-medium text-sm">通知与提醒</span>
+              </span>
+              <span
+                className="inline-flex items-center gap-1.5 shrink-0 polaris-num"
+                style={{ color: 'var(--polaris-muted)' }}
+              >
+                <span>{notifyEnabledCount > 0 ? `已开启 ${notifyEnabledCount} 项` : '未开启'}</span>
+                <ChevronRight size={14} />
+              </span>
+            </button>
+          );
+        })()}
       </section>
 
       {/* 第 2 组（数据与进阶）：备份与恢复 -> 进阶（GitHub Token） */}
@@ -980,7 +896,9 @@ export default function SettingsPanel() {
               className="flex items-center justify-between gap-2 pb-2.5 border-b"
               style={{ borderColor: 'var(--polaris-border)' }}
             >
-              <h3 className="text-sm font-semibold">备份与恢复</h3>
+              <h3 className="text-sm font-semibold">
+                {activeSubmenu === 'notifications' ? '通知与提醒' : '备份与恢复'}
+              </h3>
               <button
                 type="button"
                 aria-label="关闭"
@@ -995,6 +913,129 @@ export default function SettingsPanel() {
                 <X size={15} />
               </button>
             </div>
+
+            {activeSubmenu === 'notifications' && (
+              <div
+                className="rounded-2xl border divide-y text-xs overflow-hidden"
+                style={{
+                  backgroundColor: 'var(--polaris-surface)',
+                  borderColor: 'var(--polaris-border)'
+                }}
+              >
+                <div className="px-3.5 py-3.5" style={{ borderColor: 'var(--polaris-border)' }}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2 text-sm font-medium">
+                        <Bell size={14} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+                        <span>应用更新提醒</span>
+                      </div>
+                      <p
+                        className="text-[11px] pl-[22px] leading-relaxed"
+                        style={{ color: 'var(--polaris-muted)' }}
+                      >
+                        {lastNotifyCheckAt
+                          ? `开启后每日检查收藏应用更新（上次 ${formatCacheTimestamp(lastNotifyCheckAt)}）`
+                          : '开启后每日检查收藏应用更新，同版本不重复打扰'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="应用更新提醒"
+                      aria-checked={Boolean(prefs.localUpdateNotifyEnabled)}
+                      onClick={() => {
+                        void (async () => {
+                          const nextEnabled = !prefs.localUpdateNotifyEnabled;
+                          if (nextEnabled) {
+                            const perm = await requestLocalNotifyPermission();
+                            if (perm === 'denied') {
+                              showToast('未获得系统通知权限，可在 iOS 设置中开启');
+                            }
+                          }
+                          const next = savePrefs({ localUpdateNotifyEnabled: nextEnabled });
+                          setPrefs(next);
+                          triggerHaptic('selection');
+                          showToast(nextEnabled ? '已开启应用更新提醒' : '已关闭应用更新提醒');
+                        })();
+                      }}
+                      className="shrink-0 px-3 py-1 rounded-full border text-[11px] font-semibold transition-colors polaris-btn-press"
+                      style={
+                        prefs.localUpdateNotifyEnabled
+                          ? {
+                              backgroundColor: 'var(--polaris-primary-bg)',
+                              color: 'var(--polaris-primary-fg)',
+                              borderColor: 'var(--polaris-primary-bg)'
+                            }
+                          : {
+                              backgroundColor: 'var(--polaris-card)',
+                              color: 'var(--polaris-muted)',
+                              borderColor: 'var(--polaris-border)'
+                            }
+                      }
+                    >
+                      {prefs.localUpdateNotifyEnabled ? '已开' : '已关'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="px-3.5 py-3.5" style={{ borderColor: 'var(--polaris-border)' }}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2 text-sm font-medium">
+                        <Clock size={14} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+                        <span>6 天重签提醒</span>
+                      </div>
+                      <p
+                        className="text-[11px] pl-[22px] leading-relaxed"
+                        style={{ color: 'var(--polaris-muted)' }}
+                      >
+                        {prefs.lastSignedAt
+                          ? `适用于 SideStore / AltStore 免费 7 天签名（上次转签 ${formatCacheTimestamp(prefs.lastSignedAt)}）`
+                          : '适用于 SideStore / AltStore 免费 7 天签名'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="6 天重签提醒"
+                      aria-checked={Boolean(prefs.resignReminderEnabled)}
+                      onClick={() => {
+                        void (async () => {
+                          const nextEnabled = !prefs.resignReminderEnabled;
+                          if (nextEnabled) {
+                            const perm = await requestLocalNotifyPermission();
+                            if (perm === 'denied') {
+                              showToast('未获得系统通知权限，可在 iOS 设置中开启');
+                            }
+                          }
+                          const next = savePrefs({ resignReminderEnabled: nextEnabled });
+                          setPrefs(next);
+                          await syncResignReminderSchedule(nextEnabled, next.lastSignedAt);
+                          triggerHaptic('selection');
+                          showToast(nextEnabled ? '已开启 6 天重签提醒' : '已关闭 6 天重签提醒');
+                        })();
+                      }}
+                      className="shrink-0 px-3 py-1 rounded-full border text-[11px] font-semibold transition-colors polaris-btn-press"
+                      style={
+                        prefs.resignReminderEnabled
+                          ? {
+                              backgroundColor: 'var(--polaris-primary-bg)',
+                              color: 'var(--polaris-primary-fg)',
+                              borderColor: 'var(--polaris-primary-bg)'
+                            }
+                          : {
+                              backgroundColor: 'var(--polaris-card)',
+                              color: 'var(--polaris-muted)',
+                              borderColor: 'var(--polaris-border)'
+                            }
+                      }
+                    >
+                      {prefs.resignReminderEnabled ? '已开' : '已关'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {activeSubmenu === 'backup' && (
               <div className="space-y-3 text-xs">

@@ -46,7 +46,9 @@ declare global {
   }
 }
 
-const CATALOG_PAGE_SIZE = 20;
+type SearchScope = 'local' | 'github';
+
+const LOCAL_GROUP_PREVIEW_LIMIT = 5;
 
 function isValidAppCategory(cat?: string): cat is AppCategory {
   return (
@@ -121,7 +123,12 @@ function buildFallbackAppEntry(fav: FavoriteRecord): AppEntry {
 export default function GlobalSearchModal() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [catalogLimit, setCatalogLimit] = useState(CATALOG_PAGE_SIZE);
+  const [searchScope, setSearchScope] = useState<SearchScope>('local');
+  const [expandedGroups, setExpandedGroups] = useState<{
+    fav: boolean;
+    custom: boolean;
+    catalog: boolean;
+  }>({ fav: false, custom: false, catalog: false });
   const [prefs, setPrefs] = useState<UserPrefs>(() => getDefaultPrefs());
   const [siteConfig, setSiteConfig] = useState<SiteConfig | null>(null);
   const [favorites, setFavorites] = useState<FavoriteRecord[]>([]);
@@ -178,13 +185,18 @@ export default function GlobalSearchModal() {
     }
   }, [catalogLoaded]);
 
+  const resetLocalExpansion = useCallback(() => {
+    setExpandedGroups({ fav: false, custom: false, catalog: false });
+  }, []);
+
   const closeModal = useCallback(() => {
     ghReqIdRef.current += 1;
     setOpen(false);
+    setSearchScope('local');
     setGhState(null);
     setShowLowRelGh(false);
-    setCatalogLimit(CATALOG_PAGE_SIZE);
-  }, []);
+    resetLocalExpansion();
+  }, [resetLocalExpansion]);
 
   const openModalSync = useCallback(
     (opts?: { initialQuery?: string }) => {
@@ -193,13 +205,16 @@ export default function GlobalSearchModal() {
         if (typeof opts?.initialQuery === 'string') {
           setQuery(opts.initialQuery);
         }
-        setCatalogLimit(CATALOG_PAGE_SIZE);
+        setSearchScope('local');
+        setGhState(null);
+        setShowLowRelGh(false);
+        resetLocalExpansion();
         setOpen(true);
       });
       inputRef.current?.focus();
       void ensureCatalogsLoaded();
     },
-    [syncLocal, ensureCatalogsLoaded]
+    [syncLocal, ensureCatalogsLoaded, resetLocalExpansion]
   );
 
   useEffect(() => {
@@ -213,8 +228,10 @@ export default function GlobalSearchModal() {
       setOpen((prev) => {
         if (!prev) return prev;
         ghReqIdRef.current += 1;
+        setSearchScope('local');
         setGhState(null);
         setShowLowRelGh(false);
+        resetLocalExpansion();
         return false;
       });
     };
@@ -242,7 +259,7 @@ export default function GlobalSearchModal() {
       window.removeEventListener('polaris:escape', onEsc);
       triggerBtn?.removeEventListener('click', onTriggerClick);
     };
-  }, [syncLocal, openModalSync]);
+  }, [syncLocal, openModalSync, resetLocalExpansion]);
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -285,6 +302,7 @@ export default function GlobalSearchModal() {
       const q = (overrideQuery ?? query).trim();
       if (!q) return;
       const reqId = ++ghReqIdRef.current;
+      setSearchScope('github');
       setShowLowRelGh(false);
       setGhState({ loading: true, query: q, items: [] });
       const res = await searchGitHubRepos(q, platform);
@@ -460,8 +478,11 @@ export default function GlobalSearchModal() {
     });
   }, [trimmedQuery, platform, iosApps, androidApps]);
 
-  const hasLocalResults =
-    favoriteMatches.length > 0 || customSourceMatches.length > 0 || catalogMatches.length > 0;
+  const localTotalCount =
+    favoriteMatches.length + customSourceMatches.length + catalogMatches.length;
+  const hasLocalResults = localTotalCount > 0;
+  const ghActiveCount =
+    ghState && !ghState.loading && ghState.query === query.trim() ? ghState.items.length : null;
 
   if (!open) return null;
 
@@ -480,81 +501,148 @@ export default function GlobalSearchModal() {
       >
         {/* 顶部液态玻璃搜索栏（仅固定头层使用 backdrop-filter，保证列表 120Hz 滚动） */}
         <div
-          className="polaris-glass shrink-0 border-b px-4 pb-3"
+          className="polaris-glass shrink-0 border-b px-4 pb-2.5"
           style={{
             borderColor: 'var(--polaris-glass-border)',
             paddingTop: 'calc(0.75rem + env(safe-area-inset-top))'
           }}
         >
-          <div className="mx-auto w-full max-w-[480px] lg:max-w-[880px] flex items-center gap-2.5">
-            <form
-              className="relative flex-1 min-w-0"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleGitHubSearch();
+          <div className="mx-auto w-full max-w-[480px] lg:max-w-[880px] space-y-2">
+            <div className="flex items-center gap-2.5">
+              <form
+                className="relative flex-1 min-w-0"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleGitHubSearch();
+                }}
+              >
+                <Search
+                  size={16}
+                  strokeWidth={2}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{ color: 'var(--polaris-muted)' }}
+                />
+                <input
+                  ref={inputRef}
+                  type="search"
+                  enterKeyHint="search"
+                  autoComplete="off"
+                  value={query}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setQuery(next);
+                    resetLocalExpansion();
+                    if (!next.trim()) {
+                      ghReqIdRef.current += 1;
+                      setSearchScope('local');
+                      setGhState(null);
+                      setShowLowRelGh(false);
+                    }
+                  }}
+                  placeholder="搜应用、软件源或 GitHub"
+                  className="w-full h-10 pl-10 pr-9 rounded-2xl border text-[16px] lg:text-sm outline-none"
+                  style={{
+                    backgroundColor: 'var(--polaris-card)',
+                    borderColor: 'var(--polaris-border)',
+                    color: 'var(--polaris-text)'
+                  }}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    aria-label="清空搜索"
+                    onClick={() => {
+                      ghReqIdRef.current += 1;
+                      setQuery('');
+                      setSearchScope('local');
+                      setGhState(null);
+                      setShowLowRelGh(false);
+                      resetLocalExpansion();
+                      inputRef.current?.focus();
+                    }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full inline-flex items-center justify-center polaris-btn-press"
+                    style={{
+                      backgroundColor: 'var(--polaris-pill)',
+                      color: 'var(--polaris-muted)'
+                    }}
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </form>
+
+              <button
+                type="button"
+                onClick={closeModal}
+                className="shrink-0 px-2 py-2 text-sm font-medium whitespace-nowrap polaris-btn-press"
+                style={{ color: 'var(--polaris-text)' }}
+              >
+                取消
+              </button>
+            </div>
+
+            {/* 轻量作用域切换栏：本地 | GitHub */}
+            <div
+              role="tablist"
+              aria-label="搜索范围"
+              className="grid grid-cols-2 p-0.5 rounded-xl border"
+              style={{
+                backgroundColor: 'var(--polaris-segment-track-bg)',
+                borderColor: 'var(--polaris-border)'
               }}
             >
-              <Search
-                size={16}
-                strokeWidth={2}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                style={{ color: 'var(--polaris-muted)' }}
-              />
-              <input
-                ref={inputRef}
-                type="search"
-                enterKeyHint="search"
-                autoComplete="off"
-                value={query}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setQuery(next);
-                  setCatalogLimit(CATALOG_PAGE_SIZE);
-                  if (!next.trim()) {
-                    ghReqIdRef.current += 1;
-                    setGhState(null);
-                    setShowLowRelGh(false);
+              {(
+                [
+                  {
+                    id: 'local' as const,
+                    label: '本地',
+                    count: trimmedQuery ? localTotalCount : null
+                  },
+                  {
+                    id: 'github' as const,
+                    label: 'GitHub',
+                    count: ghActiveCount
                   }
-                }}
-                placeholder="搜应用、软件源或 GitHub"
-                className="w-full h-10 pl-10 pr-9 rounded-2xl border text-[16px] lg:text-sm outline-none"
-                style={{
-                  backgroundColor: 'var(--polaris-card)',
-                  borderColor: 'var(--polaris-border)',
-                  color: 'var(--polaris-text)'
-                }}
-              />
-              {query && (
-                <button
-                  type="button"
-                  aria-label="清空搜索"
-                  onClick={() => {
-                    ghReqIdRef.current += 1;
-                    setQuery('');
-                    setGhState(null);
-                    setShowLowRelGh(false);
-                    setCatalogLimit(CATALOG_PAGE_SIZE);
-                    inputRef.current?.focus();
-                  }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full inline-flex items-center justify-center polaris-btn-press"
-                  style={{
-                    backgroundColor: 'var(--polaris-pill)',
-                    color: 'var(--polaris-muted)'
-                  }}
-                >
-                  <X size={11} />
-                </button>
-              )}
-            </form>
-
-            <button
-              type="button"
-              onClick={closeModal}
-              className="shrink-0 px-2 py-2 text-sm font-medium whitespace-nowrap polaris-btn-press"
-              style={{ color: 'var(--polaris-text)' }}
-            >
-              取消
-            </button>
+                ]
+              ).map((tab) => {
+                const active = searchScope === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      if (searchScope === tab.id) return;
+                      triggerHaptic('selection');
+                      setSearchScope(tab.id);
+                    }}
+                    className="h-8 rounded-[10px] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all polaris-btn-press polaris-num"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--polaris-segment-active-bg)',
+                            color: 'var(--polaris-segment-active-fg)',
+                            boxShadow: 'var(--polaris-segment-active-shadow)'
+                          }
+                        : { color: 'var(--polaris-muted)' }
+                    }
+                  >
+                    <span>{tab.label}</span>
+                    {tab.count !== null && tab.count > 0 && (
+                      <span
+                        className="text-[11px] font-medium"
+                        style={{
+                          color: active ? 'var(--polaris-segment-active-sub)' : 'var(--polaris-muted)'
+                        }}
+                      >
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -569,277 +657,362 @@ export default function GlobalSearchModal() {
                 className="text-center text-xs py-12"
                 style={{ color: 'var(--polaris-muted)' }}
               >
-                输入应用名、作者或关键词，一次检索收藏、自定义源、精选库与 GitHub
+                输入应用名、作者或关键词，检索收藏、自定义源、精选库或切换搜 GitHub
               </p>
             )}
 
-            {trimmedQuery && (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                  {catalogLoading && !hasLocalResults ? '正在加载精选库…' : '回车或点击右侧检索 GitHub 开源仓库'}
-                </span>
-                <button
-                  type="button"
-                  disabled={ghState?.loading}
-                  onClick={() => void handleGitHubSearch()}
-                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold polaris-btn-press disabled:opacity-60"
-                  style={{
-                    backgroundColor: 'var(--polaris-primary-bg)',
-                    color: 'var(--polaris-primary-fg)'
-                  }}
-                >
-                  <Search size={12} />
-                  <span>{ghState?.loading ? '搜索中…' : '搜 GitHub'}</span>
-                </button>
-              </div>
-            )}
-
-            {/* 分组 1：收藏 */}
-            {favoriteMatches.length > 0 && (
-              <section className="space-y-2.5">
-                <div className="flex items-center justify-between px-0.5 text-xs">
-                  <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                    收藏
-                  </h2>
-                  <span className="polaris-num" style={{ color: 'var(--polaris-muted)' }}>
-                    {favoriteMatches.length} 项
+            {/* 本地作用域视图 */}
+            {searchScope === 'local' && trimmedQuery && (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
+                    {catalogLoading && !hasLocalResults
+                      ? '正在加载精选库…'
+                      : hasLocalResults
+                        ? `本地命中 ${localTotalCount} 项 · 没找到可搜 GitHub`
+                        : '回车或点击右侧检索 GitHub 开源仓库'}
                   </span>
-                </div>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
-                  {favoriteMatches.map(({ fav, app, repoKey }) => (
-                    <AppCard
-                      key={`fav:${fav.canonicalId}`}
-                      app={app}
-                      prefs={prefs}
-                      siteConfig={siteConfig}
-                      favorites={favorites}
-                      showCategoryBadge
-                      showPlatformBadge
-                      showDownloadedBanner
-                      liveReleaseNotes={repoKey ? liveReleases[repoKey]?.releaseBody : undefined}
-                      isPopping={popId === app.canonicalId}
-                      onToggleFavorite={handleToggleFav}
-                      onCopy={(text, msg) => void copyText(text, msg)}
-                      onToast={setToastMsg}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* 分组 2：已订自定义源 */}
-            {customSourceMatches.length > 0 && (
-              <section className="space-y-2.5">
-                <div className="flex items-center justify-between px-0.5 text-xs">
-                  <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                    已订自定义源
-                  </h2>
-                  <span className="polaris-num" style={{ color: 'var(--polaris-muted)' }}>
-                    {customSourceMatches.length} 项
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
-                  {customSourceMatches.map((entry) => (
-                    <AppCard
-                      key={`cs:${entry.key}`}
-                      app={entry.app}
-                      prefs={prefs}
-                      siteConfig={siteConfig}
-                      favorites={favorites}
-                      sourceBadgeLabel={entry.sourceName}
-                      showCategoryBadge
-                      showPlatformBadge
-                      isPopping={popId === entry.app.canonicalId}
-                      onToggleFavorite={handleToggleFav}
-                      onCopy={(text, msg) => void copyText(text, msg)}
-                      onToast={setToastMsg}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* 分组 3：精选库 */}
-            {catalogMatches.length > 0 && (
-              <section className="space-y-2.5">
-                <div className="flex items-center justify-between px-0.5 text-xs">
-                  <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                    精选库
-                  </h2>
-                  <span className="polaris-num" style={{ color: 'var(--polaris-muted)' }}>
-                    {catalogMatches.length} 项
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
-                  {catalogMatches.slice(0, catalogLimit).map((app) => (
-                    <AppCard
-                      key={`cat:${app.canonicalId}`}
-                      app={app}
-                      prefs={prefs}
-                      siteConfig={siteConfig}
-                      favorites={favorites}
-                      showCategoryBadge
-                      showPlatformBadge
-                      isPopping={popId === app.canonicalId}
-                      onToggleFavorite={handleToggleFav}
-                      onCopy={(text, msg) => void copyText(text, msg)}
-                      onToast={setToastMsg}
-                    />
-                  ))}
-                </div>
-                {catalogMatches.length > catalogLimit && (
                   <button
                     type="button"
-                    onClick={() => setCatalogLimit((prev) => prev + CATALOG_PAGE_SIZE)}
-                    className="w-full py-2 rounded-2xl border text-xs font-medium polaris-btn-press"
+                    disabled={ghState?.loading}
+                    onClick={() => void handleGitHubSearch()}
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold polaris-btn-press disabled:opacity-60"
                     style={{
-                      backgroundColor: 'var(--polaris-card)',
-                      borderColor: 'var(--polaris-border)',
-                      color: 'var(--polaris-muted)'
+                      backgroundColor: 'var(--polaris-primary-bg)',
+                      color: 'var(--polaris-primary-fg)'
                     }}
                   >
-                    展开更多精选应用（已显示 {Math.min(catalogLimit, catalogMatches.length)} / {catalogMatches.length}）
+                    <Search size={12} />
+                    <span>{ghState?.loading ? '搜索中…' : '搜 GitHub'}</span>
                   </button>
-                )}
-              </section>
-            )}
-
-            {/* 分组 4：GitHub 公开仓库 */}
-            {ghState && (
-              <section className="space-y-2.5 overflow-x-hidden">
-                <div className="flex items-center justify-between gap-2 px-0.5 text-xs min-w-0">
-                  <h2 className="font-semibold truncate min-w-0" style={{ color: 'var(--polaris-text)' }}>
-                    GitHub 公开仓库
-                    {ghState.fromCache ? '（缓存）' : ''}
-                  </h2>
-                  <span className="shrink-0 polaris-num" style={{ color: 'var(--polaris-muted)' }}>
-                    {ghState.loading ? '检索中…' : `${ghState.items.length} 项`}
-                  </span>
                 </div>
 
-                {ghState.loading && (
-                  <p className="text-xs px-0.5" style={{ color: 'var(--polaris-muted)' }}>
-                    正在直连 GitHub 检索仓库并检查最新 Release 资产…
-                  </p>
-                )}
+                {/* 分组 1：收藏 */}
+                {favoriteMatches.length > 0 && (() => {
+                  const visible = expandedGroups.fav
+                    ? favoriteMatches
+                    : favoriteMatches.slice(0, LOCAL_GROUP_PREVIEW_LIMIT);
+                  const remaining = favoriteMatches.length - visible.length;
+                  return (
+                    <section className="space-y-2.5">
+                      <div className="flex items-center justify-between px-0.5 text-xs">
+                        <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                          收藏
+                        </h2>
+                        <span className="polaris-num" style={{ color: 'var(--polaris-muted)' }}>
+                          {favoriteMatches.length} 项
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
+                        {visible.map(({ fav, app, repoKey }) => (
+                          <AppCard
+                            key={`fav:${fav.canonicalId}`}
+                            app={app}
+                            prefs={prefs}
+                            siteConfig={siteConfig}
+                            favorites={favorites}
+                            showCategoryBadge
+                            showPlatformBadge
+                            showDownloadedBanner
+                            liveReleaseNotes={repoKey ? liveReleases[repoKey]?.releaseBody : undefined}
+                            isPopping={popId === app.canonicalId}
+                            onToggleFavorite={handleToggleFav}
+                            onCopy={(text, msg) => void copyText(text, msg)}
+                            onToast={setToastMsg}
+                          />
+                        ))}
+                      </div>
+                      {remaining > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedGroups((prev) => ({ ...prev, fav: true }))}
+                          className="w-full py-2 rounded-2xl border text-xs font-medium polaris-btn-press"
+                          style={{
+                            backgroundColor: 'var(--polaris-card)',
+                            borderColor: 'var(--polaris-border)',
+                            color: 'var(--polaris-muted)'
+                          }}
+                        >
+                          展开其余 {remaining} 项
+                        </button>
+                      )}
+                    </section>
+                  );
+                })()}
 
-                {!ghState.loading && ghState.errorMsg && (
-                  <div className="polaris-card border p-4 space-y-2 text-xs">
-                    <p style={{ color: 'var(--polaris-muted)' }}>{ghState.errorMsg}</p>
-                    {ghState.fallbackUrl && (
-                      <a
-                        href={ghState.fallbackUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium polaris-btn-press"
-                        style={{
-                          backgroundColor: 'var(--polaris-action-bg)',
-                          color: 'var(--polaris-text)'
-                        }}
-                      >
-                        <span>前往 GitHub 网页搜索</span>
-                        <ExternalLink size={12} />
-                      </a>
-                    )}
+                {/* 分组 2：已订自定义源 */}
+                {customSourceMatches.length > 0 && (() => {
+                  const visible = expandedGroups.custom
+                    ? customSourceMatches
+                    : customSourceMatches.slice(0, LOCAL_GROUP_PREVIEW_LIMIT);
+                  const remaining = customSourceMatches.length - visible.length;
+                  return (
+                    <section className="space-y-2.5">
+                      <div className="flex items-center justify-between px-0.5 text-xs">
+                        <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                          已订自定义源
+                        </h2>
+                        <span className="polaris-num" style={{ color: 'var(--polaris-muted)' }}>
+                          {customSourceMatches.length} 项
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
+                        {visible.map((entry) => (
+                          <AppCard
+                            key={`cs:${entry.key}`}
+                            app={entry.app}
+                            prefs={prefs}
+                            siteConfig={siteConfig}
+                            favorites={favorites}
+                            sourceBadgeLabel={entry.sourceName}
+                            showCategoryBadge
+                            showPlatformBadge
+                            isPopping={popId === entry.app.canonicalId}
+                            onToggleFavorite={handleToggleFav}
+                            onCopy={(text, msg) => void copyText(text, msg)}
+                            onToast={setToastMsg}
+                          />
+                        ))}
+                      </div>
+                      {remaining > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedGroups((prev) => ({ ...prev, custom: true }))}
+                          className="w-full py-2 rounded-2xl border text-xs font-medium polaris-btn-press"
+                          style={{
+                            backgroundColor: 'var(--polaris-card)',
+                            borderColor: 'var(--polaris-border)',
+                            color: 'var(--polaris-muted)'
+                          }}
+                        >
+                          展开其余 {remaining} 项
+                        </button>
+                      )}
+                    </section>
+                  );
+                })()}
+
+                {/* 分组 3：精选库 */}
+                {catalogMatches.length > 0 && (() => {
+                  const visible = expandedGroups.catalog
+                    ? catalogMatches
+                    : catalogMatches.slice(0, LOCAL_GROUP_PREVIEW_LIMIT);
+                  const remaining = catalogMatches.length - visible.length;
+                  return (
+                    <section className="space-y-2.5">
+                      <div className="flex items-center justify-between px-0.5 text-xs">
+                        <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                          精选库
+                        </h2>
+                        <span className="polaris-num" style={{ color: 'var(--polaris-muted)' }}>
+                          {catalogMatches.length} 项
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
+                        {visible.map((app) => (
+                          <AppCard
+                            key={`cat:${app.canonicalId}`}
+                            app={app}
+                            prefs={prefs}
+                            siteConfig={siteConfig}
+                            favorites={favorites}
+                            showCategoryBadge
+                            showPlatformBadge
+                            isPopping={popId === app.canonicalId}
+                            onToggleFavorite={handleToggleFav}
+                            onCopy={(text, msg) => void copyText(text, msg)}
+                            onToast={setToastMsg}
+                          />
+                        ))}
+                      </div>
+                      {remaining > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedGroups((prev) => ({ ...prev, catalog: true }))}
+                          className="w-full py-2 rounded-2xl border text-xs font-medium polaris-btn-press"
+                          style={{
+                            backgroundColor: 'var(--polaris-card)',
+                            borderColor: 'var(--polaris-border)',
+                            color: 'var(--polaris-muted)'
+                          }}
+                        >
+                          展开其余 {remaining} 项
+                        </button>
+                      )}
+                    </section>
+                  );
+                })()}
+
+                {!catalogLoading && !hasLocalResults && (
+                  <div
+                    className="polaris-card border p-6 text-center space-y-3 text-xs"
+                    style={{ color: 'var(--polaris-muted)' }}
+                  >
+                    <p className="font-medium" style={{ color: 'var(--polaris-text)' }}>
+                      本地暂未找到匹配「{query.trim()}」的应用
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleGitHubSearch()}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold polaris-btn-press"
+                      style={{
+                        backgroundColor: 'var(--polaris-primary-bg)',
+                        color: 'var(--polaris-primary-fg)'
+                      }}
+                    >
+                      <Search size={12} />
+                      <span>在 GitHub 搜索「{query.trim()}」</span>
+                    </button>
                   </div>
                 )}
+              </>
+            )}
 
-                {!ghState.loading && !ghState.errorMsg && ghState.items.length === 0 && (
-                  <p className="text-xs px-0.5" style={{ color: 'var(--polaris-muted)' }}>
-                    未在 GitHub 检索到相关开源仓库。
+            {/* GitHub 作用域视图：首行直接展示加载态与仓库结果 */}
+            {searchScope === 'github' && (
+              <>
+                {!trimmedQuery ? (
+                  <p
+                    className="text-center text-xs py-12"
+                    style={{ color: 'var(--polaris-muted)' }}
+                  >
+                    输入关键词后点击「搜 GitHub」或按回车检索开源仓库
                   </p>
-                )}
+                ) : !ghState || ghState.query !== query.trim() ? (
+                  <div
+                    className="polaris-card border p-6 text-center space-y-3 text-xs"
+                    style={{ color: 'var(--polaris-muted)' }}
+                  >
+                    <p className="font-medium" style={{ color: 'var(--polaris-text)' }}>
+                      准备在 GitHub 公开仓库中搜索「{query.trim()}」
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleGitHubSearch()}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold polaris-btn-press"
+                      style={{
+                        backgroundColor: 'var(--polaris-primary-bg)',
+                        color: 'var(--polaris-primary-fg)'
+                      }}
+                    >
+                      <Search size={12} />
+                      <span>搜 GitHub</span>
+                    </button>
+                  </div>
+                ) : (
+                  <section className="space-y-2.5 overflow-x-hidden">
+                    <div className="flex items-center justify-between gap-2 px-0.5 text-xs min-w-0">
+                      <h2 className="font-semibold truncate min-w-0" style={{ color: 'var(--polaris-text)' }}>
+                        GitHub 公开仓库
+                        {ghState.fromCache ? '（缓存）' : ''}
+                      </h2>
+                      <span className="shrink-0 polaris-num" style={{ color: 'var(--polaris-muted)' }}>
+                        {ghState.loading ? '检索中…' : `${ghState.items.length} 项`}
+                      </span>
+                    </div>
 
-                {!ghState.loading && ghState.items.length > 0 && (() => {
-                  const primaryHits = ghState.items.filter((i) => !i.isLowRelevance);
-                  const lowRelHits = ghState.items.filter((i) => i.isLowRelevance);
-                  const hasMixedGhPlatforms =
-                    ghState.items.some((i) => i.hasIpa || i.assetKind === 'ipa') &&
-                    ghState.items.some((i) => i.hasApk || i.assetKind === 'apk');
-                  const renderHit = (hit: GitHubRepoHit) => {
-                    const hitApp = githubHitToAppEntry(hit, platform);
-                    return (
-                      <AppCard
-                        key={`gh:${hit.id}`}
-                        app={hitApp}
-                        prefs={prefs}
-                        siteConfig={siteConfig}
-                        favorites={favorites}
-                        showCategoryBadge={false}
-                        showPlatformBadge={hasMixedGhPlatforms || Boolean(hit.hasIpa && hit.hasApk)}
-                        isPopping={popId === hitApp.canonicalId}
-                        onExpandInspect={hit.inspected ? undefined : () => handleInspectGhHit(hit)}
-                        onToggleFavorite={handleToggleFav}
-                        onCopy={(text, msg) => void copyText(text, msg)}
-                        onToast={setToastMsg}
-                      />
-                    );
-                  };
+                    {ghState.loading && (
+                      <p className="text-xs px-0.5" style={{ color: 'var(--polaris-muted)' }}>
+                        正在直连 GitHub 检索仓库并检查最新 Release 资产…
+                      </p>
+                    )}
 
-                  return (
-                    <div className="space-y-2.5 min-w-0">
-                      {primaryHits.length === 0 ? (
-                        <p className="text-xs px-0.5" style={{ color: 'var(--polaris-muted)' }}>
-                          未找到直接匹配的移动端应用仓库，已折叠 {lowRelHits.length} 个工具类仓库。
-                        </p>
-                      ) : (
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
-                          {primaryHits.map(renderHit)}
-                        </div>
-                      )}
-                      {lowRelHits.length > 0 && (
-                        <div className="space-y-2">
-                          <button
-                            type="button"
-                            onClick={() => setShowLowRelGh((prev) => !prev)}
-                            className="w-full inline-flex items-center justify-center gap-1 py-1.5 rounded-xl border text-[11px] font-medium polaris-btn-press"
+                    {!ghState.loading && ghState.errorMsg && (
+                      <div className="polaris-card border p-4 space-y-2 text-xs">
+                        <p style={{ color: 'var(--polaris-muted)' }}>{ghState.errorMsg}</p>
+                        {ghState.fallbackUrl && (
+                          <a
+                            href={ghState.fallbackUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium polaris-btn-press"
                             style={{
-                              backgroundColor: 'var(--polaris-card)',
-                              borderColor: 'var(--polaris-border)',
-                              color: 'var(--polaris-muted)'
+                              backgroundColor: 'var(--polaris-action-bg)',
+                              color: 'var(--polaris-text)'
                             }}
                           >
-                            <span>
-                              {showLowRelGh
-                                ? `收起 ${lowRelHits.length} 个非安装包 / 工具类仓库`
-                                : `查看 ${lowRelHits.length} 个非安装包 / 工具类仓库`}
-                            </span>
-                            {showLowRelGh ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                          </button>
-                          {showLowRelGh && (
+                            <span>前往 GitHub 网页搜索</span>
+                            <ExternalLink size={12} />
+                          </a>
+                        )}
+                      </div>
+                    )}
+
+                    {!ghState.loading && !ghState.errorMsg && ghState.items.length === 0 && (
+                      <p className="text-xs px-0.5" style={{ color: 'var(--polaris-muted)' }}>
+                        未在 GitHub 检索到相关开源仓库。
+                      </p>
+                    )}
+
+                    {!ghState.loading && ghState.items.length > 0 && (() => {
+                      const primaryHits = ghState.items.filter((i) => !i.isLowRelevance);
+                      const lowRelHits = ghState.items.filter((i) => i.isLowRelevance);
+                      const hasMixedGhPlatforms =
+                        ghState.items.some((i) => i.hasIpa || i.assetKind === 'ipa') &&
+                        ghState.items.some((i) => i.hasApk || i.assetKind === 'apk');
+                      const renderHit = (hit: GitHubRepoHit) => {
+                        const hitApp = githubHitToAppEntry(hit, platform);
+                        return (
+                          <AppCard
+                            key={`gh:${hit.id}`}
+                            app={hitApp}
+                            prefs={prefs}
+                            siteConfig={siteConfig}
+                            favorites={favorites}
+                            showCategoryBadge={false}
+                            showPlatformBadge={hasMixedGhPlatforms || Boolean(hit.hasIpa && hit.hasApk)}
+                            isPopping={popId === hitApp.canonicalId}
+                            onExpandInspect={hit.inspected ? undefined : () => handleInspectGhHit(hit)}
+                            onToggleFavorite={handleToggleFav}
+                            onCopy={(text, msg) => void copyText(text, msg)}
+                            onToast={setToastMsg}
+                          />
+                        );
+                      };
+
+                      return (
+                        <div className="space-y-2.5 min-w-0">
+                          {primaryHits.length === 0 ? (
+                            <p className="text-xs px-0.5" style={{ color: 'var(--polaris-muted)' }}>
+                              未找到直接匹配的移动端应用仓库，已折叠 {lowRelHits.length} 个工具类仓库。
+                            </p>
+                          ) : (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
-                              {lowRelHits.map(renderHit)}
+                              {primaryHits.map(renderHit)}
+                            </div>
+                          )}
+                          {lowRelHits.length > 0 && (
+                            <div className="space-y-2">
+                              <button
+                                type="button"
+                                onClick={() => setShowLowRelGh((prev) => !prev)}
+                                className="w-full inline-flex items-center justify-center gap-1 py-1.5 rounded-xl border text-[11px] font-medium polaris-btn-press"
+                                style={{
+                                  backgroundColor: 'var(--polaris-card)',
+                                  borderColor: 'var(--polaris-border)',
+                                  color: 'var(--polaris-muted)'
+                                }}
+                              >
+                                <span>
+                                  {showLowRelGh
+                                    ? `收起 ${lowRelHits.length} 个非安装包 / 工具类仓库`
+                                    : `查看 ${lowRelHits.length} 个非安装包 / 工具类仓库`}
+                                </span>
+                                {showLowRelGh ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                              </button>
+                              {showLowRelGh && (
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
+                                  {lowRelHits.map(renderHit)}
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>
-                      )}
-                    </div>
-                  );
-                })()}
-              </section>
-            )}
-
-            {trimmedQuery && !catalogLoading && !hasLocalResults && !ghState && (
-              <div
-                className="polaris-card border p-6 text-center space-y-3 text-xs"
-                style={{ color: 'var(--polaris-muted)' }}
-              >
-                <p className="font-medium" style={{ color: 'var(--polaris-text)' }}>
-                  本地暂未找到匹配「{query.trim()}」的应用
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void handleGitHubSearch()}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold polaris-btn-press"
-                  style={{
-                    backgroundColor: 'var(--polaris-primary-bg)',
-                    color: 'var(--polaris-primary-fg)'
-                  }}
-                >
-                  <Search size={12} />
-                  <span>在 GitHub 搜索「{query.trim()}」</span>
-                </button>
-              </div>
+                      );
+                    })()}
+                  </section>
+                )}
+              </>
             )}
           </div>
         </div>

@@ -1,6 +1,6 @@
 # STATE — Polaris 当前状态
 
-更新：2026-12-28（Antigravity · **Polaris v0.5.0**：反“唯星标论”热度雷达排序与 14 天星标快照管线、卡片简介原位展开去重与极简推荐微标、设置页 7 行极简瘦身与关于二级抽屉，分支 `main`）
+更新：2026-12-28（Antigravity · **Polaris v0.5.1**：收藏页「有新版本」自动置顶区块、设置页「通知与提醒」半屏收纳抽屉、全局搜索「本地 / GitHub」作用域切换与前 5 条折叠，分支 `main`）
 
 - 仓库地址：https://github.com/capbeard/polaris
 - 生产域名：https://polaris.finn199502.workers.dev/（`wrangler.jsonc` 服务名 `polaris`，GitHub 唯一自动构建检查为 `Workers Builds: polaris`）
@@ -73,7 +73,12 @@
   2. **卡片简介原位展开去重 & 稀缺微标与 24h 时间轻强调**：`AppCard.tsx` 移除展开详情区中重复渲染的 `app.summary`，改为折叠态 `line-clamp-2`、展开态原位舒展全文；移除泛滥的「刚更新」胶囊，元数据行首仅保留稀缺 `近期蹿升`（7 日增速前 10% 且增量 ≥ 20）微标，24 小时内发版应用仅对行尾相对时间文字做柔和暖金高亮；收藏页 >365 天未发版应用改为静默灰色小字 `超 1 年未更新`。
   3. **设置页极简瘦身（第 3 组 8 行精简至 3 行）**：`SettingsPanel.tsx` 保持第 1 组与第 2 组不变，第 3 组精简为 `Telegram 交流反馈群`、`检查更新`（保留原生端新版本提示点与 `发现新版本 vX.Y.Z`）、`关于 Polaris`（二级抽屉统一收纳开源仓库与新手指南 `GitHub`、官方发布频道 `@polaris_ipa`、`GitHub Issues` 反馈及可展开的用户协议与隐私说明）；页脚改为安静的纯文本版本落款 `Polaris v0.5.0`。
   4. **单测与版本收口**：`tests/core.test.mjs` 新增热度雷达算法单测套件；全仓版本号统一升至 `0.5.0`（`package.json`、`src/lib/version.ts`、`public/data/config/site.json`、`project.pbxproj` 4 处 `MARKETING_VERSION`、`build-ipa.yml`），新增 `docs/releases/v0.5.0.md`。
-- **下一步**：推送 `main` 确认 `Workers Builds: polaris` 绿灯后，交由总控大脑验收 / 交由 Muse AI 打标 `ipa-v0.5.0` 并核查同步 `README.md` 与 `docs/HANDOFF.md`。自定义域名 `fnhubx.com` 留待定版后绑定。
+- **Polaris v0.5.1 变更摘要（交互减法与单手体验打磨）**：
+  1. **收藏页「有新版本」自动置顶区块**：`FavoritesPanel.tsx` 在「全部」视图存在待更新应用时，自动拆分渲染顶部「有新版本 · N」区块（含快捷「全部标为已装」）与下方「其他收藏」区块，零重复渲染；无更新时保持平铺无空标题，保留顶部「全部 / 可更新」Segmented Control 且未新增整页左右滑手势。
+  2. **设置页「通知与提醒」收纳抽屉**：`SettingsPanel.tsx` 将「本地更新通知」与「6 天重签提醒」收拢为单行入口「通知与提醒」（右侧展示「未开启 / 已开启 N 项」），点击唤起与「关于 Polaris」风格一致的半屏抽屉，内置「应用更新提醒」与「6 天重签提醒」两个独立开关；`storage.ts` 与 `notifications.ts` 将默认提醒状态调整为关闭（仅用户主动开启时请求系统授权），同时完整兼容老用户已有存储配置。
+  3. **全局搜索「本地 / GitHub」作用域切换与前 5 条折叠**：`GlobalSearchModal.tsx` 搜索框下方新增轻量「本地 | GitHub」分段切换栏；默认停留在「本地」视图不自动请求 GitHub，单个本地分组超过 5 条默认折叠并提供「展开其余 N 项」按钮；点击「搜 GitHub」自动切至「GitHub」视图首行直接展示加载态与仓库结果；清空搜索词或重新打开弹窗自动重置回「本地」视图。
+  4. **版本号、单测与文档同步**：全仓版本号升至 `0.5.1`（`package.json`、`src/lib/version.ts`、`public/data/config/site.json`、`project.pbxproj` 4 处 `MARKETING_VERSION`、`build-ipa.yml`），新增面向用户的精炼发布说明 `docs/releases/v0.5.1.md`，并在 `tests/core.test.mjs` 补充通知偏好默认值与老用户兼容单测。
+- **下一步**：推送 `main` 确认 `Workers Builds: polaris` 绿灯后，交由总控大脑验收 / 交由 Muse AI 打标 `ipa-v0.5.1` 并核查同步 `README.md` 与 `docs/HANDOFF.md`。自定义域名 `fnhubx.com` 留待定版后绑定。
 - **低优备忘与明确不做**：
   1. **可选极客扩展（低优）**：视需要评估将 GitHub 搜索收藏项纳入本地通知检查；在「备份与恢复」中提供次级「导出为 AltSource JSON」。
   2. **明确不做**：不做自定义源横滑胶囊长按拖拽排序（iOS 手势冲突高、频次低）；不做面向普通用户的“收藏夹一键生成订阅源”主功能（零后端无公网托管 URL）。
