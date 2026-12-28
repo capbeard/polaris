@@ -1,7 +1,7 @@
-# 新世界：定版交接稿（历史归档 · 已由 Polaris v0.5.2 取代）
+# 新世界：定版交接稿（历史归档 · 已由 Polaris v0.5.3 取代）
 
 > [!NOTE]
-> 本文档为 2026-12-17 历史交接稿，仅作追溯留档。**当前有效产品规格与状态**请以 [DECISIONS.md](DECISIONS.md)、[STATE.md](STATE.md) 与 [README.md](../README.md) 为准（现行形态：**Polaris v0.5.2**（最新 Release：[ipa-v0.5.2](https://github.com/capbeard/polaris/releases/tag/ipa-v0.5.2)，IPA 2,219,295 字节；目录与搜索命名统一为「开源库 / 软件源」、分类标签精简为两字），生产域名 `https://polaris.finn199502.workers.dev/`、`wrangler.jsonc` 服务名 `polaris`；旧域名 `https://newworld.finn199502.workers.dev/` 已断开 Git 自动部署并保留为独立 301 跳转桩（`ENABLE_LEGACY_REDIRECT=true` + `assets.run_worker_first=true`）；三底栏 **应用 / 收藏 / 设置**，已彻底下线私服容器、「今日种草」、RSS/TG 信息流管线与 Telegram 推送残留）。
+> 本文档为 2026-12-17 历史交接稿，仅作追溯留档。**当前有效产品规格与状态**请以 [DECISIONS.md](DECISIONS.md)、[STATE.md](STATE.md) 与 [README.md](../README.md) 为准（现行形态：**Polaris v0.5.3**（最新 Release：[ipa-v0.5.3](https://github.com/capbeard/polaris/releases/tag/ipa-v0.5.3)，tag 打在提交 `93e3199`，IPA 2,220,114 字节，Actions Run `52307510753`；ipa-source 已同步 0.5.3，同步提交 `f9902ad5a3ca3015994820af4d2328fd2efd17cb`；本版为版本号清洗、收藏追更取最新版、超长说明折叠、搜索不再误标 IPA/APK、分类栏一屏收齐），生产域名 `https://polaris.finn199502.workers.dev/`、`wrangler.jsonc` 服务名 `polaris`；旧域名 `https://newworld.finn199502.workers.dev/` 已断开 Git 自动部署并保留为独立 301 跳转桩（`ENABLE_LEGACY_REDIRECT=true` + `assets.run_worker_first=true`）；三底栏 **应用 / 收藏 / 设置**，已彻底下线私服容器、「今日种草」、RSS/TG 信息流管线与 Telegram 推送残留）。
 
 > 2026-12-17 深夜定版，替代 v2 计划与 v3 修订提示词。
 > v3 是逐条追加的记录，里面有已被推翻的旧说法（见文末「已废弃，不要实现」）。
