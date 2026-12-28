@@ -403,6 +403,9 @@ export default function AppCard({
       ? rawVersion
       : `v${rawVersion}`
     : '';
+  const showUpdateBanner = Boolean(
+    showDownloadedBanner && favRecord && hasUpdate && trackedVerText && versionText
+  );
   const sizeText = formatCompactSize(primary?.sizeBytes);
 
   const releaseDateSource = app.versionDate || app.updatedAt || primary?.releasedAt;
@@ -545,7 +548,7 @@ export default function AppCard({
                   <span>官方源</span>
                 </span>
               )}
-              {hasUpdate && (
+              {hasUpdate && !showUpdateBanner && (
                 <span
                   className="px-1.5 py-0.5 rounded-full text-[10px] border font-medium"
                   style={{
@@ -614,7 +617,7 @@ export default function AppCard({
       </div>
 
       {/* 收藏页异常高亮条：仅「有新版本且未暂停追踪」时在主卡显示，常态收进展开区 */}
-      {showDownloadedBanner && favRecord && hasUpdate && trackedVerText && versionText && (
+      {showUpdateBanner && favRecord && (
         <div
           className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-[11px] polaris-num"
           style={{
