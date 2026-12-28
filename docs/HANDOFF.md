@@ -1,7 +1,7 @@
-# 新世界：定版交接稿（历史归档 · 已由 Polaris v0.5.3 取代）
+# 新世界：定版交接稿（历史归档 · 已由 Polaris v0.6.0 取代）
 
 > [!NOTE]
-> 本文档为 2026-12-17 历史交接稿，仅作追溯留档。**当前有效产品规格与状态**请以 [DECISIONS.md](DECISIONS.md)、[STATE.md](STATE.md) 与 [README.md](../README.md) 为准（现行形态：**Polaris v0.5.3**（最新 Release：[ipa-v0.5.3](https://github.com/capbeard/polaris/releases/tag/ipa-v0.5.3)，tag 打在提交 `93e3199`，IPA 2,220,114 字节，Actions Run `52307510753`；ipa-source 已同步 0.5.3，同步提交 `f9902ad5a3ca3015994820af4d2328fd2efd17cb`；本版为版本号清洗、收藏追更取最新版、超长说明折叠、搜索不再误标 IPA/APK、分类栏一屏收齐），生产域名 `https://polaris.finn199502.workers.dev/`、`wrangler.jsonc` 服务名 `polaris`；旧域名 `https://newworld.finn199502.workers.dev/` 已断开 Git 自动部署并保留为独立 301 跳转桩（`ENABLE_LEGACY_REDIRECT=true` + `assets.run_worker_first=true`）；三底栏 **应用 / 收藏 / 设置**，已彻底下线私服容器、「今日种草」、RSS/TG 信息流管线与 Telegram 推送残留）。
+> 本文档为 2026-12-17 历史交接稿，仅作追溯留档。**当前有效产品规格与状态**请以 [DECISIONS.md](DECISIONS.md)、[STATE.md](STATE.md) 与 [README.md](../README.md) 为准（现行形态：**Polaris v0.6.0**（最新 Release：[ipa-v0.6.0](https://github.com/capbeard/polaris/releases/tag/ipa-v0.6.0)，tag 打在提交 `cd898e1`，IPA 2,225,886 字节，SHA-256 `7ab03047ca3d43be072192af42cff33842d92e2fbd99f80e2494437e9cc9a9c8`，Actions Run `52323610963` attempt 2 success（attempt 1 排队取消后自动重跑）；ipa-source 已同步 0.6.0，同步提交 `e2fc166015a69dc94a13be33899a3fff5be3b4b4`，update-source Run `52327857268`；本版为收藏页紧凑更新清单、修复更新装错旧包与跨平台误报、修复刚收藏误报新版、设置页令牌快捷创建引导），生产域名 `https://polaris.finn199502.workers.dev/`、`wrangler.jsonc` 服务名 `polaris`；旧域名 `https://newworld.finn199502.workers.dev/` 已断开 Git 自动部署并保留为独立 301 跳转桩（`ENABLE_LEGACY_REDIRECT=true` + `assets.run_worker_first=true`）；三底栏 **应用 / 收藏 / 设置**，已彻底下线私服容器、「今日种草」、RSS/TG 信息流管线与 Telegram 推送残留）。
 
 > 2026-12-17 深夜定版，替代 v2 计划与 v3 修订提示词。
 > v3 是逐条追加的记录，里面有已被推翻的旧说法（见文末「已废弃，不要实现」）。
