@@ -747,9 +747,10 @@ export default function AppCard({
       {(() => {
         const isPrerelease = isPrereleaseVersion(rawVersion);
         const isRisingBadge = !showDownloadedBanner && !hasUpdate && app.radarBadge === 'rising';
+        const hasPackageAsset = primary?.action === 'ipa' || primary?.action === 'apk';
         const beforeVerParts = [
-          showPlatformBadge && (app.platform === 'ios' || app.platform === 'android')
-            ? app.platform === 'android'
+          showPlatformBadge && hasPackageAsset
+            ? primary.action === 'apk'
               ? 'APK'
               : 'IPA'
             : '',

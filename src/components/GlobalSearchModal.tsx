@@ -952,6 +952,7 @@ export default function GlobalSearchModal() {
                         ghState.items.some((i) => i.hasApk || i.assetKind === 'apk');
                       const renderHit = (hit: GitHubRepoHit) => {
                         const hitApp = githubHitToAppEntry(hit, platform);
+                        const hasHitPackage = hit.assetKind === 'ipa' || hit.assetKind === 'apk';
                         return (
                           <AppCard
                             key={`gh:${hit.id}`}
@@ -960,7 +961,10 @@ export default function GlobalSearchModal() {
                             siteConfig={siteConfig}
                             favorites={favorites}
                             showCategoryBadge={false}
-                            showPlatformBadge={hasMixedGhPlatforms || Boolean(hit.hasIpa && hit.hasApk)}
+                            showPlatformBadge={
+                              hasHitPackage &&
+                              (hasMixedGhPlatforms || Boolean(hit.hasIpa && hit.hasApk))
+                            }
                             isPopping={popId === hitApp.canonicalId}
                             onExpandInspect={hit.inspected ? undefined : () => handleInspectGhHit(hit)}
                             onToggleFavorite={handleToggleFav}

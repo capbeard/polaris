@@ -628,6 +628,7 @@ export default function AppsHub() {
                   ghState.items.some((i) => i.hasApk || i.assetKind === 'apk');
                 const renderHitCard = (hit: GitHubRepoHit) => {
                   const hitApp = githubHitToAppEntry(hit, platform);
+                  const hasHitPackage = hit.assetKind === 'ipa' || hit.assetKind === 'apk';
                   return (
                     <AppCard
                       key={hit.id}
@@ -636,7 +637,10 @@ export default function AppsHub() {
                       siteConfig={siteConfig}
                       favorites={favoritesList}
                       showCategoryBadge={false}
-                      showPlatformBadge={hasMixedGhPlatforms || Boolean(hit.hasIpa && hit.hasApk)}
+                      showPlatformBadge={
+                        hasHitPackage &&
+                        (hasMixedGhPlatforms || Boolean(hit.hasIpa && hit.hasApk))
+                      }
                       isPopping={popId === hitApp.canonicalId}
                       onExpandInspect={hit.inspected ? undefined : () => handleInspectGhHit(hit)}
                       onToggleFavorite={handleToggleFav}
@@ -690,9 +694,9 @@ export default function AppsHub() {
         </div>
       )}
 
-      {/* 二级分类快速筛选（右侧渐隐遮罩） */}
+      {/* 二级分类快速筛选 */}
       {activeTab === 'trending' && (
-        <div ref={categoryBarRef} className="flex items-center gap-1.5 overflow-x-auto polaris-scroll-hide polaris-mask-fade-r pr-6">
+        <div ref={categoryBarRef} className="flex items-center gap-1.5 overflow-x-auto polaris-scroll-hide">
           {availableCategories.map((cat) => {
             const active = selectedCategory === cat;
             const label = cat === 'all' ? '全部' : APP_CATEGORY_META[cat].label;
@@ -718,7 +722,7 @@ export default function AppsHub() {
                       }
                 }
               >
-                {label} ({categoryCounts[cat]})
+                {label}
               </button>
             );
           })}
