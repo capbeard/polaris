@@ -860,12 +860,23 @@ export default function SettingsPanel() {
         </button>
       </section>
 
-      {/* 底部静态版本落款 */}
+      {/* 底部开发者署名与静态版本落款 */}
       <div
-        className="pt-2 pb-1 text-center text-[11px] polaris-num select-none"
+        className="pt-2 pb-1 text-center text-[11px] polaris-num space-y-0.5"
         style={{ color: 'var(--polaris-muted)' }}
       >
-        Polaris v{APP_VERSION}
+        <div>
+          <a
+            href="https://github.com/capbeard"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="no-underline transition-opacity opacity-80 hover:opacity-100"
+            style={{ color: 'var(--polaris-muted)' }}
+          >
+            by capbeard
+          </a>
+        </div>
+        <div className="select-none">Polaris v{APP_VERSION}</div>
       </div>
 
       {/* 二级设置抽屉 */}

@@ -695,7 +695,7 @@ export default function AppsHub() {
         <div ref={categoryBarRef} className="flex items-center gap-1.5 overflow-x-auto polaris-scroll-hide polaris-mask-fade-r pr-6">
           {availableCategories.map((cat) => {
             const active = selectedCategory === cat;
-            const label = cat === 'all' ? '全部分类' : APP_CATEGORY_META[cat].label;
+            const label = cat === 'all' ? '全部' : APP_CATEGORY_META[cat].label;
             return (
               <button
                 key={cat}
@@ -706,9 +706,9 @@ export default function AppsHub() {
                 style={
                   active
                     ? {
-                        backgroundColor: 'var(--polaris-gold-soft)',
-                        borderColor: 'var(--polaris-gold-border)',
-                        color: 'var(--polaris-gold)',
+                        backgroundColor: 'var(--polaris-primary-bg)',
+                        borderColor: 'var(--polaris-primary-bg)',
+                        color: 'var(--polaris-primary-fg)',
                         fontWeight: 600
                       }
                     : {
