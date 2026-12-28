@@ -609,7 +609,13 @@ export default function AppCard({
               style={{ color: 'var(--polaris-star-fg)' }}
               title={`GitHub 星标 ${starsText}`}
             >
-              <Star size={11} fill="currentColor" strokeWidth={0} aria-hidden="true" />
+              <Star
+                size={11}
+                fill="currentColor"
+                strokeWidth={0}
+                aria-hidden="true"
+                style={{ color: 'var(--polaris-gold)' }}
+              />
               <span>{starsText}</span>
             </span>
           )}
