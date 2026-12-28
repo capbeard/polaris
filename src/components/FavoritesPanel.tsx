@@ -300,13 +300,32 @@ export default function FavoritesPanel() {
 
   const resolveAppEntryWithLive = useCallback(
     (fav: FavoriteRecord): AppEntry => {
-      const base =
+      const catalogEntry =
         appCatalog[fav.canonicalId] ||
+        (fav.snapshot.targetId ? appCatalog[fav.snapshot.targetId] : undefined);
+      const customEntry =
         customCatalog[fav.canonicalId] ||
-        (fav.snapshot.targetId
-          ? appCatalog[fav.snapshot.targetId] || customCatalog[fav.snapshot.targetId]
-          : undefined) ||
-        buildFallbackAppEntry(fav);
+        (fav.snapshot.targetId ? customCatalog[fav.snapshot.targetId] : undefined);
+
+      let base: AppEntry;
+      if (catalogEntry && customEntry) {
+        const catVer = catalogEntry.latestVersion || catalogEntry.channels[0]?.version;
+        const custVer = customEntry.latestVersion || customEntry.channels[0]?.version;
+        const customIsNewer =
+          Boolean(custVer) && (!catVer || compareVersions(catVer, custVer) === 'update');
+        base = customIsNewer
+          ? {
+              ...catalogEntry,
+              ...customEntry,
+              repoUrl: customEntry.repoUrl || catalogEntry.repoUrl,
+              stars: customEntry.stars ?? catalogEntry.stars,
+              iconUrl: customEntry.iconUrl || catalogEntry.iconUrl,
+              author: customEntry.author || catalogEntry.author
+            }
+          : catalogEntry;
+      } else {
+        base = catalogEntry || customEntry || buildFallbackAppEntry(fav);
+      }
       const repoKey =
         extractGitHubRepoKey(base.repoUrl) ||
         extractGitHubRepoKey(base.channels[0]?.url) ||

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Semantic version without v prefix (e.g. 0.5.2)
+        description: Semantic version without v prefix (e.g. 0.5.3)
         type: string
-        default: '0.5.2'
+        default: '0.5.3'
         required: false
   push:
     tags:
@@ -39,7 +39,7 @@ jobs:
             TAG_NAME="${GITHUB_REF_NAME}"
             IPA_VERSION="${TAG_NAME#ipa-v}"
           else
-            RAW="${INPUT_VERSION:-0.5.2}"
+            RAW="${INPUT_VERSION:-0.5.3}"
             RAW="${RAW#ipa-v}"
             RAW="${RAW#v}"
             IPA_VERSION="${RAW}"
@@ -177,16 +177,6 @@ jobs:
           RELEASE_NOTES_FILE="docs/releases/v${IPA_VERSION}.md"
 
           cat > build-ipa-out/release-notes.md <<EOF
-          ## 版本信息
-
-          - 应用名称：Polaris（开源应用与侧载雷达）
-          - 版本号：\`v${IPA_VERSION}\`（Tag：\`${TAG_NAME}\`）
-          - 附件：\`${IPA_NAME}\`（未签名 IPA）
-          - 文件大小：${SIZE_MB} MB（${SIZE_BYTES} 字节）
-          - SHA-256：\`${SHA256}\`
-          - 最低系统：iOS 16.0
-          - 技术基线：Capacitor 9 / SwiftUI 入口 / 纯 SPM（与 PWA 共用同一套 Astro 前端）
-
           ## 本次变更（Polaris v${IPA_VERSION}）
 
           EOF
@@ -213,10 +203,15 @@ jobs:
           fi
 
           cat >> build-ipa-out/release-notes.md <<EOF
-          ## 签名与安装方法
+          ---
+
+          **产物信息**：\`${IPA_NAME}\` · ${SIZE_MB} MB · iOS 16.0+ · SHA-256 \`${SHA256}\`
+
+          <details>
+          <summary>签名与安装说明</summary>
 
           ### 1. 支持的签名与安装工具
-          - 下载本页 Assets 中的 \`${IPA_NAME}\`（切勿下载 Source code），或通过站长公开 \`ipa-source\` 源导入。
+          - 下载本页 Assets 中的 \`${IPA_NAME}\`（切勿下载 Source code），或通过软件源导入。
           - 可使用 **LCSign**、**Feather**、**SideStore**、**AltStore** 或 **TrollStore**（支持版本）直接导入安装；本包为纯未签名产物，已校验不含 \`embedded.mobileprovision\`。
 
           ### 2. Bundle ID 与 URL Scheme
@@ -227,13 +222,14 @@ jobs:
 
           ### 3. 移除 Embedded 与扩展说明
           - 若你的证书或免费自签工具不支持签名 App Extension，请在签名工具中移除 \`PlugIns/ShareExtension.appex\` 后仅签主包。
-          - 移除扩展不影响三页浏览、离线缓存、本地通知、转签名分裂按钮与手动添加自定义源等全部核心功能。
+          - 移除扩展不影响核心浏览、离线缓存、转签与软件源管理等全部功能。
           - 如提示存在旧的 Embedded 配置或扩展签名冲突，勾选「移除扩展 / 仅签主应用」或删除 \`embedded.mobileprovision\` 后重新签名即可。
 
-          ## 合规与定位说明
+          ### 4. 版本与合规说明
+          - 最低系统：iOS 16.0 · 文件大小：${SIZE_MB} MB（${SIZE_BYTES} 字节）· 线上免签 PWA：[polaris.finn199502.workers.dev](https://polaris.finn199502.workers.dev/)
+          - 本项目仅索引公开开源项目与外链，不托管安装包本体，不提供签名服务或证书销售；详见仓库 [README](https://github.com/capbeard/polaris#readme)。
 
-          - 线上 PWA（[polaris.finn199502.workers.dev](https://polaris.finn199502.workers.dev/)）继续作为免费免签入口长期维护，不停服、不降级。
-          - 本项目仅聚合官方直链与开源应用动态，不提供签名服务或证书销售；第三方社区源仅支持用户自行粘贴或分享导入。
+          </details>
           EOF
 
           if gh release view "${TAG_NAME}" >/dev/null 2>&1; then

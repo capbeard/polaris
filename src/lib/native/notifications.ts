@@ -2,7 +2,7 @@ import { App } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { buildCustomSourceAppMap } from '@/lib/customSourceCache';
 import { fetchAndroidApps, fetchIosApps } from '@/lib/data';
-import { isVersionUpdatePending } from '@/lib/mirror';
+import { compareVersions, formatVersionBadge, isVersionUpdatePending } from '@/lib/mirror';
 import { getFavoriteTrackedVersion, getFavorites, getPrefs, savePrefs } from '@/lib/storage';
 import { toNativeRouteUrl } from './internalLinks';
 import { getNativeCapabilities, isNativeApp } from './platform';
@@ -151,7 +151,11 @@ export async function checkFavoriteUpdatesAndNotify(
     const customApps = Object.values(buildCustomSourceAppMap());
     for (const app of [...(iosRes?.items || []), ...(androidRes?.items || []), ...customApps]) {
       const ver = app.latestVersion || app.channels[0]?.version;
-      if (ver) latestMap.set(app.canonicalId, { name: app.name, version: ver });
+      if (!ver) continue;
+      const prev = latestMap.get(app.canonicalId);
+      if (!prev || compareVersions(prev.version, ver) === 'update') {
+        latestMap.set(app.canonicalId, { name: app.name, version: ver });
+      }
     }
 
     const updatable: Array<{ canonicalId: string; name: string; latestVersion: string }> = [];
@@ -209,7 +213,7 @@ export async function checkFavoriteUpdatesAndNotify(
 
     const preview = freshItems
       .slice(0, 3)
-      .map((x) => `${x.name} ${/^v/i.test(x.latestVersion) ? x.latestVersion : `v${x.latestVersion}`}`)
+      .map((x) => `${x.name} ${formatVersionBadge(x.latestVersion)}`)
       .join('、');
     const suffix = freshItems.length > 3 ? ` 等 ${freshItems.length} 项` : '';
 

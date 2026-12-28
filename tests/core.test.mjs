@@ -95,9 +95,13 @@ registerHooks({
   }
 });
 
-const { compareVersions, isPrereleaseVersion, isVersionUpdatePending } = await import(
-  '@/lib/mirror'
-);
+const {
+  compareVersions,
+  formatVersionBadge,
+  isPrereleaseVersion,
+  isVersionUpdatePending,
+  normalizeVersionTag
+} = await import('@/lib/mirror');
 const { cleanReleaseNotesText } = await import('@/lib/githubReleases');
 const { parseCustomSourcePayload } = await import('@/lib/altsource');
 const { sanitizeTelegramUrl } = await import('@/lib/url');
@@ -132,6 +136,23 @@ describe('1. 版本号比对与预发布防误催更', () => {
     assert.equal(compareVersions('v1.2.0', '1.2'), 'current');
     assert.equal(compareVersions('1.2.0', '1.2.1'), 'update');
     assert.equal(compareVersions('1.2.1', '1.2.0'), 'current');
+  });
+
+  it('清洗非标准 GitHub Tag 前缀并准确比较语义版本', () => {
+    assert.equal(normalizeVersionTag('ipa-v0.5.1'), '0.5.1');
+    assert.equal(normalizeVersionTag('vipa-v0.5.1'), '0.5.1');
+    assert.equal(normalizeVersionTag('mobile-v0.4.21'), '0.4.21');
+    assert.equal(normalizeVersionTag('vmobile-v0.4.21'), '0.4.21');
+
+    assert.equal(formatVersionBadge('ipa-v0.5.1'), 'v0.5.1');
+    assert.equal(formatVersionBadge('vipa-v0.5.1'), 'v0.5.1');
+    assert.equal(formatVersionBadge('vmobile-v0.4.21'), 'v0.4.21');
+
+    assert.equal(compareVersions('ipa-v0.5.1', '0.5.2'), 'update');
+    assert.equal(compareVersions('vipa-v0.5.1', '0.5.1'), 'current');
+    assert.equal(compareVersions('vmobile-v0.4.21', '0.4.22'), 'update');
+    assert.equal(compareVersions('mobile-v0.4.21', '0.4.21'), 'current');
+    assert.equal(compareVersions('ipa-v0.5.2', '0.5.1'), 'current');
   });
 
   it('准确识别预发布版特征且不误伤正式版', () => {

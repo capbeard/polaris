@@ -1,6 +1,6 @@
 # STATE — Polaris 当前状态
 
-更新：2026-12-28（Antigravity · **Polaris v0.5.2**：全站目录与搜索命名提纯为「开源库 / 软件源」，应用分类精简为「媒体 / 工具 / 网络 / 游戏 / 其他」两字标签，分支 `main`）
+更新：2026-12-28（Antigravity · **Polaris v0.5.3**：非标准 Tag 版本前缀清洗与格式化、收藏页合并开源库与订阅源较新版本、更新说明长文默认折叠与发版说明模板瘦身，分支 `main`）
 
 - 仓库地址：https://github.com/capbeard/polaris
 - 生产域名：https://polaris.finn199502.workers.dev/（`wrangler.jsonc` 服务名 `polaris`，GitHub 唯一自动构建检查为 `Workers Builds: polaris`）
@@ -82,7 +82,12 @@
   1. **应用分类两字化**：`src/types/contract.ts` 中 `APP_CATEGORY_META` 精简为 `媒体 / 工具 / 网络 / 游戏 / 其他`，手机一屏完整展示无需横滑。
   2. **目录与搜索命名统一**：`AppsHub.tsx`、`GlobalSearchModal.tsx`、`FavoritesPanel.tsx`、`GuideActions.tsx`、`CustomSourcesPanel.tsx` 中用户可见文案统一替换为「开源库」与「软件源」（内部变量名、类型名与 `localStorage` 键名保持不变）。
   3. **版本号与文档同步**：全仓版本号升至 `0.5.2`（`package.json`、`src/lib/version.ts`、`public/data/config/site.json`、`project.pbxproj` 4 处 `MARKETING_VERSION`、`build-ipa.yml`），新增 `docs/releases/v0.5.2.md`。
-- **下一步**：推送 `main` 确认 `Workers Builds: polaris` 绿灯后，交由总控大脑验收 / 交由 Muse AI 打标 `ipa-v0.5.2` 并核查同步 `README.md` 与 `docs/HANDOFF.md`。自定义域名 `fnhubx.com` 留待定版后绑定。
+- **Polaris v0.5.3 变更摘要（版本前缀清洗 + 收藏追更优先取新 + 更新说明折叠）**：
+  1. **非标准 Tag 前缀清洗与展示格式化**：`src/lib/mirror.ts` 新增 `normalizeVersionTag` 与 `formatVersionBadge`，升级 `parseSemverParts` 与 `compareVersions` 支持从 `ipa-v0.5.1`、`vipa-v0.5.1`、`mobile-v0.4.21`、`vmobile-v0.4.21` 等带前缀 Tag 提取语义版本并准确比对；`AppCard.tsx`、`CustomSourcesPanel.tsx` 与 `notifications.ts` 统一使用 `formatVersionBadge` 杜绝 `vipa-v0.5.1` 等重复前缀。
+  2. **收藏页合并开源库与订阅源较新版本**：`FavoritesPanel.tsx` 的 `resolveAppEntryWithLive`（及 `notifications.ts`）同时命中 `appCatalog` 与 `customCatalog` 时不再直接丢弃订阅源，而是按 `compareVersions` 取较新版本并保留开源库元数据，再叠加 `liveReleases` 实时核对结果。
+  3. **更新说明长文默认折叠 & 发版模板瘦身**：`AppCard.tsx` 展开区新增 `CollapsibleReleaseNotes`（超 `160px` 默认折叠配渐隐遮罩与「展开全文 / 收起」轻按钮，短说明直接完整展示）；`.github/workflows/build-ipa.yml` 将「签名与安装说明」收进 `<details>` 折叠块，让 Release 首屏直出当版精炼变更。
+  4. **单测、版本号与文档同步**：`tests/core.test.mjs` 新增非标准 Tag 前缀清洗与语义比对单测；全仓版本号升至 `0.5.3`（`package.json`、`src/lib/version.ts`、`public/data/config/site.json`、`project.pbxproj` 4 处 `MARKETING_VERSION`、`build-ipa.yml`），新增 `docs/releases/v0.5.3.md`。
+- **下一步**：推送 `main` 确认 `Workers Builds: polaris` 绿灯后，交由总控大脑验收 / 交由 Muse AI 打标 `ipa-v0.5.3` 并核查同步 `README.md` 与 `docs/HANDOFF.md`。自定义域名 `fnhubx.com` 留待定版后绑定。
 - **低优备忘与明确不做**：
   1. **可选极客扩展（低优）**：视需要评估将 GitHub 搜索收藏项纳入本地通知检查；在「备份与恢复」中提供次级「导出为 AltSource JSON」。
   2. **明确不做**：不做自定义源横滑胶囊长按拖拽排序（iOS 手势冲突高、频次低）；不做面向普通用户的“收藏夹一键生成订阅源”主功能（零后端无公网托管 URL）。

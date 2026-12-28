@@ -30,7 +30,13 @@ import {
   recordSignerLaunchAndScheduleResignReminder,
   triggerHaptic
 } from '@/lib/native';
-import { applyMirrorUrl, compareVersions, isPrereleaseVersion, isVersionUpdatePending } from '@/lib/mirror';
+import {
+  applyMirrorUrl,
+  compareVersions,
+  formatVersionBadge,
+  isPrereleaseVersion,
+  isVersionUpdatePending
+} from '@/lib/mirror';
 import {
   STORAGE_CHANGE_EVENT,
   buildAppFavoriteSnapshot,
@@ -120,6 +126,66 @@ function getStaleWarningLabel(iso?: string): string | null {
   const days = (Date.now() - ms) / (24 * 60 * 60 * 1000);
   if (days > 365) return '超 1 年未更新';
   return null;
+}
+
+const COLLAPSED_NOTES_MAX_PX = 160;
+
+function CollapsibleReleaseNotes({ text }: { text: string }) {
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const [notesExpanded, setNotesExpanded] = useState(false);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+
+  useEffect(() => {
+    setNotesExpanded(false);
+  }, [text]);
+
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const measure = () => {
+      setIsOverflowing(el.scrollHeight > COLLAPSED_NOTES_MAX_PX + 8);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text]);
+
+  const collapsed = isOverflowing && !notesExpanded;
+
+  return (
+    <div className="space-y-1.5">
+      <div
+        ref={contentRef}
+        className={collapsed ? 'max-h-[160px] overflow-hidden' : undefined}
+        style={
+          collapsed
+            ? {
+                maskImage: 'linear-gradient(to bottom, black 68%, transparent 100%)',
+                WebkitMaskImage: 'linear-gradient(to bottom, black 68%, transparent 100%)'
+              }
+            : undefined
+        }
+      >
+        <ReleaseNotesView text={text} />
+      </div>
+      {isOverflowing && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setNotesExpanded((prev) => !prev);
+          }}
+          className="inline-flex items-center gap-0.5 text-[11px] font-medium transition-opacity hover:opacity-80"
+          style={{ color: 'var(--polaris-gold)' }}
+        >
+          <span>{notesExpanded ? '收起' : '展开全文'}</span>
+          {notesExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+        </button>
+      )}
+    </div>
+  );
 }
 
 export default function AppCard({
@@ -392,17 +458,9 @@ export default function AppCard({
       rawVersion &&
       compareVersions(favRecord.ignoredVersion, rawVersion) !== 'update'
   );
-  const trackedVerText = trackedVer
-    ? /^v/i.test(trackedVer)
-      ? trackedVer
-      : `v${trackedVer}`
-    : '';
+  const trackedVerText = formatVersionBadge(trackedVer);
 
-  const versionText = rawVersion
-    ? /^v/i.test(rawVersion)
-      ? rawVersion
-      : `v${rawVersion}`
-    : '';
+  const versionText = formatVersionBadge(rawVersion);
   const showUpdateBanner = Boolean(
     showDownloadedBanner && favRecord && hasUpdate && trackedVerText && versionText
   );
@@ -1069,7 +1127,7 @@ export default function AppCard({
                     </p>
                   );
                 }
-                return <ReleaseNotesView text={cleanedNotes} />;
+                return <CollapsibleReleaseNotes text={cleanedNotes} />;
               })()}
 
               {(resolvedRepoUrl || safeTelegramUrl) && (
@@ -1149,7 +1207,7 @@ export default function AppCard({
                           {historyItems.map((rel) => {
                             const relMirrored = applyMirrorUrl(rel.assetUrl, prefs, siteConfig);
                             const relSize = formatCompactSize(rel.assetSize);
-                            const relVer = /^v/i.test(rel.version) ? rel.version : `v${rel.version}`;
+                            const relVer = formatVersionBadge(rel.version);
                             return (
                               <div
                                 key={rel.id}

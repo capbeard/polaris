@@ -24,6 +24,7 @@ import {
 } from '@/lib/customSourceCache';
 import { formatGitHubStars } from '@/lib/format';
 import { searchGitHubAltSources } from '@/lib/githubSearch';
+import { formatVersionBadge } from '@/lib/mirror';
 import { triggerHaptic, type ShareImportPayload } from '@/lib/native';
 import {
   addCustomSource,
@@ -1487,7 +1488,7 @@ export default function CustomSourcesPanel({
                               <span className="font-medium truncate">{previewApp.name}</span>
                               {ver && (
                                 <span className="shrink-0 text-[10px] polaris-num" style={{ color: 'var(--polaris-muted)' }}>
-                                  {/^v/i.test(ver) ? ver : `v${ver}`}
+                                  {formatVersionBadge(ver)}
                                 </span>
                               )}
                             </div>

@@ -332,8 +332,36 @@ export function applyMirrorUrl(
   };
 }
 
+const PREFIXED_SEMVER_RE =
+  /^(?:[A-Za-z][A-Za-z0-9._/-]*?[-_/])?v*(\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.-]+)?)$/i;
+const SIMPLE_V_VERSION_RE = /^v+(\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?)$/i;
+
+/**
+ * Normalize non-standard GitHub release tags such as "ipa-v0.5.1", "vipa-v0.5.1",
+ * "mobile-v0.4.21", or "vmobile-v0.4.21" to clean semantic version strings ("0.5.1", "0.4.21").
+ */
+export function normalizeVersionTag(version?: string): string {
+  if (!version || typeof version !== 'string') return '';
+  const trimmed = version.trim();
+  if (!trimmed) return '';
+  const prefixed = trimmed.match(PREFIXED_SEMVER_RE);
+  if (prefixed?.[1]) return prefixed[1];
+  const simple = trimmed.match(SIMPLE_V_VERSION_RE);
+  if (simple?.[1]) return simple[1];
+  return trimmed;
+}
+
+/** Format a version string for UI display with a single clean leading "v" (e.g. "v0.5.1"). */
+export function formatVersionBadge(version?: string): string {
+  const cleaned = normalizeVersionTag(version);
+  if (!cleaned) return '';
+  if (/^v/i.test(cleaned)) return cleaned;
+  return /^\d/.test(cleaned) ? `v${cleaned}` : cleaned;
+}
+
 function parseSemverParts(version: string): number[] | null {
-  const cleaned = version.trim().replace(/^v/i, '').split(/[+-]/)[0];
+  const normalized = normalizeVersionTag(version);
+  const cleaned = normalized.split(/[+-]/)[0];
   if (!cleaned || !/^\d+(\.\d+)*$/.test(cleaned)) return null;
   return cleaned.split('.').map((n) => Number.parseInt(n, 10));
 }
@@ -355,17 +383,20 @@ export function compareVersions(
   const d = downloaded?.trim();
   const l = latest?.trim();
   if (!d || !l) return 'unknown';
-  if (d.replace(/^v/i, '') === l.replace(/^v/i, '')) return 'current';
+
+  const dNorm = normalizeVersionTag(d);
+  const lNorm = normalizeVersionTag(l);
+  if (dNorm === lNorm) return 'current';
 
   const dPre = isPrereleaseVersion(d);
   const lPre = isPrereleaseVersion(l);
   // Do not prompt stable users to update to a pre-release build
   if (!dPre && lPre) return 'current';
 
-  const dParts = parseSemverParts(d);
-  const lParts = parseSemverParts(l);
+  const dParts = parseSemverParts(dNorm);
+  const lParts = parseSemverParts(lNorm);
   if (!dParts || !lParts) {
-    return d !== l ? 'update' : 'current';
+    return dNorm !== lNorm ? 'update' : 'current';
   }
 
   const len = Math.max(dParts.length, lParts.length);
