@@ -1,4 +1,6 @@
+import { AppLauncher } from '@capacitor/app-launcher';
 import { Browser } from '@capacitor/browser';
+import { sanitizeTelegramUrl } from '@/lib/url';
 import { getNativeCapabilities, isNativeApp } from './platform';
 
 let installed = false;
@@ -36,8 +38,32 @@ export async function openExternalUrl(url: string): Promise<void> {
 }
 
 /**
+ * 打开 Telegram 白名单链接（支持 https://t.me / https://telegram.me / tg://）。
+ * 原生端优先调用 AppLauncher 直接唤起 Telegram 客户端，避免困在应用内浏览器。
+ */
+export async function openTelegramUrl(rawUrl: string): Promise<void> {
+  const safe = sanitizeTelegramUrl(rawUrl);
+  if (!safe) return;
+
+  if (isNativeApp()) {
+    try {
+      const res = await AppLauncher.openUrl({ url: safe });
+      if (res?.completed) return;
+    } catch {
+      // Fall back to Browser/window when scheme cannot be launched
+    }
+    if (safe.startsWith('https://')) {
+      await openExternalUrl(safe);
+    }
+    return;
+  }
+  window.open(safe, '_blank', 'noopener,noreferrer');
+}
+
+/**
  * 原生壳外链拦截：所有外部 http/https 链接（原帖、仓库、Docker Hub、外链下载等）
- * 统一交由系统浏览器打开，不困在 WebView；不拦截同源路由及 loadcontroller:// 等自定义协议。
+ * 统一交由系统浏览器打开，不困在 WebView；Telegram 白名单链接直唤客户端；
+ * 不拦截同源路由及 loadcontroller:// 等自定义协议。
  */
 export function installExternalLinkInterceptor(): void {
   if (installed || !isNativeApp() || typeof document === 'undefined') return;
@@ -53,6 +79,14 @@ export function installExternalLinkInterceptor(): void {
 
       const rawHref = anchor.getAttribute('href') || '';
       if (!rawHref || rawHref.startsWith('#')) return;
+
+      const tgUrl = sanitizeTelegramUrl(rawHref);
+      if (tgUrl) {
+        event.preventDefault();
+        event.stopPropagation();
+        void openTelegramUrl(tgUrl);
+        return;
+      }
 
       const externalUrl = parseExternalHttpUrl(rawHref);
       if (!externalUrl) return;

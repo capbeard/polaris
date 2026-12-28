@@ -18,7 +18,8 @@ import {
   isSafeSourceUrl,
   sanitizeAvatarSrc,
   sanitizeHttpsUrl,
-  sanitizeSourceUrl
+  sanitizeSourceUrl,
+  sanitizeTelegramUrl
 } from './url';
 
 export const STORAGE_KEYS = {
@@ -240,6 +241,7 @@ export function buildAppFavoriteSnapshot(app: AppEntry): FavoriteSnapshot {
   const safeUrl = sanitizeSourceUrl(primary?.url);
   const safeIcon = sanitizeAvatarSrc(app.iconUrl);
   const safeRepo = sanitizeHttpsUrl(app.repoUrl);
+  const safeTelegram = sanitizeTelegramUrl(app.telegramUrl);
   const version = primary?.version || app.latestVersion;
   const sizeBytes =
     typeof primary?.sizeBytes === 'number' && primary.sizeBytes > 0
@@ -261,6 +263,7 @@ export function buildAppFavoriteSnapshot(app: AppEntry): FavoriteSnapshot {
     ...(updatedAt ? { updatedAt } : {}),
     ...(app.author ? { author: app.author } : {}),
     ...(safeRepo ? { repoUrl: safeRepo } : {}),
+    ...(safeTelegram ? { telegramUrl: safeTelegram } : {}),
     ...(typeof app.isOfficial === 'boolean' ? { isOfficial: app.isOfficial } : {})
   };
 }
@@ -282,6 +285,7 @@ function normalizeFavoriteItem(raw: unknown): FavoriteRecord | null {
   const rawUrl = typeof snapRaw.url === 'string' ? snapRaw.url.trim() : '';
   const rawIconUrl = typeof snapRaw.iconUrl === 'string' ? snapRaw.iconUrl.trim() : '';
   const rawRepoUrl = typeof snapRaw.repoUrl === 'string' ? snapRaw.repoUrl.trim() : '';
+  const rawTelegramUrl = typeof snapRaw.telegramUrl === 'string' ? snapRaw.telegramUrl.trim() : '';
 
   return {
     canonicalId:
@@ -331,6 +335,7 @@ function normalizeFavoriteItem(raw: unknown): FavoriteRecord | null {
         typeof snapRaw.updatedAt === 'string' && snapRaw.updatedAt ? snapRaw.updatedAt : undefined,
       author: typeof snapRaw.author === 'string' && snapRaw.author ? snapRaw.author : undefined,
       repoUrl: rawRepoUrl && isSafeHttpsUrl(rawRepoUrl) ? rawRepoUrl : undefined,
+      telegramUrl: rawTelegramUrl ? sanitizeTelegramUrl(rawTelegramUrl) : undefined,
       isOfficial: typeof snapRaw.isOfficial === 'boolean' ? snapRaw.isOfficial : undefined,
       archiveMonth:
         typeof snapRaw.archiveMonth === 'string' ? snapRaw.archiveMonth : undefined,

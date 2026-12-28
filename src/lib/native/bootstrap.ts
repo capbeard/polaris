@@ -1,3 +1,4 @@
+import { checkNativeAppUpdate } from './appUpdate';
 import { installExternalLinkInterceptor } from './externalLinks';
 import { triggerHaptic, type HapticKind } from './haptics';
 import { installInternalLinkInterceptor } from './internalLinks';
@@ -22,6 +23,11 @@ export function initNativeShell(): void {
   installInternalLinkInterceptor();
   initLocalNotifications();
   initShareImportListener();
+
+  // 延迟静默检查原生 IPA 正式新版（12h 冷却 + ETag，无打断式弹窗）
+  window.setTimeout(() => {
+    void checkNativeAppUpdate();
+  }, 2500);
 
   window.addEventListener('polaris:haptic', (ev) => {
     const kind = (ev as CustomEvent<HapticKind>).detail;

@@ -26,14 +26,18 @@ import siteConfigJson from '../../public/data/config/site.json';
 import { fetchJsonWithTimeout, fetchSiteConfig } from '@/lib/data';
 import { verifyGitHubTokenRateLimit } from '@/lib/githubReleases';
 import {
+  APP_UPDATE_EVENT,
+  checkNativeAppUpdate,
   formatCacheTimestamp,
+  getCachedAppUpdateState,
   getLocalNotifySummary,
   getNativeCapabilities,
   getSignerById,
   isNativeApp,
   requestLocalNotifyPermission,
   syncResignReminderSchedule,
-  triggerHaptic
+  triggerHaptic,
+  type AppUpdateState
 } from '@/lib/native';
 import {
   compareVersions,
@@ -88,6 +92,9 @@ export default function SettingsPanel() {
 
   const [infoModal, setInfoModal] = useState<'about' | 'legal' | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [nativeUpdate, setNativeUpdate] = useState<AppUpdateState | null>(() =>
+    getCachedAppUpdateState()
+  );
   const [mirrorTesting, setMirrorTesting] = useState<boolean>(() => {
     const init = getPrefs();
     return init.mirror.enabled && !getCachedMirrorBenchmark().fresh;
@@ -279,24 +286,42 @@ export default function SettingsPanel() {
     if (res.ok) showToast(res.message);
   };
 
+  useEffect(() => {
+    const onUpdateState = (e: Event) => {
+      const detail = (e as CustomEvent<AppUpdateState | null>).detail;
+      setNativeUpdate(detail ?? getCachedAppUpdateState());
+    };
+    window.addEventListener(APP_UPDATE_EVENT, onUpdateState);
+    return () => window.removeEventListener(APP_UPDATE_EVENT, onUpdateState);
+  }, []);
+
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true);
     try {
+      if (isNativeApp()) {
+        const res = await checkNativeAppUpdate({ force: true });
+        setNativeUpdate(res);
+        if (res?.hasUpdate && res.latestVersion) {
+          showToast(`发现新版本 v${res.latestVersion}，可点击前往更新`);
+        } else if (res) {
+          showToast(`当前已是最新版本 v${APP_VERSION}`);
+        } else {
+          showToast('检查更新失败，请稍后重试');
+        }
+        return;
+      }
+
       const latest = await fetchJsonWithTimeout<SiteConfig>('config/site.json', {
         bypassCache: true
       });
       setSiteConfig(latest);
       if (compareVersions(APP_VERSION, latest.appVersion) === 'update') {
-        if (isNativeApp()) {
-          showToast(`发现新版本 v${latest.appVersion}，请前往 Release 或签名源更新`);
-        } else {
-          showToast(`发现新版本 v${latest.appVersion}，正在刷新...`);
-          if ('serviceWorker' in navigator) {
-            const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
-            await Promise.all(regs.map((r) => r.update().catch(() => {})));
-          }
-          setTimeout(() => window.location.reload(), 900);
+        showToast(`发现新版本 v${latest.appVersion}，正在刷新...`);
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
+          await Promise.all(regs.map((r) => r.update().catch(() => {})));
         }
+        setTimeout(() => window.location.reload(), 900);
       } else {
         showToast(`当前已是最新版本 v${APP_VERSION}`);
       }
@@ -391,6 +416,15 @@ export default function SettingsPanel() {
   const safeTelegramGroupUrl = sanitizeHttpsUrl(
     siteConfig.telegramGroupUrl || STATIC_SITE_CONFIG.telegramGroupUrl
   );
+  const safeTelegramChannelUrl = sanitizeHttpsUrl(
+    siteConfig.telegramChannelUrl || STATIC_SITE_CONFIG.telegramChannelUrl
+  );
+  const hasNativeUpdate = Boolean(
+    isNativeApp() && nativeUpdate?.hasUpdate && nativeUpdate.latestVersion
+  );
+  const nativeUpdateUrl =
+    sanitizeHttpsUrl(nativeUpdate?.releaseUrl) ||
+    (safeRepoUrl ? `${safeRepoUrl.replace(/\/+$/, '')}/releases/latest` : undefined);
 
   return (
     <div className="space-y-3.5 pt-2">
@@ -848,6 +882,22 @@ export default function SettingsPanel() {
           </a>
         )}
 
+        {safeTelegramChannelUrl && (
+          <a
+            href={safeTelegramChannelUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full px-4 py-3 flex items-center justify-between gap-2"
+            style={{ borderColor: 'var(--polaris-border)' }}
+          >
+            <span className="inline-flex items-center gap-2 font-medium">
+              <Send size={14} style={{ color: 'var(--polaris-muted)' }} />
+              <span>Telegram 官方频道</span>
+            </span>
+            <ExternalLink size={13} style={{ color: 'var(--polaris-muted)' }} />
+          </a>
+        )}
+
         {safeRepoUrl && (
           <a
             href={`${safeRepoUrl.replace(/\/+$/, '')}/issues`}
@@ -897,6 +947,55 @@ export default function SettingsPanel() {
             <ExternalLink size={13} style={{ color: 'var(--polaris-muted)' }} />
           </a>
         )}
+
+        <div
+          className="w-full px-4 py-3 flex items-center justify-between gap-2"
+          style={{ borderColor: 'var(--polaris-border)' }}
+        >
+          <button
+            type="button"
+            disabled={checkingUpdate}
+            onClick={() => void handleCheckUpdate()}
+            className="min-w-0 flex-1 inline-flex items-center gap-2 text-left font-medium disabled:opacity-60"
+          >
+            <RefreshCw
+              size={14}
+              className={checkingUpdate ? 'animate-spin shrink-0' : 'shrink-0'}
+              style={{ color: hasNativeUpdate ? 'var(--polaris-amber)' : 'var(--polaris-muted)' }}
+            />
+            <span className="truncate">检查更新</span>
+            {hasNativeUpdate && nativeUpdate?.latestVersion && (
+              <span
+                className="shrink-0 text-[11px] font-medium polaris-num"
+                style={{ color: 'var(--polaris-amber)' }}
+              >
+                发现新版本 v{nativeUpdate.latestVersion}
+              </span>
+            )}
+          </button>
+          {hasNativeUpdate && nativeUpdateUrl ? (
+            <a
+              href={nativeUpdateUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold polaris-btn-press"
+              style={{
+                backgroundColor: 'var(--polaris-primary-bg)',
+                color: 'var(--polaris-primary-fg)'
+              }}
+            >
+              <span>前往更新</span>
+              <ExternalLink size={11} />
+            </a>
+          ) : (
+            <span
+              className="shrink-0 text-[11px] polaris-num"
+              style={{ color: 'var(--polaris-muted)' }}
+            >
+              {checkingUpdate ? '检查中...' : `v${APP_VERSION}`}
+            </span>
+          )}
+        </div>
 
         <button
           type="button"

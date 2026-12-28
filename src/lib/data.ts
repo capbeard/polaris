@@ -26,9 +26,9 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
   curatorName: 'capbeard',
   appVersion: APP_VERSION,
   repoUrl: 'https://github.com/capbeard/polaris',
-  telegramChannelUrl: '',
+  telegramChannelUrl: 'https://t.me/polaris_ipa',
   telegramFeedbackUrl: '',
-  telegramGroupUrl: 'https://t.me/newworld_app',
+  telegramGroupUrl: 'https://t.me/polaris_ipa_chat',
   telegramNote: '',
   telegramBotUsername: '',
   telegramBotNote: '',
@@ -43,13 +43,6 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
   },
   curatedServices: [],
   presetSources: [
-    {
-      id: 'preset-capbeard-lcsign',
-      name: 'capbeard 开源软件源（lcsign.json）',
-      url: 'https://raw.githubusercontent.com/capbeard/ipa-source/main/lcsign.json',
-      platform: 'ios',
-      summary: '公开 GitHub 仓库维护的常用开源 iOS 应用直链源'
-    },
     {
       id: 'preset-altgallery',
       name: 'AltGallery 开源合集',

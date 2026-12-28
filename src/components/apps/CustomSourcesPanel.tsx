@@ -36,7 +36,8 @@ import {
   isGitHubAvatarUrl,
   isPolarisSelfApp,
   isSafeSourceUrl,
-  sanitizeAvatarSrc
+  sanitizeAvatarSrc,
+  sanitizeHttpsUrl
 } from '@/lib/url';
 import type {
   AppEntry,
@@ -1348,6 +1349,20 @@ export default function CustomSourcesPanel({
           })}
         </div>
       )}
+
+      <p className="text-center text-[11px] pt-1" style={{ color: 'var(--polaris-muted)' }}>
+        更多社区整理源可前往{' '}
+        <a
+          href={sanitizeHttpsUrl(siteConfig?.telegramGroupUrl) || 'https://t.me/polaris_ipa_chat'}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline underline-offset-2"
+          style={{ color: 'var(--polaris-text)' }}
+        >
+          Telegram 交流群
+        </a>{' '}
+        获取
+      </p>
 
       {importPreview && (
         <ModalPortal>

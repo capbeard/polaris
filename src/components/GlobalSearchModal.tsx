@@ -516,7 +516,7 @@ export default function GlobalSearchModal() {
                     setShowLowRelGh(false);
                   }
                 }}
-                placeholder="搜收藏、自定义源、精选库或 GitHub 仓库…"
+                placeholder="搜应用、软件源或 GitHub"
                 className="w-full h-10 pl-10 pr-9 rounded-2xl border text-[16px] lg:text-sm outline-none"
                 style={{
                   backgroundColor: 'var(--polaris-card)',
@@ -569,7 +569,7 @@ export default function GlobalSearchModal() {
                 className="text-center text-xs py-12"
                 style={{ color: 'var(--polaris-muted)' }}
               >
-                输入应用名、作者或关键词，一次检索收藏、自定义源与精选库
+                输入应用名、作者或关键词，一次检索收藏、自定义源、精选库与 GitHub
               </p>
             )}
 

@@ -100,6 +100,7 @@ const { compareVersions, isPrereleaseVersion, isVersionUpdatePending } = await i
 );
 const { cleanReleaseNotesText } = await import('@/lib/githubReleases');
 const { parseCustomSourcePayload } = await import('@/lib/altsource');
+const { sanitizeTelegramUrl } = await import('@/lib/url');
 const {
   exportBackupJson,
   getFavorites,
@@ -312,5 +313,62 @@ describe('4. 备份导入导出（保留既有数据、trackingPaused 兼容、�
     assert.equal(partial.ok, true);
     assert.equal(getFavorites().length, 1);
     assert.equal(getFavorites()[0].canonicalId, 'ios:com.example.keep');
+  });
+});
+
+describe('5. 自定义源 Telegram 链接提取与严格白名单拦截', () => {
+  it('sanitizeTelegramUrl 仅放行 https://t.me、https://telegram.me 与 tg://', () => {
+    assert.equal(sanitizeTelegramUrl('https://t.me/polaris_ipa_chat'), 'https://t.me/polaris_ipa_chat');
+    assert.equal(sanitizeTelegramUrl('https://telegram.me/polaris_ipa/123'), 'https://telegram.me/polaris_ipa/123');
+    assert.equal(sanitizeTelegramUrl('tg://resolve?domain=polaris_ipa'), 'tg://resolve?domain=polaris_ipa');
+
+    for (const bad of [
+      'http://t.me/polaris_ipa',
+      'https://t.me/',
+      'https://t.me.evil.com/polaris_ipa',
+      'https://evil.com/t.me/polaris_ipa',
+      'javascript:alert(1)',
+      'tg://',
+      ''
+    ]) {
+      assert.equal(sanitizeTelegramUrl(bad), undefined, `expected rejected: ${bad}`);
+    }
+  });
+
+  it('从自定义源显式字段与描述正文中安全提取 Telegram 链接并拦截非白名单外链', () => {
+    const res = parseCustomSourcePayload(
+      {
+        name: 'TG Test Source',
+        apps: [
+          {
+            name: 'ExplicitTG',
+            bundleIdentifier: 'com.example.tg1',
+            downloadURL: 'https://github.com/example/tg1/releases/download/v1.0.0/App.ipa',
+            telegramUrl: 'https://t.me/polaris_ipa/42'
+          },
+          {
+            name: 'InlineTG',
+            bundleIdentifier: 'com.example.tg2',
+            downloadURL: 'https://github.com/example/tg2/releases/download/v1.0.0/App2.ipa',
+            localizedDescription: '免中转高速下载：https://telegram.me/polaris_ipa_chat/9'
+          },
+          {
+            name: 'BlockedEvil',
+            bundleIdentifier: 'com.example.tg3',
+            downloadURL: 'https://github.com/example/tg3/releases/download/v1.0.0/App3.ipa',
+            telegramUrl: 'https://evil.example/t.me/fake',
+            description: '危险链接 javascript:alert(1) 与 http://t.me/insecure'
+          }
+        ]
+      },
+      'https://example.com/tg-source.json',
+      'ios'
+    );
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      assert.equal(res.apps[0].telegramUrl, 'https://t.me/polaris_ipa/42');
+      assert.equal(res.apps[1].telegramUrl, 'https://telegram.me/polaris_ipa_chat/9');
+      assert.equal(res.apps[2].telegramUrl, undefined);
+    }
   });
 });

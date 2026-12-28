@@ -94,6 +94,7 @@ export interface AppEntry {
   name: string;
   author?: string;
   repoUrl?: string;
+  telegramUrl?: string;
   bundleId?: string;
   iconUrl?: string;
   summary: string;
@@ -198,6 +199,7 @@ export interface FavoriteSnapshot {
   updatedAt?: string;
   author?: string;
   repoUrl?: string;
+  telegramUrl?: string;
   isOfficial?: boolean;
   archiveMonth?: string;
   keyPoints?: string[];

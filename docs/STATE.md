@@ -1,6 +1,6 @@
 # STATE — Polaris 当前状态
 
-更新：2026-12-25（Antigravity · **Polaris v0.4.3**：数据可信度修复、iOS 中文简介与管线防呆闸门、卡片 2 行截断与零依赖单测，分支 `main`）
+更新：2026-12-28（Antigravity · **Polaris v0.4.4**：iOS 16/17 SwiftUICore 弱链接修复与 CI 校验、TG 官方社区切换、原生端静默更新检测、高对比度分段控件与自定义源 TG 直跳，分支 `main`）
 
 - 仓库地址：https://github.com/capbeard/polaris
 - 生产域名：https://polaris.finn199502.workers.dev/（`wrangler.jsonc` 服务名 `polaris`，GitHub 唯一自动构建检查为 `Workers Builds: polaris`）
@@ -61,7 +61,14 @@
   4. **交互与排版细节收口**：`CustomSourcesPanel` 修正折叠文案（`展开添加源` / `收起添加面板`）；`FavoritesPanel` 检查更新期间以旋转微图标替代突兀的 `0` 并补 `aria-busy`；`AppLayout` `<main>` 底部留白升为 `pb-[calc(7rem+env(safe-area-inset-bottom))]`。
   5. **零依赖自动化单测**：新增 `tests/core.test.mjs` 与 `npm test`（`node:test` + `node:assert/strict`），覆盖版本比对与预发布防误催更、更新日志清洗、自定义源解析（AltSource / Polaris JSON / `.apk` / 容错）及备份导入导出（保留既有数据、`trackingPaused` 兼容、不含 GitHub Token）。
   6. **版本号同步**：全仓升至 `0.4.3`（`package.json`、`src/lib/version.ts`、`public/data/config/site.json`、`project.pbxproj`），新增 `docs/releases/v0.4.3.md`。
-- **下一步**：推送 `main` 确认 `Workers Builds: polaris` 绿灯后，交由总控大脑验收 / Muse AI 同步状态与打标 `ipa-v0.4.3`。自定义域名 `fnhubx.com` 留待定版后绑定。
+- **Polaris v0.4.4 变更摘要（iOS 16/17 防闪退 + 社区收口 + 原生静默更新 + 体验精修）**：
+  1. **[P0] iOS 16/17 启动闪退修复 & CI 强链接拦截**：`ios/App/App.xcodeproj/project.pbxproj` 为 `App` Target（Debug / Release）添加独立数组项 `OTHER_LDFLAGS = ("$(inherited)", "-weak_framework", SwiftUICore)`；核查 `ios/` 全部 Swift 源码与 Entitlements 均兼容 iOS 16+ 且保留 ATS 开启；`build-ipa.yml` 锁定 `macos-15`，并在打包前新增 `otool -l` 动态库校验步骤，发现 `LC_LOAD_DYLIB` 强链接 `SwiftUICore` 立即拦截报错。
+  2. **Telegram 官方社区链接切换 & 默认推荐源精简**：`site.json` 与 `src/lib/data.ts` 切换 `telegramGroupUrl` 为 `https://t.me/polaris_ipa_chat`、填入 `telegramChannelUrl` 为 `https://t.me/polaris_ipa`（设置页新增「Telegram 官方频道」行）；`presetSources` 移除 `preset-capbeard-lcsign`，保留 3 个纯开源源，自定义源底部增加 TG 交流群引导小字。
+  3. **IPA 原生端启动静默检查更新**：新增 `src/lib/native/appUpdate.ts`（12h 冷却 + ETag + 预发布版过滤，无打断式弹窗），由 `bootstrap.ts` 延迟 2.5s 触发；有新正式版时底栏「设置」显示提示点，设置页「检查更新」行直显 `发现新版本 vX.Y.Z` 与更新入口。
+  4. **UI 细节修复**：`global.css` + `FavoritesPanel.tsx` 补齐高对比度 Apple Segmented Control 深/浅双主题 Token；`GlobalSearchModal.tsx` 精简 placeholder 为 `搜应用、软件源或 GitHub` 并补全空态说明。
+  5. **自定义源 Telegram 链接白名单与展开区直跳**：`url.ts` 新增 `sanitizeTelegramUrl`（仅放行 `https://t.me/`、`https://telegram.me/`、`tg://`）；`altsource.ts` 提取显式/内联 TG 链接；`externalLinks.ts` 新增 `openTelegramUrl` 原生直唤客户端；`AppCard.tsx` 仅在展开区显示次级按钮「在 Telegram 打开 · 免中转高速下载」。
+  6. **工程收口与单测**：`sync-data.yml` 升 `node-version: '24'`；`ReleaseNotesView.tsx` 复用 `cleanReleaseNotesText`；`tests/core.test.mjs` 新增 TG 链接提取与白名单拦截测试；全仓版本号升至 `0.4.4`，新增 `docs/releases/v0.4.4.md`。
+- **下一步**：推送 `main` 确认 `Workers Builds: polaris` 绿灯后，交由总控大脑验收 / 交由 Muse AI 打标 `ipa-v0.4.4` 并同步 `README.md` 与 `docs/HANDOFF.md`。自定义域名 `fnhubx.com` 留待定版后绑定。
 - **低优备忘与明确不做**：
   1. **可选极客扩展（低优）**：视需要评估将 GitHub 搜索收藏项纳入本地通知检查；在「备份与恢复」中提供次级「导出为 AltSource JSON」。
   2. **明确不做**：不做自定义源横滑胶囊长按拖拽排序（iOS 手势冲突高、频次低）；不做面向普通用户的“收藏夹一键生成订阅源”主功能（零后端无公网托管 URL）。

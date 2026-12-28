@@ -1,7 +1,15 @@
 export { initNativeShell } from './bootstrap';
+export {
+  APP_UPDATE_COOLDOWN_MS,
+  APP_UPDATE_EVENT,
+  APP_UPDATE_STORAGE_KEY,
+  checkNativeAppUpdate,
+  getCachedAppUpdateState
+} from './appUpdate';
+export type { AppUpdateState } from './appUpdate';
 export { triggerHaptic } from './haptics';
 export type { HapticKind } from './haptics';
-export { installExternalLinkInterceptor, openExternalUrl } from './externalLinks';
+export { installExternalLinkInterceptor, openExternalUrl, openTelegramUrl } from './externalLinks';
 export {
   installInternalLinkInterceptor,
   normalizeRoutePathname,

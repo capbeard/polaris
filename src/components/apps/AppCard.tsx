@@ -9,6 +9,7 @@ import {
   Download,
   ExternalLink,
   Pin,
+  Send,
   ShieldCheck,
   Star
 } from 'lucide-react';
@@ -23,7 +24,9 @@ import {
 import {
   buildSignerUrl,
   getSignerById,
+  isNativeApp,
   openInSignerWithFallback,
+  openTelegramUrl,
   recordSignerLaunchAndScheduleResignReminder,
   triggerHaptic
 } from '@/lib/native';
@@ -48,7 +51,8 @@ import {
   isPolarisSelfApp,
   sanitizeAvatarSrc,
   sanitizeHttpsUrl,
-  sanitizeSourceUrl
+  sanitizeSourceUrl,
+  sanitizeTelegramUrl
 } from '@/lib/url';
 import {
   APP_CATEGORY_META,
@@ -205,6 +209,7 @@ export default function AppCard({
   const primary = app.channels[0];
   const rawPrimaryUrl = sanitizeSourceUrl(primary?.url);
   const rawReleaseUrl = sanitizeSourceUrl(primary?.releaseUrl);
+  const safeTelegramUrl = sanitizeTelegramUrl(app.telegramUrl);
   const resolvedRepoUrl =
     sanitizeHttpsUrl(app.repoUrl) ||
     deriveGitHubRepoUrl(rawReleaseUrl || rawPrimaryUrl);
@@ -1026,18 +1031,46 @@ export default function AppCard({
                 return <ReleaseNotesView text={cleanedNotes} />;
               })()}
 
-              {resolvedRepoUrl && (
-                <a
-                  href={resolvedRepoUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1 underline underline-offset-4"
-                  style={{ color: 'var(--polaris-muted)' }}
-                >
-                  <span>前往官方仓库</span>
-                  <ExternalLink size={11} />
-                </a>
+              {(resolvedRepoUrl || safeTelegramUrl) && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  {safeTelegramUrl && (
+                    <a
+                      href={safeTelegramUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        triggerHaptic('light');
+                        if (isNativeApp()) {
+                          e.preventDefault();
+                          void openTelegramUrl(safeTelegramUrl);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press"
+                      style={{
+                        backgroundColor: 'var(--polaris-action-bg)',
+                        color: 'var(--polaris-text)'
+                      }}
+                    >
+                      <Send size={11} />
+                      <span>在 Telegram 打开</span>
+                      <span className="opacity-70">· 免中转高速下载</span>
+                    </a>
+                  )}
+                  {resolvedRepoUrl && (
+                    <a
+                      href={resolvedRepoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 underline underline-offset-4"
+                      style={{ color: 'var(--polaris-muted)' }}
+                    >
+                      <span>前往官方仓库</span>
+                      <ExternalLink size={11} />
+                    </a>
+                  )}
+                </div>
               )}
 
               {historyRepoKey && (

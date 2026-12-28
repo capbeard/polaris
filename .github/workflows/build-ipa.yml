@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Semantic version without v prefix (e.g. 0.4.2)
+        description: Semantic version without v prefix (e.g. 0.4.4)
         type: string
-        default: '0.4.2'
+        default: '0.4.4'
         required: false
   push:
     tags:
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   build-unsigned-ipa:
     name: Unsigned iOS Build & Release (Capacitor 9 / SPM)
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 25
     permissions:
       contents: write
@@ -39,7 +39,7 @@ jobs:
             TAG_NAME="${GITHUB_REF_NAME}"
             IPA_VERSION="${TAG_NAME#ipa-v}"
           else
-            RAW="${INPUT_VERSION:-0.4.2}"
+            RAW="${INPUT_VERSION:-0.4.4}"
             RAW="${RAW#ipa-v}"
             RAW="${RAW#v}"
             IPA_VERSION="${RAW}"
@@ -103,6 +103,27 @@ jobs:
             done
             exit 1
           fi
+
+      - name: Verify binary dyld links (no hard-linked SwiftUICore)
+        run: |
+          APP_BIN="ios/build/Build/Products/Release-iphoneos/App.app/App"
+          test -f "${APP_BIN}"
+          DYLD_REPORT=$(otool -l "${APP_BIN}")
+          echo "=== SwiftUICore load commands ==="
+          echo "${DYLD_REPORT}" | grep -B 1 -A 2 "SwiftUICore" || echo "(SwiftUICore not referenced)"
+          HARD_LINKED=$(echo "${DYLD_REPORT}" | awk '
+            /cmd LC_LOAD_DYLIB/ { cmd="STRONG"; next }
+            /cmd LC_LOAD_WEAK_DYLIB/ { cmd="WEAK"; next }
+            /cmd / { cmd=""; next }
+            /SwiftUICore/ && cmd == "STRONG" { print; found=1 }
+            END { if (found) exit 0; else exit 1 }
+          ' || true)
+          if [[ -n "${HARD_LINKED}" ]]; then
+            echo "::error::SwiftUICore is strongly linked (LC_LOAD_DYLIB), which crashes iOS 16/17! Expected LC_LOAD_WEAK_DYLIB."
+            echo "${HARD_LINKED}"
+            exit 1
+          fi
+          echo "OK: SwiftUICore is not hard-linked."
 
       - name: Package unsigned IPA
         id: pkg

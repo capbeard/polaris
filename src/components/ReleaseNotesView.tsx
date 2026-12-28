@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { cleanReleaseNotesText } from '@/lib/githubReleases';
 import { sanitizeHttpsUrl } from '@/lib/url';
 
 /**
@@ -6,11 +7,7 @@ import { sanitizeHttpsUrl } from '@/lib/url';
  * Falls back to full original text (English or mixed) when no dedicated Chinese block exists.
  */
 export function pickPreferredReleaseNotes(raw?: string): string {
-  let text = String(raw || '')
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<a\s+[^>]*><\/a>/gi, '')
-    .replace(/\r\n/g, '\n')
-    .trim();
+  let text = cleanReleaseNotesText(raw);
   if (!text) return '';
 
   // Remove top bilingual switcher lines such as "English | 简体中文" or "**目录 / Contents**：..."

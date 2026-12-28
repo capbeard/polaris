@@ -7,7 +7,8 @@ import {
   isPolarisSelfApp,
   isSafeSourceUrl,
   sanitizeHttpsUrl,
-  sanitizeSourceUrl
+  sanitizeSourceUrl,
+  sanitizeTelegramUrl
 } from './url';
 
 export interface DetectedSourceInfo {
@@ -34,6 +35,57 @@ function deriveRepoFromUrl(raw?: string): string | undefined {
   const match = raw.match(/^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/|$)/i);
   if (!match) return undefined;
   return `https://github.com/${match[1].replace(/\.git$/i, '')}`;
+}
+
+const INLINE_TG_URL_RE = /(?:https:\/\/(?:t\.me|telegram\.me)\/[^\s<>"')\]，。；]+|tg:\/\/[^\s<>"')\]，。；]+)/i;
+
+function extractTelegramUrlFromObj(
+  obj: Record<string, unknown>,
+  latestVerObj?: Record<string, unknown>
+): string | undefined {
+  const explicitKeys = [
+    'telegramURL',
+    'telegramUrl',
+    'telegram',
+    'tgURL',
+    'tgUrl',
+    'channelURL',
+    'channelUrl',
+    'postURL',
+    'postUrl',
+    'sourceURL',
+    'sourceUrl'
+  ];
+  for (const key of explicitKeys) {
+    const val = obj[key];
+    if (typeof val === 'string') {
+      const safe = sanitizeTelegramUrl(val);
+      if (safe) return safe;
+    }
+    const verVal = latestVerObj?.[key];
+    if (typeof verVal === 'string') {
+      const safe = sanitizeTelegramUrl(verVal);
+      if (safe) return safe;
+    }
+  }
+
+  const textCandidates = [
+    obj.versionDescription,
+    obj.localizedDescription,
+    obj.description,
+    obj.subtitle,
+    latestVerObj?.localizedDescription,
+    latestVerObj?.description
+  ];
+  for (const candidate of textCandidates) {
+    if (typeof candidate !== 'string' || !candidate) continue;
+    const match = candidate.match(INLINE_TG_URL_RE);
+    if (match?.[0]) {
+      const safe = sanitizeTelegramUrl(match[0]);
+      if (safe) return safe;
+    }
+  }
+  return undefined;
 }
 
 /** Identify whether a custom source URL is a JSON repository (rejects Telegram channels). */
@@ -197,6 +249,7 @@ function parseAltStoreApps(
       deriveRepoFromUrl(downloadUrl) ||
       (typeof obj.sourceURL === 'string' ? deriveRepoFromUrl(obj.sourceURL) : undefined) ||
       (typeof obj.repoUrl === 'string' ? sanitizeHttpsUrl(obj.repoUrl) : undefined);
+    const telegramUrl = extractTelegramUrlFromObj(obj, latestVerObj);
 
     const channel: Channel = {
       kind: 'altsource',
@@ -251,6 +304,7 @@ function parseAltStoreApps(
       name,
       author,
       repoUrl,
+      ...(telegramUrl ? { telegramUrl } : {}),
       bundleId,
       iconUrl: resolvedIconUrl,
       summary: summary.slice(0, 120),
@@ -344,6 +398,7 @@ function parseNewWorldApps(
         : `${platform}:custom:${sourceLabel}:${i}`;
     const author = typeof obj.author === 'string' && obj.author.trim() ? obj.author.trim() : undefined;
     const bundleId = typeof obj.bundleId === 'string' ? obj.bundleId : undefined;
+    const telegramUrl = extractTelegramUrlFromObj(obj);
     const resolvedIconUrl =
       isPolarisSelfApp({ bundleId, canonicalId, name, author }) && isGitHubAvatarUrl(rawIconUrl)
         ? '/icons/icon-192.png?v=22'
@@ -357,6 +412,7 @@ function parseNewWorldApps(
       repoUrl:
         (typeof obj.repoUrl === 'string' ? sanitizeHttpsUrl(obj.repoUrl) : undefined) ||
         deriveRepoFromUrl(channels[0]?.url),
+      ...(telegramUrl ? { telegramUrl } : {}),
       bundleId,
       iconUrl: resolvedIconUrl,
       summary,

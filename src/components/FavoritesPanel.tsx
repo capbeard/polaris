@@ -80,6 +80,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord): AppEntry {
     name: fav.snapshot.title,
     ...(owner ? { author: owner } : {}),
     ...(repoUrl ? { repoUrl } : {}),
+    ...(fav.snapshot.telegramUrl ? { telegramUrl: fav.snapshot.telegramUrl } : {}),
     ...(iconUrl ? { iconUrl } : {}),
     summary: fav.snapshot.summary || '来自自定义源或 GitHub 搜索的收藏应用。',
     category: isValidAppCategory(fav.snapshot.category) ? fav.snapshot.category : 'other',
@@ -532,14 +533,17 @@ export default function FavoritesPanel() {
             <section
               role="tablist"
               aria-label="收藏统计与筛选"
-              className="flex-1 min-w-0 polaris-glass rounded-2xl border p-1 grid grid-cols-2 h-[44px] items-stretch"
-              style={{ borderColor: 'var(--polaris-border)' }}
+              className="flex-1 min-w-0 rounded-2xl border p-1 grid grid-cols-2 gap-1 h-[44px] items-stretch"
+              style={{
+                backgroundColor: 'var(--polaris-segment-track-bg)',
+                borderColor: 'var(--polaris-border)'
+              }}
             >
               {segments.map((seg) => {
                 const active = favFilter === seg.id;
                 const countColor = active
                   ? seg.highlightGold
-                    ? 'var(--polaris-amber-on-primary)'
+                    ? 'var(--polaris-gold)'
                     : 'var(--polaris-segment-active-fg)'
                   : seg.highlightGold
                     ? 'var(--polaris-amber)'
@@ -558,13 +562,13 @@ export default function FavoritesPanel() {
                       triggerHaptic('selection');
                       setFavFilter(seg.id);
                     }}
-                    className="relative flex items-center justify-center gap-1.5 rounded-xl text-xs polaris-btn-press"
+                    className="relative flex items-center justify-center gap-1.5 rounded-[12px] text-[13px] transition-all polaris-btn-press"
                     style={
                       active
                         ? {
                             backgroundColor: 'var(--polaris-segment-active-bg)',
                             color: 'var(--polaris-segment-active-fg)',
-                            boxShadow: '0 1px 4px rgba(0,0,0,0.14)',
+                            boxShadow: 'var(--polaris-segment-active-shadow)',
                             fontWeight: 600
                           }
                         : {
@@ -578,13 +582,13 @@ export default function FavoritesPanel() {
                     {seg.id === 'updatable' && checkingLive && seg.count === 0 ? (
                       <Loader2
                         size={11}
-                        className="animate-spin opacity-70"
+                        className="animate-spin opacity-80"
                         aria-label="正在检查更新"
                       />
                     ) : (
                       <span
                         className={`tabular-nums polaris-num font-semibold ${
-                          seg.count === 0 && !seg.highlightGold && !active ? 'opacity-50' : ''
+                          seg.count === 0 && !seg.highlightGold && !active ? 'opacity-60' : ''
                         }`}
                         style={{ color: countColor }}
                       >
@@ -597,7 +601,7 @@ export default function FavoritesPanel() {
                         className="w-1.5 h-1.5 rounded-full shrink-0"
                         style={{
                           backgroundColor: active
-                            ? 'var(--polaris-amber-on-primary)'
+                            ? 'var(--polaris-gold)'
                             : 'var(--polaris-amber)'
                         }}
                       />

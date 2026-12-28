@@ -323,7 +323,8 @@ const navItems = [
                     </>
                   )}
                   {item.id === 'settings' && (
-                    isActive ? (
+                    <>
+                    {isActive ? (
                       <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
                         <g stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.38">
                           <line x1="4" y1="6.5" x2="20" y2="6.5" />
@@ -348,7 +349,14 @@ const navItems = [
                         <circle cx="15.5" cy="12" r="2.5" />
                         <circle cx="10.2" cy="17.5" r="2.5" />
                       </svg>
-                    )
+                    )}
+                    <span
+                      id="polaris-settings-badge"
+                      class="hidden absolute top-1.5 right-[calc(50%-16px)] w-2 h-2 rounded-full ring-2 ring-[var(--polaris-bg)]"
+                      style="background-color: var(--polaris-amber);"
+                      aria-label="发现应用新版本"
+                    ></span>
+                    </>
                   )}
                   <span>{item.label}</span>
                 </a>
@@ -619,6 +627,33 @@ const navItems = [
             typeof window.Capacitor.isNativePlatform === 'function' &&
             window.Capacitor.isNativePlatform()
         );
+
+        function syncSettingsUpdateBadge() {
+          try {
+            var badge = document.getElementById('polaris-settings-badge');
+            if (!badge) return;
+            if (!isNativeShell) {
+              badge.classList.add('hidden');
+              return;
+            }
+            var raw = localStorage.getItem('polaris:app-update-check:v1');
+            if (!raw) {
+              badge.classList.add('hidden');
+              return;
+            }
+            var parsed = JSON.parse(raw);
+            var currentVer = (document.body && document.body.getAttribute('data-app-version')) || '';
+            var remoteVer = parsed && parsed.latestVersion ? String(parsed.latestVersion) : '';
+            var isPre = /(?:^|[-_.\s+])(?:nightly|alpha|beta|rc|canary|dev|pre|snapshot)/i.test(remoteVer);
+            var show = Boolean(parsed && parsed.hasUpdate && remoteVer && !isPre && currentVer && hasNewerVer(currentVer, remoteVer));
+            if (show) badge.classList.remove('hidden');
+            else badge.classList.add('hidden');
+          } catch (e) {}
+        }
+
+        syncSettingsUpdateBadge();
+        window.addEventListener('polaris:app-update-state', syncSettingsUpdateBadge);
+        window.addEventListener('storage', syncSettingsUpdateBadge);
 
         // 打开网页时自动检测新版本并提示刷新（原生 IPA 壳走 Release/签名源更新）
         (function checkSiteVersion() {

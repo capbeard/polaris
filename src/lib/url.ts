@@ -46,6 +46,42 @@ export function sanitizeSourceUrl(raw?: string): string | undefined {
   return parseUrlWithProtocols(raw, HTTP_OR_HTTPS);
 }
 
+/**
+ * Strict whitelist validation for Telegram links:
+ * Allows only `https://t.me/<path>`, `https://telegram.me/<path>`, and `tg://<path>`.
+ */
+export function sanitizeTelegramUrl(raw?: string): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return undefined;
+
+  if (/^tg:\/\//i.test(trimmed)) {
+    const rest = trimmed.slice(5);
+    if (!rest || /\s/.test(rest)) return undefined;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== 'tg:') return undefined;
+      if (!parsed.hostname && !parsed.pathname.replace(/^\/+/, '')) return undefined;
+      return trimmed;
+    } catch {
+      return undefined;
+    }
+  }
+
+  const safeHttps = parseUrlWithProtocols(trimmed, HTTPS_ONLY);
+  if (!safeHttps) return undefined;
+  try {
+    const parsed = new URL(safeHttps);
+    const host = parsed.hostname.toLowerCase();
+    if (host !== 't.me' && host !== 'telegram.me') return undefined;
+    const cleanPath = parsed.pathname.replace(/^\/+/, '');
+    if (!cleanPath) return undefined;
+    return safeHttps;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Match Polaris itself across new and legacy bundle IDs / author metadata. */
 export function isPolarisSelfApp(app: {
   bundleId?: string;
