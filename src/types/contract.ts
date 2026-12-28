@@ -322,31 +322,31 @@ export const APP_CATEGORY_META: Record<
   { label: string; bg: string; fg: string; border: string }
 > = {
   media: {
-    label: '影音阅读',
+    label: '媒体',
     bg: 'rgba(168, 85, 247, 0.16)',
     fg: '#c084fc',
     border: 'rgba(168, 85, 247, 0.34)'
   },
   tool: {
-    label: '效率工具',
+    label: '工具',
     bg: 'rgba(59, 130, 246, 0.16)',
     fg: '#60a5fa',
     border: 'rgba(59, 130, 246, 0.34)'
   },
   proxy: {
-    label: '网络代理',
+    label: '网络',
     bg: 'rgba(6, 182, 212, 0.16)',
     fg: '#22d3ee',
     border: 'rgba(6, 182, 212, 0.34)'
   },
   game: {
-    label: '游戏娱乐',
+    label: '游戏',
     bg: 'rgba(34, 197, 94, 0.16)',
     fg: '#4ade80',
     border: 'rgba(34, 197, 94, 0.34)'
   },
   other: {
-    label: '实用软件',
+    label: '其他',
     bg: 'rgba(100, 116, 139, 0.16)',
     fg: '#94a3b8',
     border: 'rgba(100, 116, 139, 0.34)'

@@ -1,6 +1,6 @@
 # STATE — Polaris 当前状态
 
-更新：2026-12-28（Antigravity · **Polaris v0.5.1**：收藏页「有新版本」自动置顶区块、设置页「通知与提醒」半屏收纳抽屉、全局搜索「本地 / GitHub」作用域切换与前 5 条折叠，分支 `main`）
+更新：2026-12-28（Antigravity · **Polaris v0.5.2**：全站目录与搜索命名提纯为「开源库 / 软件源」，应用分类精简为「媒体 / 工具 / 网络 / 游戏 / 其他」两字标签，分支 `main`）
 
 - 仓库地址：https://github.com/capbeard/polaris
 - 生产域名：https://polaris.finn199502.workers.dev/（`wrangler.jsonc` 服务名 `polaris`，GitHub 唯一自动构建检查为 `Workers Builds: polaris`）
@@ -78,7 +78,11 @@
   2. **设置页「通知与提醒」收纳抽屉**：`SettingsPanel.tsx` 将「本地更新通知」与「6 天重签提醒」收拢为单行入口「通知与提醒」（右侧展示「未开启 / 已开启 N 项」），点击唤起与「关于 Polaris」风格一致的半屏抽屉，内置「应用更新提醒」与「6 天重签提醒」两个独立开关；`storage.ts` 与 `notifications.ts` 将默认提醒状态调整为关闭（仅用户主动开启时请求系统授权），同时完整兼容老用户已有存储配置。
   3. **全局搜索「本地 / GitHub」作用域切换与前 5 条折叠**：`GlobalSearchModal.tsx` 搜索框下方新增轻量「本地 | GitHub」分段切换栏；默认停留在「本地」视图不自动请求 GitHub，单个本地分组超过 5 条默认折叠并提供「展开其余 N 项」按钮；点击「搜 GitHub」自动切至「GitHub」视图首行直接展示加载态与仓库结果；清空搜索词或重新打开弹窗自动重置回「本地」视图。
   4. **版本号、单测与文档同步**：全仓版本号升至 `0.5.1`（`package.json`、`src/lib/version.ts`、`public/data/config/site.json`、`project.pbxproj` 4 处 `MARKETING_VERSION`、`build-ipa.yml`），新增面向用户的精炼发布说明 `docs/releases/v0.5.1.md`，并在 `tests/core.test.mjs` 补充通知偏好默认值与老用户兼容单测。
-- **下一步**：推送 `main` 确认 `Workers Builds: polaris` 绿灯后，交由总控大脑验收 / 交由 Muse AI 打标 `ipa-v0.5.1` 并核查同步 `README.md` 与 `docs/HANDOFF.md`。自定义域名 `fnhubx.com` 留待定版后绑定。
+- **Polaris v0.5.2 变更摘要（全站命名与分类文案提纯）**：
+  1. **应用分类两字化**：`src/types/contract.ts` 中 `APP_CATEGORY_META` 精简为 `媒体 / 工具 / 网络 / 游戏 / 其他`，手机一屏完整展示无需横滑。
+  2. **目录与搜索命名统一**：`AppsHub.tsx`、`GlobalSearchModal.tsx`、`FavoritesPanel.tsx`、`GuideActions.tsx`、`CustomSourcesPanel.tsx` 中用户可见文案统一替换为「开源库」与「软件源」（内部变量名、类型名与 `localStorage` 键名保持不变）。
+  3. **版本号与文档同步**：全仓版本号升至 `0.5.2`（`package.json`、`src/lib/version.ts`、`public/data/config/site.json`、`project.pbxproj` 4 处 `MARKETING_VERSION`、`build-ipa.yml`），新增 `docs/releases/v0.5.2.md`。
+- **下一步**：推送 `main` 确认 `Workers Builds: polaris` 绿灯后，交由总控大脑验收 / 交由 Muse AI 打标 `ipa-v0.5.2` 并核查同步 `README.md` 与 `docs/HANDOFF.md`。自定义域名 `fnhubx.com` 留待定版后绑定。
 - **低优备忘与明确不做**：
   1. **可选极客扩展（低优）**：视需要评估将 GitHub 搜索收藏项纳入本地通知检查；在「备份与恢复」中提供次级「导出为 AltSource JSON」。
   2. **明确不做**：不做自定义源横滑胶囊长按拖拽排序（iOS 手势冲突高、频次低）；不做面向普通用户的“收藏夹一键生成订阅源”主功能（零后端无公网托管 URL）。

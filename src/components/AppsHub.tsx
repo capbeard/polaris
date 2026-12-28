@@ -415,7 +415,7 @@ export default function AppsHub() {
       snapshot: buildAppFavoriteSnapshot(app)
     });
     if (saved === null) {
-      showToast('本地存储空间不足，可清理部分自定义源后重试');
+      showToast('本地存储空间不足，可清理部分软件源后重试');
       return;
     }
     triggerHaptic('light');
@@ -456,8 +456,8 @@ export default function AppsHub() {
   );
 
   const tabOptions: Array<{ id: AppsTab; label: string }> = [
-    { id: 'trending', label: '精选库' },
-    { id: 'sources', label: '自定义源' }
+    { id: 'trending', label: '开源库' },
+    { id: 'sources', label: '软件源' }
   ];
 
   const primaryTabBarRef = useRef<HTMLDivElement | null>(null);

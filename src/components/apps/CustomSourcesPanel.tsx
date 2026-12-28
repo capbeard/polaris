@@ -525,7 +525,7 @@ export default function CustomSourcesPanel({
       return;
     }
     if (importPreview.duplicate) {
-      onToast('该软件源已在自定义源列表中');
+      onToast('该软件源已在列表中');
       closeImportPreview();
       return;
     }
@@ -1436,7 +1436,7 @@ export default function CustomSourcesPanel({
                       未能导入此软件源
                     </div>
                     <p className="leading-relaxed break-words">{importPreview.errorMsg}</p>
-                    <p className="text-[11px]">未修改当前自定义源列表，不会写入坏数据。</p>
+                    <p className="text-[11px]">未修改当前软件源列表，不会写入坏数据。</p>
                   </div>
                 </div>
               )}
@@ -1535,7 +1535,7 @@ export default function CustomSourcesPanel({
                     color: 'var(--polaris-primary-fg)'
                   }}
                 >
-                  {importPreview.duplicate ? '已添加' : '确认加入自定义源'}
+                  {importPreview.duplicate ? '已添加' : '确认加入软件源'}
                 </button>
               )}
             </div>

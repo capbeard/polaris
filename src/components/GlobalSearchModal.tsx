@@ -89,7 +89,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord): AppEntry {
     ...(owner ? { author: owner } : {}),
     ...(repoUrl ? { repoUrl } : {}),
     ...(iconUrl ? { iconUrl } : {}),
-    summary: fav.snapshot.summary || '来自自定义源或 GitHub 搜索的收藏应用。',
+    summary: fav.snapshot.summary || '来自软件源或 GitHub 搜索的收藏应用。',
     category: isValidAppCategory(fav.snapshot.category) ? fav.snapshot.category : 'other',
     featured: false,
     isOfficial:
@@ -288,7 +288,7 @@ export default function GlobalSearchModal() {
       snapshot: buildAppFavoriteSnapshot(app)
     });
     if (saved === null) {
-      setToastMsg('本地存储空间不足，可清理部分自定义源后重试');
+      setToastMsg('本地存储空间不足，可清理部分软件源后重试');
       return;
     }
     triggerHaptic('light');
@@ -657,7 +657,7 @@ export default function GlobalSearchModal() {
                 className="text-center text-xs py-12"
                 style={{ color: 'var(--polaris-muted)' }}
               >
-                输入应用名、作者或关键词，检索收藏、自定义源、精选库或切换搜 GitHub
+                输入应用名、作者或关键词，检索收藏、软件源、开源库或切换搜 GitHub
               </p>
             )}
 
@@ -667,7 +667,7 @@ export default function GlobalSearchModal() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
                     {catalogLoading && !hasLocalResults
-                      ? '正在加载精选库…'
+                      ? '正在加载开源库…'
                       : hasLocalResults
                         ? `本地命中 ${localTotalCount} 项 · 没找到可搜 GitHub`
                         : '回车或点击右侧检索 GitHub 开源仓库'}
@@ -750,7 +750,7 @@ export default function GlobalSearchModal() {
                     <section className="space-y-2.5">
                       <div className="flex items-center justify-between px-0.5 text-xs">
                         <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                          已订自定义源
+                          软件源
                         </h2>
                         <span className="polaris-num" style={{ color: 'var(--polaris-muted)' }}>
                           {customSourceMatches.length} 项
@@ -802,7 +802,7 @@ export default function GlobalSearchModal() {
                     <section className="space-y-2.5">
                       <div className="flex items-center justify-between px-0.5 text-xs">
                         <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                          精选库
+                          开源库
                         </h2>
                         <span className="polaris-num" style={{ color: 'var(--polaris-muted)' }}>
                           {catalogMatches.length} 项

@@ -82,7 +82,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord): AppEntry {
     ...(repoUrl ? { repoUrl } : {}),
     ...(fav.snapshot.telegramUrl ? { telegramUrl: fav.snapshot.telegramUrl } : {}),
     ...(iconUrl ? { iconUrl } : {}),
-    summary: fav.snapshot.summary || '来自自定义源或 GitHub 搜索的收藏应用。',
+    summary: fav.snapshot.summary || '来自软件源或 GitHub 搜索的收藏应用。',
     category: isValidAppCategory(fav.snapshot.category) ? fav.snapshot.category : 'other',
     featured: false,
     isOfficial: typeof fav.snapshot.isOfficial === 'boolean' ? fav.snapshot.isOfficial : Boolean(repoUrl),
@@ -460,7 +460,7 @@ export default function FavoritesPanel() {
       snapshot: buildAppFavoriteSnapshot(app)
     });
     if (saved === null) {
-      showToast('本地存储空间不足，可清理部分自定义源后重试');
+      showToast('本地存储空间不足，可清理部分软件源后重试');
       return;
     }
     setPopId(app.canonicalId);

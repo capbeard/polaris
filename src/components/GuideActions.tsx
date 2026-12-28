@@ -46,7 +46,7 @@ export default function GuideActions({ guide }: Props) {
       }
     });
     if (saved === null) {
-      setToastMsg('本地存储空间不足，可清理部分自定义源后重试');
+      setToastMsg('本地存储空间不足，可清理部分软件源后重试');
       return;
     }
     triggerHaptic('light');
