@@ -69,7 +69,7 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
   aboutText:
     'Polaris — 开源应用与侧载雷达（Open-source app & sideload radar.）。专注于高星开源应用直链浏览、多签名工具转签、自定义软件源与零后端实时追更。',
   termsSummary:
-    '本站仅提供公开开源项目索引、资讯摘要与外链跳转，不托管安装包或影视资源本体。',
+    '本站仅索引公开开源项目与外链，不托管安装包本体，不提供盗版或侵权软件；所有外部文件均由原作者或第三方源提供，请在使用前自行判断与核验。',
   privacySummary:
     '本站为纯静态前端架构，你的收藏、软件源与偏好仅保存在当前浏览器的 localStorage 中。',
   analytics: { cfBeaconToken: '' }

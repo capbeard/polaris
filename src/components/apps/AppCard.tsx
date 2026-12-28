@@ -533,6 +533,7 @@ export default function AppCard({
               <h2 className="text-sm font-semibold leading-snug">{app.name}</h2>
               {app.isOfficial && (
                 <span
+                  title="直连原作者官方 GitHub Release"
                   className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] border"
                   style={{
                     backgroundColor: 'var(--polaris-surface)',
@@ -541,7 +542,7 @@ export default function AppCard({
                   }}
                 >
                   <ShieldCheck size={10} />
-                  <span>官方</span>
+                  <span>官方源</span>
                 </span>
               )}
               {hasUpdate && (
