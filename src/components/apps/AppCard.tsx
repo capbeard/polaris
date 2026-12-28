@@ -118,8 +118,7 @@ function getStaleWarningLabel(iso?: string): string | null {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return null;
   const days = (Date.now() - ms) / (24 * 60 * 60 * 1000);
-  if (days >= 365) return '超过 1 年未更新';
-  if (days >= 180) return '超过半年未更新';
+  if (days > 365) return '超 1 年未更新';
   return null;
 }
 
@@ -407,7 +406,7 @@ export default function AppCard({
   const sizeText = formatCompactSize(primary?.sizeBytes);
 
   const releaseDateSource = app.versionDate || app.updatedAt || primary?.releasedAt;
-  const staleWarning = getStaleWarningLabel(releaseDateSource);
+  const staleWarning = showDownloadedBanner ? getStaleWarningLabel(releaseDateSource) : null;
   const timeSource = releaseDateSource || primary?.lastCheckedAt;
   const dateRight = staleWarning || formatShortDate(timeSource);
   const starsText = formatGitHubStars(app.stars);
@@ -559,9 +558,16 @@ export default function AppCard({
               </div>
             )}
 
-            <p className="text-xs leading-relaxed pt-0.5 line-clamp-2" style={{ color: 'var(--polaris-muted)' }}>
-              {app.summary}
-            </p>
+            {app.summary && (
+              <p
+                className={`text-xs leading-relaxed pt-0.5 ${
+                  expanded ? 'whitespace-pre-line' : 'line-clamp-2'
+                }`}
+                style={{ color: 'var(--polaris-muted)' }}
+              >
+                {app.summary}
+              </p>
+            )}
           </div>
         </div>
 
@@ -666,6 +672,14 @@ export default function AppCard({
       {/* 极简纯文字元数据行（左对齐图标左边缘，消灭胶囊汤） */}
       {(() => {
         const isPrerelease = isPrereleaseVersion(rawVersion);
+        const radarBadgeLabel =
+          !showDownloadedBanner && !hasUpdate
+            ? app.radarBadge === 'rising'
+              ? '近期蹿升'
+              : app.radarBadge === 'fresh'
+                ? '刚更新'
+                : null
+            : null;
         const beforeVerParts = [
           showPlatformBadge && (app.platform === 'ios' || app.platform === 'android')
             ? app.platform === 'android'
@@ -677,12 +691,30 @@ export default function AppCard({
         ].filter(Boolean);
         const afterVerParts = [sizeText, !staleWarning ? dateRight : ''].filter(Boolean);
         const metaParts = [...beforeVerParts, versionText, ...afterVerParts].filter(Boolean);
-        if (metaParts.length === 0 && !staleWarning) return null;
+        if (metaParts.length === 0 && !staleWarning && !radarBadgeLabel) return null;
         return (
           <div
             className="flex items-center gap-1 min-w-0 text-[12px] leading-snug polaris-num"
             style={{ color: 'var(--polaris-muted)' }}
           >
+            {radarBadgeLabel && (
+              <span
+                className="shrink-0 px-1.5 py-[0.5px] rounded text-[10px] font-medium leading-tight mr-0.5"
+                style={
+                  app.radarBadge === 'rising'
+                    ? {
+                        backgroundColor: 'var(--polaris-gold-soft)',
+                        color: 'var(--polaris-gold)'
+                      }
+                    : {
+                        backgroundColor: 'var(--polaris-action-bg)',
+                        color: 'var(--polaris-text)'
+                      }
+                }
+              >
+                {radarBadgeLabel}
+              </span>
+            )}
             {isPrerelease && versionText ? (
               <span className="min-w-0 flex items-center gap-1 truncate">
                 {beforeVerParts.length > 0 && (
@@ -709,9 +741,12 @@ export default function AppCard({
               )
             )}
             {staleWarning && (
-              <span className="shrink-0 whitespace-nowrap">
+              <span
+                className="shrink-0 whitespace-nowrap text-[11px]"
+                style={{ color: 'var(--polaris-muted)' }}
+              >
                 {metaParts.length > 0 ? '· ' : ''}
-                <span style={{ color: 'var(--polaris-amber)' }}>{staleWarning}</span>
+                {staleWarning}
               </span>
             )}
           </div>
@@ -983,14 +1018,6 @@ export default function AppCard({
                     </button>
                   </div>
                 </div>
-              )}
-              {app.summary?.trim() && (
-                <p
-                  className="text-xs leading-relaxed whitespace-pre-line"
-                  style={{ color: 'var(--polaris-muted)' }}
-                >
-                  {app.summary}
-                </p>
               )}
               <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
                 更新说明

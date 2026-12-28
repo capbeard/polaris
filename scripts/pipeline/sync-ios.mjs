@@ -1,5 +1,9 @@
 import path from 'node:path';
 import {
+  evaluateCatalogRadar,
+  updateStarsHistorySnapshot
+} from '../../src/lib/radar.ts';
+import {
   DATA_DIR,
   PIPELINE_DIR,
   classifyAppCategoryNode,
@@ -11,7 +15,8 @@ import {
   readJsonSafe,
   sleep,
   stripEmoji,
-  writeCatalogWithSplitNotes
+  writeCatalogWithSplitNotes,
+  writeJsonPretty
 } from './lib.mjs';
 
 function isSafeHttpsGitHubUrl(url) {
@@ -387,6 +392,32 @@ async function main() {
     process.exit(1);
   }
 
+  const starsHistoryPath = path.join(PIPELINE_DIR, 'stars-history.json');
+  const todayKey = nowIso.slice(0, 10);
+  const prevStarsHistory = await readJsonSafe(starsHistoryPath, { schemaVersion: 1, days: {} });
+  const radarMetrics = evaluateCatalogRadar(finalItems, {
+    now: nowIso,
+    dateKey: todayKey,
+    history: prevStarsHistory
+  });
+  let badgeCount = 0;
+  for (let i = 0; i < finalItems.length; i += 1) {
+    const item = finalItems[i];
+    const m = radarMetrics[i];
+    delete item.starsDelta7d;
+    delete item.radarBadge;
+    item.heatScore = m.heatScore;
+    if (typeof m.starsDelta7d === 'number') {
+      item.starsDelta7d = m.starsDelta7d;
+    }
+    if (m.radarBadge) {
+      item.radarBadge = m.radarBadge;
+      badgeCount += 1;
+    }
+  }
+  const nextStarsHistory = updateStarsHistorySnapshot(prevStarsHistory, finalItems, todayKey, 14);
+  await writeJsonPretty(starsHistoryPath, nextStarsHistory);
+
   await writeCatalogWithSplitNotes(iosPath, {
     version: 3,
     updatedAt: nowIso,
@@ -394,7 +425,7 @@ async function main() {
   });
 
   console.log(
-    `[sync-ios] wrote ${finalItems.length} iOS apps (lcsign matched: ${matchedCount}, AltGallery added: ${extraAdded}, GitHub stars enriched: ${ghMap.size}, releaseNotes: ${notesEnriched}, versions aligned: ${alignedCount})`
+    `[sync-ios] wrote ${finalItems.length} iOS apps (lcsign matched: ${matchedCount}, AltGallery added: ${extraAdded}, GitHub stars enriched: ${ghMap.size}, releaseNotes: ${notesEnriched}, versions aligned: ${alignedCount}, radar badges: ${badgeCount})`
   );
 }
 

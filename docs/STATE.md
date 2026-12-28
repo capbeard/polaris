@@ -1,6 +1,6 @@
 # STATE — Polaris 当前状态
 
-更新：2026-12-28（Antigravity · **Polaris v0.4.4**：iOS 16/17 SwiftUICore 弱链接修复与 CI 校验、TG 官方社区切换、原生端静默更新检测、高对比度分段控件与自定义源 TG 直跳，分支 `main`）
+更新：2026-12-28（Antigravity · **Polaris v0.5.0**：反“唯星标论”热度雷达排序与 14 天星标快照管线、卡片简介原位展开去重与极简推荐微标、设置页 7 行极简瘦身与关于二级抽屉，分支 `main`）
 
 - 仓库地址：https://github.com/capbeard/polaris
 - 生产域名：https://polaris.finn199502.workers.dev/（`wrangler.jsonc` 服务名 `polaris`，GitHub 唯一自动构建检查为 `Workers Builds: polaris`）
@@ -68,7 +68,12 @@
   4. **UI 细节修复**：`global.css` + `FavoritesPanel.tsx` 补齐高对比度 Apple Segmented Control 深/浅双主题 Token；`GlobalSearchModal.tsx` 精简 placeholder 为 `搜应用、软件源或 GitHub` 并补全空态说明。
   5. **自定义源 Telegram 链接白名单与展开区直跳**：`url.ts` 新增 `sanitizeTelegramUrl`（仅放行 `https://t.me/`、`https://telegram.me/`、`tg://`）；`altsource.ts` 提取显式/内联 TG 链接；`externalLinks.ts` 新增 `openTelegramUrl` 原生直唤客户端；`AppCard.tsx` 仅在展开区显示次级按钮「在 Telegram 打开 · 免中转高速下载」。
   6. **工程收口与单测**：`sync-data.yml` 升 `node-version: '24'`；`ReleaseNotesView.tsx` 复用 `cleanReleaseNotesText`；`tests/core.test.mjs` 新增 TG 链接提取与白名单拦截测试；全仓版本号升至 `0.4.4`，新增 `docs/releases/v0.4.4.md`。
-- **下一步**：推送 `main` 确认 `Workers Builds: polaris` 绿灯后，交由总控大脑验收 / 交由 Muse AI 打标 `ipa-v0.4.4` 并同步 `README.md` 与 `docs/HANDOFF.md`。自定义域名 `fnhubx.com` 留待定版后绑定。
+- **Polaris v0.5.0 变更摘要（热度雷达排序 + 卡片原位展开 + 设置页极简瘦身）**：
+  1. **反“唯星标论”热度雷达排序算法**：新增纯函数模块 `src/lib/radar.ts`（`computeRadarScore` 融合 45% 发版新鲜度平滑衰减、30% 对数星标基本盘 `log10(stars + 10)`、25% 7 日星标增速，对 >365 天停更项目执行降权沉底，并带基于 `YYYY-MM-DD` + `canonicalId` 的 ±3% 按日确定性微扰）；`sync-ios.mjs` 与 `sync-android.mjs`（及 `sync-data.yml`）接入 14 天星标历史快照 `scripts/pipeline/stars-history.json`，输出 `starsDelta7d`、静态 `heatScore` 与单枚推荐微标 `radarBadge`；应用页默认排序升级为 `综合推荐`（保留 `综合推荐` / `最近更新` / `最多星标` 轻量切换）。
+  2. **卡片简介原位展开去重 & 极简推荐微标**：`AppCard.tsx` 移除展开详情区中重复渲染的 `app.summary`，改为折叠态 `line-clamp-2`、展开态原位舒展全文；元数据行克制展示单枚 `刚更新`（3 天内发版）或 `近期蹿升`（7 日增速前 10% 且增量 ≥ 20）微标，收藏页 >365 天未发版应用改为静默灰色小字 `超 1 年未更新`。
+  3. **设置页极简瘦身（第 3 组 8 行精简至 3 行）**：`SettingsPanel.tsx` 保持第 1 组与第 2 组不变，第 3 组精简为 `Telegram 交流反馈群`、`检查更新`（保留原生端新版本提示点与 `发现新版本 vX.Y.Z`）、`关于 Polaris`（二级抽屉统一收纳开源仓库与新手指南 `GitHub`、官方发布频道 `@polaris_ipa`、`GitHub Issues` 反馈及可展开的用户协议与隐私说明）；页脚改为安静的纯文本版本落款 `Polaris v0.5.0`。
+  4. **单测与版本收口**：`tests/core.test.mjs` 新增热度雷达算法单测套件；全仓版本号统一升至 `0.5.0`（`package.json`、`src/lib/version.ts`、`public/data/config/site.json`、`project.pbxproj` 4 处 `MARKETING_VERSION`、`build-ipa.yml`），新增 `docs/releases/v0.5.0.md`。
+- **下一步**：推送 `main` 确认 `Workers Builds: polaris` 绿灯后，交由总控大脑验收 / 交由 Muse AI 打标 `ipa-v0.5.0` 并核查同步 `README.md` 与 `docs/HANDOFF.md`。自定义域名 `fnhubx.com` 留待定版后绑定。
 - **低优备忘与明确不做**：
   1. **可选极客扩展（低优）**：视需要评估将 GitHub 搜索收藏项纳入本地通知检查；在「备份与恢复」中提供次级「导出为 AltSource JSON」。
   2. **明确不做**：不做自定义源横滑胶囊长按拖拽排序（iOS 手势冲突高、频次低）；不做面向普通用户的“收藏夹一键生成订阅源”主功能（零后端无公网托管 URL）。

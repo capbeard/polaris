@@ -1,5 +1,6 @@
 export type Platform = 'ios' | 'android' | 'windows' | 'macos';
 export type AppCategory = 'media' | 'tool' | 'proxy' | 'game' | 'other';
+export type RadarBadge = 'fresh' | 'rising';
 export type UseCaseId = 'media' | 'proxy' | 'ai' | 'storage' | 'smarthome' | 'ops';
 export type EnhancementKind = 'checkin' | 'adblock' | 'network';
 
@@ -104,7 +105,9 @@ export interface AppEntry {
   featured: boolean;
   isOfficial?: boolean;
   stars?: number;
+  starsDelta7d?: number;
   heatScore?: number;
+  radarBadge?: RadarBadge;
   versionDate?: string;
   updatedAt?: string;
   latestVersion?: string;

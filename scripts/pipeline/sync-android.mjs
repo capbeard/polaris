@@ -1,5 +1,9 @@
 import path from 'node:path';
 import {
+  evaluateCatalogRadar,
+  updateStarsHistorySnapshot
+} from '../../src/lib/radar.ts';
+import {
   DATA_DIR,
   PIPELINE_DIR,
   classifyAppCategoryNode,
@@ -8,7 +12,8 @@ import {
   readJsonSafe,
   sleep,
   stripEmoji,
-  writeCatalogWithSplitNotes
+  writeCatalogWithSplitNotes,
+  writeJsonPretty
 } from './lib.mjs';
 
 async function main() {
@@ -168,6 +173,32 @@ async function main() {
     process.exit(1);
   }
 
+  const starsHistoryPath = path.join(PIPELINE_DIR, 'stars-history.json');
+  const todayKey = nowIso.slice(0, 10);
+  const prevStarsHistory = await readJsonSafe(starsHistoryPath, { schemaVersion: 1, days: {} });
+  const radarMetrics = evaluateCatalogRadar(nextItems, {
+    now: nowIso,
+    dateKey: todayKey,
+    history: prevStarsHistory
+  });
+  let badgeCount = 0;
+  for (let i = 0; i < nextItems.length; i += 1) {
+    const item = nextItems[i];
+    const m = radarMetrics[i];
+    delete item.starsDelta7d;
+    delete item.radarBadge;
+    item.heatScore = m.heatScore;
+    if (typeof m.starsDelta7d === 'number') {
+      item.starsDelta7d = m.starsDelta7d;
+    }
+    if (m.radarBadge) {
+      item.radarBadge = m.radarBadge;
+      badgeCount += 1;
+    }
+  }
+  const nextStarsHistory = updateStarsHistorySnapshot(prevStarsHistory, nextItems, todayKey, 14);
+  await writeJsonPretty(starsHistoryPath, nextStarsHistory);
+
   await writeCatalogWithSplitNotes(targetPath, {
     version: 3,
     updatedAt: nowIso,
@@ -175,7 +206,7 @@ async function main() {
   });
 
   console.log(
-    `[sync-android] wrote ${nextItems.length} Android apps (stars synced: ${starsSynced}, APK direct: ${apkSynced})`
+    `[sync-android] wrote ${nextItems.length} Android apps (stars synced: ${starsSynced}, APK direct: ${apkSynced}, radar badges: ${badgeCount})`
   );
 }
 

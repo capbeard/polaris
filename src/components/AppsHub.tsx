@@ -61,9 +61,9 @@ type AppsTab = 'trending' | 'sources';
 type CatalogSort = 'heat' | 'updated' | 'stars';
 
 const SORT_OPTIONS: Array<{ id: CatalogSort; label: string; triggerLabel: string }> = [
-  { id: 'heat', label: '热度', triggerLabel: '按热度' },
-  { id: 'updated', label: '最近更新', triggerLabel: '按更新' },
-  { id: 'stars', label: '高星', triggerLabel: '按高星' }
+  { id: 'heat', label: '综合推荐', triggerLabel: '综合推荐' },
+  { id: 'updated', label: '最近更新', triggerLabel: '最近更新' },
+  { id: 'stars', label: '最多星标', triggerLabel: '最多星标' }
 ];
 
 const APPS_PAGE_SIZE = 20;
@@ -790,7 +790,7 @@ export default function AppsHub() {
                     color: 'var(--polaris-text)'
                   }}
                 >
-                  <span>{SORT_OPTIONS.find((o) => o.id === catalogSort)?.triggerLabel || '按热度'}</span>
+                  <span>{SORT_OPTIONS.find((o) => o.id === catalogSort)?.triggerLabel || '综合推荐'}</span>
                   <ChevronDown
                     size={11}
                     className={`transition-transform duration-150 ${sortMenuOpen ? 'rotate-180' : ''}`}
@@ -802,7 +802,7 @@ export default function AppsHub() {
                   <div
                     role="menu"
                     aria-label="排序方式"
-                    className="absolute right-0 top-full mt-1.5 z-40 min-w-[116px] rounded-xl border p-1 shadow-lg polaris-glass"
+                    className="absolute right-0 top-full mt-1.5 z-40 min-w-[120px] rounded-xl border p-1 shadow-lg polaris-glass"
                     style={{ borderColor: 'var(--polaris-border)' }}
                   >
                     {SORT_OPTIONS.map((opt) => {

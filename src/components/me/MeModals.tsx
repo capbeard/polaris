@@ -1,4 +1,13 @@
-import { ExternalLink, X } from 'lucide-react';
+import { useState } from 'react';
+import {
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  MessageSquare,
+  Send,
+  Shield,
+  X
+} from 'lucide-react';
 import ModalPortal from '@/components/ModalPortal';
 import { sanitizeHttpsUrl } from '@/lib/url';
 import type { FavoriteRecord, FavoriteType, SiteConfig } from '@/types/contract';
@@ -364,17 +373,24 @@ export function ImportBackupModal({
 }
 
 interface InfoModalProps {
-  mode: 'about' | 'legal';
+  mode?: 'about' | 'legal';
   appVersion: string;
   siteConfig: SiteConfig | null;
   onClose: () => void;
 }
 
-export function InfoLegalModal({ mode, appVersion, siteConfig, onClose }: InfoModalProps) {
+export function InfoLegalModal({ mode = 'about', appVersion, siteConfig, onClose }: InfoModalProps) {
+  const [legalOpen, setLegalOpen] = useState(mode === 'legal');
+  const safeRepoUrl =
+    sanitizeHttpsUrl(siteConfig?.repoUrl) || 'https://github.com/capbeard/polaris';
+  const safeTelegramChannelUrl =
+    sanitizeHttpsUrl(siteConfig?.telegramChannelUrl) || 'https://t.me/polaris_ipa';
+  const safeIssuesUrl = `${safeRepoUrl.replace(/\/+$/, '')}/issues`;
+
   return (
     <ModalPortal>
     <div
-      className="fixed inset-0 z-[100] bg-black/60 flex items-end justify-center"
+      className="fixed inset-0 z-[100] bg-black/60 flex items-end justify-center lg:items-center"
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
@@ -384,24 +400,25 @@ export function InfoLegalModal({ mode, appVersion, siteConfig, onClose }: InfoMo
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={mode === 'about' ? '关于 Polaris' : '用户协议与隐私说明'}
+        aria-label="关于 Polaris"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[480px] max-h-[80dvh] polaris-sheet border-t p-4 pt-3 overflow-y-auto space-y-3"
+        className="w-full max-w-[480px] max-h-[82dvh] polaris-sheet lg:rounded-3xl border-t lg:border p-4 pt-3 overflow-y-auto space-y-3.5"
         style={{
           paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))'
         }}
       >
-        <div className="polaris-sheet-handle" />
+        <div className="polaris-sheet-handle lg:hidden" />
         <div
           className="flex items-center justify-between pb-2 border-b"
           style={{ borderColor: 'var(--polaris-border)' }}
         >
-          <h3 className="text-sm font-semibold">
-            {mode === 'about' ? '关于 Polaris' : '用户协议与隐私说明'}
+          <h3 className="text-sm font-semibold" style={{ color: 'var(--polaris-text)' }}>
+            关于 Polaris
           </h3>
           <button
             type="button"
+            aria-label="关闭关于面板"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
@@ -413,37 +430,139 @@ export function InfoLegalModal({ mode, appVersion, siteConfig, onClose }: InfoMo
             <X size={15} />
           </button>
         </div>
-        {mode === 'about' ? (
-          <div className="space-y-2 text-xs leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
-            <div>
-              <p style={{ color: 'var(--polaris-text)' }} className="font-semibold text-sm">
-                Polaris v{appVersion} — {siteConfig?.slogan || '开源应用与侧载雷达'}
-              </p>
-              <p className="text-[11px] mt-0.5 opacity-80">
-                Open-source app &amp; sideload radar.
-              </p>
-            </div>
-            <p>{siteConfig?.aboutText}</p>
-            <p className="text-[11px] pt-1 opacity-85">
-              开发者：由 {siteConfig?.curatorName || 'capbeard'} 开源维护
+
+        <div className="space-y-1.5 text-xs leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
+          <div>
+            <p style={{ color: 'var(--polaris-text)' }} className="font-semibold text-sm">
+              Polaris v{appVersion} — {siteConfig?.slogan || '开源应用与侧载雷达'}
+            </p>
+            <p className="text-[11px] mt-0.5 opacity-80">
+              Open-source app &amp; sideload radar.
             </p>
           </div>
-        ) : (
-          <div className="space-y-3 text-xs leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
-            <div>
-              <div className="font-semibold mb-1" style={{ color: 'var(--polaris-text)' }}>
-                用户协议
+          {siteConfig?.aboutText && <p>{siteConfig.aboutText}</p>}
+          <p className="text-[11px] pt-0.5 opacity-85">
+            开发者：由 {siteConfig?.curatorName || 'capbeard'} 开源维护
+          </p>
+        </div>
+
+        <div
+          className="rounded-2xl border divide-y text-xs overflow-hidden"
+          style={{
+            backgroundColor: 'var(--polaris-surface)',
+            borderColor: 'var(--polaris-border)'
+          }}
+        >
+          <a
+            href={safeRepoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full px-3.5 py-3 flex items-center justify-between gap-2"
+            style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-text)' }}
+          >
+            <span className="inline-flex items-center gap-2 font-medium">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                style={{ color: 'var(--polaris-muted)' }}
+                className="shrink-0"
+                aria-hidden="true"
+              >
+                <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.91c.58.11.79-.25.79-.55v-2.14c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.74.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.42.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+              </svg>
+              <span>开源仓库与新手指南</span>
+            </span>
+            <span
+              className="inline-flex items-center gap-1 shrink-0"
+              style={{ color: 'var(--polaris-muted)' }}
+            >
+              <span>GitHub</span>
+              <ExternalLink size={12} />
+            </span>
+          </a>
+
+          <a
+            href={safeTelegramChannelUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full px-3.5 py-3 flex items-center justify-between gap-2"
+            style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-text)' }}
+          >
+            <span className="inline-flex items-center gap-2 font-medium">
+              <Send size={14} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+              <span>官方发布频道</span>
+            </span>
+            <span
+              className="inline-flex items-center gap-1 shrink-0"
+              style={{ color: 'var(--polaris-muted)' }}
+            >
+              <span>@polaris_ipa</span>
+              <ExternalLink size={12} />
+            </span>
+          </a>
+
+          <a
+            href={safeIssuesUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full px-3.5 py-3 flex items-center justify-between gap-2"
+            style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-text)' }}
+          >
+            <span className="inline-flex items-center gap-2 font-medium">
+              <MessageSquare
+                size={14}
+                style={{ color: 'var(--polaris-muted)' }}
+                className="shrink-0"
+              />
+              <span>GitHub Issues 反馈</span>
+            </span>
+            <ExternalLink size={12} style={{ color: 'var(--polaris-muted)' }} />
+          </a>
+
+          <div style={{ borderColor: 'var(--polaris-border)' }}>
+            <button
+              type="button"
+              aria-expanded={legalOpen}
+              onClick={() => setLegalOpen((prev) => !prev)}
+              className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left"
+              style={{ color: 'var(--polaris-text)' }}
+            >
+              <span className="inline-flex items-center gap-2 font-medium">
+                <Shield size={14} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+                <span>用户协议与隐私说明</span>
+              </span>
+              {legalOpen ? (
+                <ChevronUp size={13} style={{ color: 'var(--polaris-muted)' }} />
+              ) : (
+                <ChevronDown size={13} style={{ color: 'var(--polaris-muted)' }} />
+              )}
+            </button>
+            {legalOpen && (
+              <div
+                className="px-3.5 pb-3 pt-2 border-t space-y-2.5 leading-relaxed"
+                style={{
+                  borderColor: 'var(--polaris-border)',
+                  color: 'var(--polaris-muted)'
+                }}
+              >
+                <div>
+                  <div className="font-semibold mb-0.5" style={{ color: 'var(--polaris-text)' }}>
+                    用户协议
+                  </div>
+                  <p>{siteConfig?.termsSummary}</p>
+                </div>
+                <div>
+                  <div className="font-semibold mb-0.5" style={{ color: 'var(--polaris-text)' }}>
+                    隐私说明
+                  </div>
+                  <p>{siteConfig?.privacySummary}</p>
+                </div>
               </div>
-              <p>{siteConfig?.termsSummary}</p>
-            </div>
-            <div>
-              <div className="font-semibold mb-1" style={{ color: 'var(--polaris-text)' }}>
-                隐私说明
-              </div>
-              <p>{siteConfig?.privacySummary}</p>
-            </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </div>
     </ModalPortal>

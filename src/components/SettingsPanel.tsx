@@ -2,7 +2,6 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import ModalPortal from '@/components/ModalPortal';
 import {
   Bell,
-  BookOpen,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -13,11 +12,9 @@ import {
   Home,
   Info,
   KeyRound,
-  MessageSquare,
   Palette,
   RefreshCw,
   Send,
-  Shield,
   Upload,
   Wrench,
   X
@@ -90,7 +87,7 @@ export default function SettingsPanel() {
     warnings: string[];
   } | null>(null);
 
-  const [infoModal, setInfoModal] = useState<'about' | 'legal' | null>(null);
+  const [aboutModalOpen, setAboutModalOpen] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [nativeUpdate, setNativeUpdate] = useState<AppUpdateState | null>(() =>
     getCachedAppUpdateState()
@@ -199,7 +196,7 @@ export default function SettingsPanel() {
       setShowSignerPicker(false);
       setExportModalJson(null);
       setImportModalOpen(false);
-      setInfoModal(null);
+      setAboutModalOpen(false);
     };
     window.addEventListener(STORAGE_CHANGE_EVENT, onChange);
     window.addEventListener('storage', onChange);
@@ -415,9 +412,6 @@ export default function SettingsPanel() {
   const safeRepoUrl = sanitizeHttpsUrl(siteConfig.repoUrl || STATIC_SITE_CONFIG.repoUrl);
   const safeTelegramGroupUrl = sanitizeHttpsUrl(
     siteConfig.telegramGroupUrl || STATIC_SITE_CONFIG.telegramGroupUrl
-  );
-  const safeTelegramChannelUrl = sanitizeHttpsUrl(
-    siteConfig.telegramChannelUrl || STATIC_SITE_CONFIG.telegramChannelUrl
   );
   const hasNativeUpdate = Boolean(
     isNativeApp() && nativeUpdate?.hasUpdate && nativeUpdate.latestVersion
@@ -861,7 +855,7 @@ export default function SettingsPanel() {
         </div>
       </section>
 
-      {/* 第 3 组（社区与关于）：Telegram 群组 -> 新手指南 -> 开源仓库 -> 关于 -> 协议 */}
+      {/* 第 3 组（社区、更新与关于）：Telegram 交流反馈群 -> 检查更新 -> 关于 Polaris */}
       <section
         className="polaris-card border divide-y text-xs overflow-hidden"
         style={{ borderColor: 'var(--polaris-border)' }}
@@ -871,105 +865,44 @@ export default function SettingsPanel() {
             href={safeTelegramGroupUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full px-4 py-3 flex items-center justify-between gap-2"
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-2"
             style={{ borderColor: 'var(--polaris-border)' }}
           >
-            <span className="inline-flex items-center gap-2 font-medium">
-              <Send size={14} style={{ color: 'var(--polaris-muted)' }} />
-              <span>Telegram 交流反馈群</span>
-            </span>
-            <ExternalLink size={13} style={{ color: 'var(--polaris-muted)' }} />
-          </a>
-        )}
-
-        {safeTelegramChannelUrl && (
-          <a
-            href={safeTelegramChannelUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full px-4 py-3 flex items-center justify-between gap-2"
-            style={{ borderColor: 'var(--polaris-border)' }}
-          >
-            <span className="inline-flex items-center gap-2 font-medium">
-              <Send size={14} style={{ color: 'var(--polaris-muted)' }} />
-              <span>Telegram 官方频道</span>
-            </span>
-            <ExternalLink size={13} style={{ color: 'var(--polaris-muted)' }} />
-          </a>
-        )}
-
-        {safeRepoUrl && (
-          <a
-            href={`${safeRepoUrl.replace(/\/+$/, '')}/issues`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full px-4 py-3 flex items-center justify-between gap-2"
-            style={{ borderColor: 'var(--polaris-border)' }}
-          >
-            <span className="inline-flex items-center gap-2 font-medium">
-              <MessageSquare size={14} style={{ color: 'var(--polaris-muted)' }} />
-              <span>GitHub Issues 反馈</span>
-            </span>
-            <ExternalLink size={13} style={{ color: 'var(--polaris-muted)' }} />
-          </a>
-        )}
-
-        {safeRepoUrl && (
-          <a
-            href={`${safeRepoUrl.replace(/\/+$/, '')}#快速上手`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full px-4 py-3 flex items-center justify-between gap-2"
-            style={{ borderColor: 'var(--polaris-border)' }}
-          >
-            <span className="inline-flex items-center gap-2 font-medium">
-              <BookOpen size={14} style={{ color: 'var(--polaris-muted)' }} />
-              <span>新手指南（README）</span>
-            </span>
-            <ExternalLink size={13} style={{ color: 'var(--polaris-muted)' }} />
-          </a>
-        )}
-
-        {safeRepoUrl && (
-          <a
-            href={safeRepoUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full px-4 py-3 flex items-center justify-between gap-2"
-            style={{ borderColor: 'var(--polaris-border)' }}
-          >
-            <span className="inline-flex items-center gap-2 font-medium">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style={{ color: 'var(--polaris-muted)' }} className="shrink-0" aria-hidden="true">
-                <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.91c.58.11.79-.25.79-.55v-2.14c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.74.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.42.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
-              </svg>
-              <span>开源仓库（GitHub）</span>
+            <span className="inline-flex items-center gap-2.5 min-w-0">
+              <Send size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+              <span className="font-medium text-sm">Telegram 交流反馈群</span>
             </span>
             <ExternalLink size={13} style={{ color: 'var(--polaris-muted)' }} />
           </a>
         )}
 
         <div
-          className="w-full px-4 py-3 flex items-center justify-between gap-2"
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-2"
           style={{ borderColor: 'var(--polaris-border)' }}
         >
           <button
             type="button"
             disabled={checkingUpdate}
             onClick={() => void handleCheckUpdate()}
-            className="min-w-0 flex-1 inline-flex items-center gap-2 text-left font-medium disabled:opacity-60"
+            className="min-w-0 flex-1 inline-flex items-center gap-2.5 text-left font-medium disabled:opacity-60"
           >
             <RefreshCw
-              size={14}
+              size={15}
               className={checkingUpdate ? 'animate-spin shrink-0' : 'shrink-0'}
               style={{ color: hasNativeUpdate ? 'var(--polaris-amber)' : 'var(--polaris-muted)' }}
             />
-            <span className="truncate">检查更新</span>
+            <span className="text-sm truncate">检查更新</span>
             {hasNativeUpdate && nativeUpdate?.latestVersion && (
               <span
-                className="shrink-0 text-[11px] font-medium polaris-num"
+                className="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-medium polaris-num"
                 style={{ color: 'var(--polaris-amber)' }}
               >
-                发现新版本 v{nativeUpdate.latestVersion}
+                <span
+                  aria-hidden="true"
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: 'var(--polaris-amber)' }}
+                />
+                <span>发现新版本 v{nativeUpdate.latestVersion}</span>
               </span>
             )}
           </button>
@@ -999,45 +932,24 @@ export default function SettingsPanel() {
 
         <button
           type="button"
-          onClick={() => setInfoModal('about')}
-          className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left"
+          onClick={() => setAboutModalOpen(true)}
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left"
           style={{ borderColor: 'var(--polaris-border)' }}
         >
-          <span className="inline-flex items-center gap-2 font-medium">
-            <Info size={14} style={{ color: 'var(--polaris-muted)' }} />
-            <span>关于 Polaris</span>
-          </span>
-          <ChevronRight size={14} style={{ color: 'var(--polaris-muted)' }} />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setInfoModal('legal')}
-          className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left"
-          style={{ borderColor: 'var(--polaris-border)' }}
-        >
-          <span className="inline-flex items-center gap-2 font-medium">
-            <Shield size={14} style={{ color: 'var(--polaris-muted)' }} />
-            <span>用户协议与隐私说明</span>
+          <span className="inline-flex items-center gap-2.5 min-w-0">
+            <Info size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+            <span className="font-medium text-sm">关于 Polaris</span>
           </span>
           <ChevronRight size={14} style={{ color: 'var(--polaris-muted)' }} />
         </button>
       </section>
 
-      {/* 底部版本号（构建期注入真实版本，点击检查更新） */}
-      <div className="pt-2 pb-1 text-center">
-        <button
-          type="button"
-          onClick={() => void handleCheckUpdate()}
-          disabled={checkingUpdate}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] polaris-num transition-opacity hover:opacity-90 disabled:opacity-50"
-          style={{ color: 'var(--polaris-muted)' }}
-        >
-          {checkingUpdate && <RefreshCw size={11} className="animate-spin" />}
-          <span>Polaris v{APP_VERSION}</span>
-          <span>·</span>
-          <span>{checkingUpdate ? '检查中...' : '点击检查更新'}</span>
-        </button>
+      {/* 底部静态版本落款 */}
+      <div
+        className="pt-2 pb-1 text-center text-[11px] polaris-num select-none"
+        style={{ color: 'var(--polaris-muted)' }}
+      >
+        Polaris v{APP_VERSION}
       </div>
 
       {/* 二级设置抽屉 */}
@@ -1165,13 +1077,12 @@ export default function SettingsPanel() {
         </Suspense>
       )}
 
-      {infoModal && (
+      {aboutModalOpen && (
         <Suspense fallback={null}>
           <InfoLegalModal
-            mode={infoModal}
             appVersion={APP_VERSION}
             siteConfig={siteConfig}
-            onClose={() => setInfoModal(null)}
+            onClose={() => setAboutModalOpen(false)}
           />
         </Suspense>
       )}

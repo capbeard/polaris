@@ -15,6 +15,11 @@ import {
   reportOfflineCacheHit,
   saveCachedJson
 } from './native';
+import {
+  computeRadarScore,
+  getDaysSinceRelease,
+  type RadarScoreOptions
+} from './radar';
 import { sanitizeHttpsUrl } from './url';
 import { APP_VERSION } from './version';
 
@@ -430,6 +435,24 @@ async function fetchPlatformApps(
             ? item.versionDescription.trim()
             : undefined;
 
+      const versionDate =
+        (typeof item.versionDate === 'string' && item.versionDate) ||
+        (typeof primary?.releasedAt === 'string' && primary.releasedAt) ||
+        (typeof item.updatedAt === 'string' && item.updatedAt) ||
+        undefined;
+      const updatedAt =
+        (typeof item.updatedAt === 'string' && item.updatedAt) ||
+        (typeof item.versionDate === 'string' && item.versionDate) ||
+        primary?.releasedAt ||
+        primary?.lastCheckedAt;
+      const daysSinceRelease = getDaysSinceRelease({ versionDate, updatedAt, channels });
+      const radarBadge =
+        item.radarBadge === 'rising'
+          ? 'rising'
+          : daysSinceRelease !== null && daysSinceRelease <= 3
+            ? 'fresh'
+            : undefined;
+
       return {
         canonicalId: normalizeCanonicalId(item.canonicalId, platform),
         platform,
@@ -447,21 +470,19 @@ async function fetchPlatformApps(
         category: classifyAppCategory(name, summary, item.category),
         featured: Boolean(item.featured),
         isOfficial,
-        stars: typeof item.stars === 'number' ? item.stars : undefined,
+        stars:
+          typeof item.stars === 'number' && Number.isFinite(item.stars) ? item.stars : undefined,
+        starsDelta7d:
+          typeof item.starsDelta7d === 'number' && Number.isFinite(item.starsDelta7d)
+            ? item.starsDelta7d
+            : undefined,
         heatScore:
           typeof item.heatScore === 'number' && Number.isFinite(item.heatScore)
             ? item.heatScore
             : undefined,
-        versionDate:
-          (typeof item.versionDate === 'string' && item.versionDate) ||
-          (typeof primary?.releasedAt === 'string' && primary.releasedAt) ||
-          (typeof item.updatedAt === 'string' && item.updatedAt) ||
-          undefined,
-        updatedAt:
-          (typeof item.updatedAt === 'string' && item.updatedAt) ||
-          (typeof item.versionDate === 'string' && item.versionDate) ||
-          primary?.releasedAt ||
-          primary?.lastCheckedAt,
+        ...(radarBadge ? { radarBadge } : {}),
+        versionDate,
+        updatedAt,
         latestVersion:
           (typeof item.latestVersion === 'string' && item.latestVersion) || primary?.version,
         minOsVersion:
@@ -500,19 +521,25 @@ export function fetchAndroidApps(bypassCache = false): Promise<AppsResponse> {
   return fetchPlatformApps('android', bypassCache);
 }
 
-export function sortAppsByHeat(apps: AppEntry[]): AppEntry[] {
-  return [...apps].sort((a, b) => {
-    const aHeat = typeof a.heatScore === 'number' && a.heatScore > 0 ? a.heatScore : 0;
-    const bHeat = typeof b.heatScore === 'number' && b.heatScore > 0 ? b.heatScore : 0;
-    if (aHeat > 0 || bHeat > 0) {
-      if (bHeat !== aHeat) return bHeat - aHeat;
-    }
-    const starDiff = (b.stars ?? 0) - (a.stars ?? 0);
-    if (starDiff !== 0) return starDiff;
-    const tA = a.versionDate || a.updatedAt || '';
-    const tB = b.versionDate || b.updatedAt || '';
-    return tB.localeCompare(tA);
+/** Default anti-star-worship Radar recommendation sort (freshness 45% + log stars 30% + 7d velocity 25%). */
+export function sortAppsByRadar(apps: AppEntry[], opts?: RadarScoreOptions): AppEntry[] {
+  const scored = apps.map((app) => ({
+    app,
+    score: computeRadarScore(app, opts)
+  }));
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    const tA = a.app.versionDate || a.app.updatedAt || '';
+    const tB = b.app.versionDate || b.app.updatedAt || '';
+    const dateDiff = tB.localeCompare(tA);
+    if (dateDiff !== 0) return dateDiff;
+    return a.app.canonicalId.localeCompare(b.app.canonicalId);
   });
+  return scored.map((entry) => entry.app);
+}
+
+export function sortAppsByHeat(apps: AppEntry[]): AppEntry[] {
+  return sortAppsByRadar(apps);
 }
 
 /** Dynamic ranking comparator reserving stars/updatedAt fields for Stage C live pipeline. */

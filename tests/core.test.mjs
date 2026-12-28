@@ -102,6 +102,13 @@ const { cleanReleaseNotesText } = await import('@/lib/githubReleases');
 const { parseCustomSourcePayload } = await import('@/lib/altsource');
 const { sanitizeTelegramUrl } = await import('@/lib/url');
 const {
+  computeRadarScore,
+  computeStarsDelta7dFromHistory,
+  evaluateCatalogRadar,
+  updateStarsHistorySnapshot
+} = await import('@/lib/radar');
+const { sortAppsByRadar } = await import('@/lib/data');
+const {
   exportBackupJson,
   getFavorites,
   getGitHubToken,
@@ -370,5 +377,148 @@ describe('5. 自定义源 Telegram 链接提取与严格白名单拦截', () => 
       assert.equal(res.apps[1].telegramUrl, 'https://telegram.me/polaris_ipa_chat/9');
       assert.equal(res.apps[2].telegramUrl, undefined);
     }
+  });
+});
+
+describe('6. 反“唯星标论”热度雷达排序算法（computeRadarScore / 增速微标 / 确定性微扰）', () => {
+  const NOW = '2026-12-28T12:00:00.000Z';
+  const DATE_KEY = '2026-12-28';
+
+  it('昨天发版的 300 星活跃应用综合分显著高于 2 年未更新的 5 万星停更应用', () => {
+    const activeNewcomer = {
+      canonicalId: 'ios:com.example.active300',
+      platform: 'ios',
+      name: 'ActiveNewcomer',
+      summary: '活跃维护的新锐开源工具',
+      category: 'tool',
+      featured: false,
+      stars: 300,
+      versionDate: '2026-12-27T12:00:00.000Z',
+      channels: []
+    };
+    const abandonedGiant = {
+      canonicalId: 'ios:com.example.stale50k',
+      platform: 'ios',
+      name: 'AbandonedGiant',
+      summary: '两年未发版的五万星老项目',
+      category: 'tool',
+      featured: false,
+      stars: 50000,
+      versionDate: '2024-12-20T12:00:00.000Z',
+      channels: []
+    };
+
+    const activeScore = computeRadarScore(activeNewcomer, { now: NOW, dateKey: DATE_KEY });
+    const staleScore = computeRadarScore(abandonedGiant, { now: NOW, dateKey: DATE_KEY });
+    assert.ok(
+      activeScore > staleScore,
+      `expected active 300-star (${activeScore}) > abandoned 50k-star (${staleScore})`
+    );
+
+    const sorted = sortAppsByRadar([abandonedGiant, activeNewcomer], {
+      now: NOW,
+      dateKey: DATE_KEY
+    });
+    assert.equal(sorted[0].canonicalId, activeNewcomer.canonicalId);
+    assert.equal(sorted[1].canonicalId, abandonedGiant.canonicalId);
+  });
+
+  it('7 日星标暴涨项目获得明确增速加分与 rising 判定，且单卡最多产出一个微标', () => {
+    const baseApp = {
+      canonicalId: 'ios:com.example.steady',
+      stars: 350,
+      versionDate: '2026-12-20T12:00:00.000Z'
+    };
+    const surgingApp = {
+      canonicalId: 'ios:com.example.surging',
+      stars: 350,
+      starsDelta7d: 140,
+      versionDate: '2026-12-27T12:00:00.000Z'
+    };
+
+    const steadyScore = computeRadarScore(baseApp, {
+      now: NOW,
+      dateKey: DATE_KEY,
+      jitter: false
+    });
+    const surgingSameAgeScore = computeRadarScore(
+      { ...baseApp, starsDelta7d: 140 },
+      { now: NOW, dateKey: DATE_KEY, jitter: false }
+    );
+    assert.ok(
+      surgingSameAgeScore - steadyScore >= 15,
+      `expected strong 7d velocity bonus, got ${surgingSameAgeScore - steadyScore}`
+    );
+
+    // Build a 10-item catalog via 14-day stars history snapshot
+    let history = { schemaVersion: 1, days: {} };
+    const oldCatalog = Array.from({ length: 10 }, (_, idx) => ({
+      canonicalId: idx === 0 ? surgingApp.canonicalId : `ios:com.example.app${idx}`,
+      stars: idx === 0 ? 210 : 500 + idx * 100
+    }));
+    history = updateStarsHistorySnapshot(history, oldCatalog, '2026-12-21', 14);
+
+    const currentCatalog = oldCatalog.map((item, idx) => ({
+      canonicalId: item.canonicalId,
+      stars: idx === 0 ? 350 : item.stars + (idx === 1 ? 12 : 2),
+      versionDate:
+        idx === 0
+          ? '2026-12-27T12:00:00.000Z' // within 3d AND surging +140 -> single 'rising' badge
+          : idx === 2
+            ? '2026-12-26T18:00:00.000Z' // within 3d, +2 stars -> 'fresh' badge
+            : '2026-12-10T12:00:00.000Z'
+    }));
+    history = updateStarsHistorySnapshot(history, currentCatalog, DATE_KEY, 14);
+
+    assert.equal(
+      computeStarsDelta7dFromHistory(surgingApp.canonicalId, 350, history, DATE_KEY),
+      140
+    );
+
+    const evaluated = evaluateCatalogRadar(currentCatalog, {
+      now: NOW,
+      dateKey: DATE_KEY,
+      history
+    });
+    assert.equal(evaluated[0].starsDelta7d, 140);
+    assert.equal(evaluated[0].radarBadge, 'rising');
+    // idx=1 only gained +12 (< 20 threshold), must NOT get 'rising'
+    assert.equal(evaluated[1].radarBadge, undefined);
+    // idx=2 released within 3 days, gets 'fresh'
+    assert.equal(evaluated[2].radarBadge, 'fresh');
+  });
+
+  it('无历史快照与缺失异常字段时不产出 NaN，且同日微扰完全确定性一致', () => {
+    const edgeInputs = [
+      {},
+      null,
+      undefined,
+      { canonicalId: 'ios:missing-fields' },
+      { canonicalId: 'ios:nan-stars', stars: Number.NaN, starsDelta7d: Number.NaN, versionDate: 'not-a-date' },
+      { canonicalId: 'ios:negative-stars', stars: -100, starsDelta7d: -50, updatedAt: '' }
+    ];
+
+    for (const sample of edgeInputs) {
+      const score = computeRadarScore(sample, { now: NOW, dateKey: DATE_KEY });
+      assert.equal(typeof score, 'number');
+      assert.equal(Number.isNaN(score), false, 'score must never be NaN');
+      assert.equal(Number.isFinite(score), true, 'score must always be finite');
+      assert.ok(score > 0, `expected positive finite score, got ${score}`);
+    }
+
+    const target = {
+      canonicalId: 'ios:com.sidestore.SideStore',
+      stars: 4200,
+      versionDate: '2026-12-20T08:00:00.000Z'
+    };
+    const sameDayRun1 = computeRadarScore(target, { now: NOW, dateKey: '2026-12-28' });
+    const sameDayRun2 = computeRadarScore(target, { now: NOW, dateKey: '2026-12-28' });
+    assert.equal(sameDayRun1, sameDayRun2);
+
+    const noJitter = computeRadarScore(target, { now: NOW, jitter: false });
+    const nextDay = computeRadarScore(target, { now: NOW, dateKey: '2026-12-29' });
+    assert.notEqual(sameDayRun1, nextDay);
+    assert.ok(Math.abs(sameDayRun1 - noJitter) <= noJitter * 0.030001);
+    assert.ok(Math.abs(nextDay - noJitter) <= noJitter * 0.030001);
   });
 });
