@@ -407,6 +407,12 @@ export default function AppCard({
 
   const releaseDateSource = app.versionDate || app.updatedAt || primary?.releasedAt;
   const staleWarning = showDownloadedBanner ? getStaleWarningLabel(releaseDateSource) : null;
+  const releaseAgeMs = releaseDateSource ? Date.now() - Date.parse(releaseDateSource) : Number.NaN;
+  const isReleasedWithin24h =
+    !staleWarning &&
+    Number.isFinite(releaseAgeMs) &&
+    releaseAgeMs >= 0 &&
+    releaseAgeMs <= 24 * 60 * 60 * 1000;
   const timeSource = releaseDateSource || primary?.lastCheckedAt;
   const dateRight = staleWarning || formatShortDate(timeSource);
   const starsText = formatGitHubStars(app.stars);
@@ -672,14 +678,7 @@ export default function AppCard({
       {/* 极简纯文字元数据行（左对齐图标左边缘，消灭胶囊汤） */}
       {(() => {
         const isPrerelease = isPrereleaseVersion(rawVersion);
-        const radarBadgeLabel =
-          !showDownloadedBanner && !hasUpdate
-            ? app.radarBadge === 'rising'
-              ? '近期蹿升'
-              : app.radarBadge === 'fresh'
-                ? '刚更新'
-                : null
-            : null;
+        const isRisingBadge = !showDownloadedBanner && !hasUpdate && app.radarBadge === 'rising';
         const beforeVerParts = [
           showPlatformBadge && (app.platform === 'ios' || app.platform === 'android')
             ? app.platform === 'android'
@@ -689,30 +688,24 @@ export default function AppCard({
           sourceBadgeLabel ? `来自 ${sourceBadgeLabel}` : '',
           showCategoryBadge ? catMeta.label : ''
         ].filter(Boolean);
-        const afterVerParts = [sizeText, !staleWarning ? dateRight : ''].filter(Boolean);
-        const metaParts = [...beforeVerParts, versionText, ...afterVerParts].filter(Boolean);
-        if (metaParts.length === 0 && !staleWarning && !radarBadgeLabel) return null;
+        const afterVerParts = [sizeText].filter(Boolean);
+        const coreParts = [...beforeVerParts, versionText, ...afterVerParts].filter(Boolean);
+        const dateText = !staleWarning ? dateRight : '';
+        if (coreParts.length === 0 && !dateText && !staleWarning && !isRisingBadge) return null;
         return (
           <div
             className="flex items-center gap-1 min-w-0 text-[12px] leading-snug polaris-num"
             style={{ color: 'var(--polaris-muted)' }}
           >
-            {radarBadgeLabel && (
+            {isRisingBadge && (
               <span
                 className="shrink-0 px-1.5 py-[0.5px] rounded text-[10px] font-medium leading-tight mr-0.5"
-                style={
-                  app.radarBadge === 'rising'
-                    ? {
-                        backgroundColor: 'var(--polaris-gold-soft)',
-                        color: 'var(--polaris-gold)'
-                      }
-                    : {
-                        backgroundColor: 'var(--polaris-action-bg)',
-                        color: 'var(--polaris-text)'
-                      }
-                }
+                style={{
+                  backgroundColor: 'var(--polaris-gold-soft)',
+                  color: 'var(--polaris-gold)'
+                }}
               >
-                {radarBadgeLabel}
+                近期蹿升
               </span>
             )}
             {isPrerelease && versionText ? (
@@ -736,16 +729,27 @@ export default function AppCard({
                 )}
               </span>
             ) : (
-              metaParts.length > 0 && (
-                <span className="min-w-0 truncate">{metaParts.join(' · ')}</span>
+              coreParts.length > 0 && (
+                <span className="min-w-0 truncate">{coreParts.join(' · ')}</span>
               )
+            )}
+            {dateText && (
+              <span className="shrink-0 whitespace-nowrap">
+                {coreParts.length > 0 ? '· ' : ''}
+                <span
+                  className={isReleasedWithin24h ? 'font-medium' : undefined}
+                  style={isReleasedWithin24h ? { color: 'var(--polaris-gold)' } : undefined}
+                >
+                  {dateText}
+                </span>
+              </span>
             )}
             {staleWarning && (
               <span
                 className="shrink-0 whitespace-nowrap text-[11px]"
                 style={{ color: 'var(--polaris-muted)' }}
               >
-                {metaParts.length > 0 ? '· ' : ''}
+                {coreParts.length > 0 ? '· ' : ''}
                 {staleWarning}
               </span>
             )}

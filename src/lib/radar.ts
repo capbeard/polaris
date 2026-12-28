@@ -1,4 +1,4 @@
-export type RadarBadge = 'fresh' | 'rising';
+export type RadarBadge = 'rising';
 
 export interface RadarChannelLike {
   releasedAt?: string;
@@ -34,7 +34,6 @@ export interface StarsHistorySnapshot {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_MISSING_DAYS = 180;
 const STALE_PENALTY_DAYS = 365;
-const FRESH_BADGE_DAYS = 3;
 const RISING_MIN_DELTA = 20;
 const RISING_TOP_RATIO = 0.1;
 const DAILY_JITTER_AMPLITUDE = 0.03;
@@ -82,13 +81,13 @@ export function getDaysSinceRelease(app?: RadarAppInput | null, nowMs = Date.now
   return null;
 }
 
-/** Freshness component normalized to [0, 1]: high <=7d, active <=30d, strong decay >180d. */
+/** Freshness component normalized to [0, 1] with 45-day half-life smooth gravity decay. */
 export function computeFreshnessNorm(daysSinceRelease: number | null): number {
   const d =
     typeof daysSinceRelease === 'number' && Number.isFinite(daysSinceRelease) && daysSinceRelease >= 0
       ? daysSinceRelease
       : DEFAULT_MISSING_DAYS;
-  return 1 / (1 + Math.pow(d / 32, 1.4));
+  return 1 / (1 + Math.pow(d / 45, 1.35));
 }
 
 /** Logarithmic star baseline normalized to [0, 1] using log10(max(stars, 0) + 10). */
@@ -133,8 +132,8 @@ export function dailyJitterFactor(canonicalId: string, dateKey: string): number 
 
 /**
  * Compute anti-star-worship composite Radar Score:
- * - 45% Release freshness (smooth gravity decay)
- * - 30% Logarithmic star baseline
+ * - 35% Release freshness (45-day half-life smooth gravity decay)
+ * - 40% Logarithmic star baseline
  * - 25% 7-day star growth velocity (absolute + relative growth)
  * - Abandonment penalty (>365 days without update sinks to bottom)
  * - Deterministic ±3% daily perturbation by YYYY-MM-DD + canonicalId
@@ -144,8 +143,8 @@ export function computeRadarScore(app?: RadarAppInput | null, opts?: RadarScoreO
   const nowMs = resolveNowMs(opts?.now);
   const days = getDaysSinceRelease(safeApp, nowMs);
 
-  const freshnessScore = 45 * computeFreshnessNorm(days);
-  const starsScore = 30 * computeStarsNorm(safeApp.stars);
+  const freshnessScore = 35 * computeFreshnessNorm(days);
+  const starsScore = 40 * computeStarsNorm(safeApp.stars);
   const resolvedDelta =
     typeof opts?.starsDelta7d === 'number' && Number.isFinite(opts.starsDelta7d)
       ? opts.starsDelta7d
@@ -239,9 +238,8 @@ export function computeStarsDelta7dFromHistory(
 }
 
 /**
- * Evaluate a catalog batch to produce static heatScore, starsDelta7d, and at most one radarBadge:
+ * Evaluate a catalog batch to produce static heatScore, starsDelta7d, and scarce radarBadge:
  * - 'rising': top 10% by 7d velocity AND starsDelta7d >= 20
- * - 'fresh': released within 3 days
  */
 export function evaluateCatalogRadar<T extends RadarAppInput>(
   items: readonly T[],
@@ -288,14 +286,7 @@ export function evaluateCatalogRadar<T extends RadarAppInput>(
       starsDelta7d
     });
     const heatScore = Math.round(rawScore * 100) / 100;
-    const days = getDaysSinceRelease(item, nowMs);
-    const isFresh = days !== null && days <= FRESH_BADGE_DAYS;
-    const isRising = risingIndices.has(idx);
-    const radarBadge: RadarBadge | undefined = isRising
-      ? 'rising'
-      : isFresh
-        ? 'fresh'
-        : undefined;
+    const radarBadge: RadarBadge | undefined = risingIndices.has(idx) ? 'rising' : undefined;
 
     return {
       heatScore,

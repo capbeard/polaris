@@ -423,7 +423,45 @@ describe('6. 反“唯星标论”热度雷达排序算法（computeRadarScore /
     assert.equal(sorted[1].canonicalId, abandonedGiant.canonicalId);
   });
 
-  it('7 日星标暴涨项目获得明确增速加分与 rising 判定，且单卡最多产出一个微标', () => {
+  it('30 天前更新的 2 万星精品不被 1 小时前更新的 50 星小工具轻易反超', () => {
+    const curatedFlagship = {
+      canonicalId: 'ios:com.example.flagship20k',
+      platform: 'ios',
+      name: 'CuratedFlagship',
+      summary: '月度稳定发版的高口碑开源精品',
+      category: 'tool',
+      featured: true,
+      stars: 20000,
+      versionDate: '2026-11-28T12:00:00.000Z',
+      channels: []
+    };
+    const tinyFreshTool = {
+      canonicalId: 'ios:com.example.tiny50',
+      platform: 'ios',
+      name: 'TinyFreshTool',
+      summary: '刚发版的小体量工具',
+      category: 'tool',
+      featured: false,
+      stars: 50,
+      versionDate: '2026-12-28T11:00:00.000Z',
+      channels: []
+    };
+
+    const flagshipScore = computeRadarScore(curatedFlagship, { now: NOW, dateKey: DATE_KEY });
+    const tinyScore = computeRadarScore(tinyFreshTool, { now: NOW, dateKey: DATE_KEY });
+    assert.ok(
+      flagshipScore > tinyScore,
+      `expected 30d 20k-star flagship (${flagshipScore}) > 1h 50-star tool (${tinyScore})`
+    );
+
+    const sorted = sortAppsByRadar([tinyFreshTool, curatedFlagship], {
+      now: NOW,
+      dateKey: DATE_KEY
+    });
+    assert.equal(sorted[0].canonicalId, curatedFlagship.canonicalId);
+  });
+
+  it('7 日星标暴涨项目获得明确增速加分与稀缺 rising 判定，常规近期更新不产出冗余微标', () => {
     const baseApp = {
       canonicalId: 'ios:com.example.steady',
       stars: 350,
@@ -463,9 +501,9 @@ describe('6. 反“唯星标论”热度雷达排序算法（computeRadarScore /
       stars: idx === 0 ? 350 : item.stars + (idx === 1 ? 12 : 2),
       versionDate:
         idx === 0
-          ? '2026-12-27T12:00:00.000Z' // within 3d AND surging +140 -> single 'rising' badge
+          ? '2026-12-27T12:00:00.000Z' // surging +140 -> scarce 'rising' badge
           : idx === 2
-            ? '2026-12-26T18:00:00.000Z' // within 3d, +2 stars -> 'fresh' badge
+            ? '2026-12-26T18:00:00.000Z' // routine recent update -> no redundant capsule badge
             : '2026-12-10T12:00:00.000Z'
     }));
     history = updateStarsHistorySnapshot(history, currentCatalog, DATE_KEY, 14);
@@ -484,8 +522,8 @@ describe('6. 反“唯星标论”热度雷达排序算法（computeRadarScore /
     assert.equal(evaluated[0].radarBadge, 'rising');
     // idx=1 only gained +12 (< 20 threshold), must NOT get 'rising'
     assert.equal(evaluated[1].radarBadge, undefined);
-    // idx=2 released within 3 days, gets 'fresh'
-    assert.equal(evaluated[2].radarBadge, 'fresh');
+    // idx=2 released within 3 days without star surge, must NOT emit redundant 'fresh' badge
+    assert.equal(evaluated[2].radarBadge, undefined);
   });
 
   it('无历史快照与缺失异常字段时不产出 NaN，且同日微扰完全确定性一致', () => {

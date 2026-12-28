@@ -15,11 +15,7 @@ import {
   reportOfflineCacheHit,
   saveCachedJson
 } from './native';
-import {
-  computeRadarScore,
-  getDaysSinceRelease,
-  type RadarScoreOptions
-} from './radar';
+import { computeRadarScore, type RadarScoreOptions } from './radar';
 import { sanitizeHttpsUrl } from './url';
 import { APP_VERSION } from './version';
 
@@ -445,13 +441,7 @@ async function fetchPlatformApps(
         (typeof item.versionDate === 'string' && item.versionDate) ||
         primary?.releasedAt ||
         primary?.lastCheckedAt;
-      const daysSinceRelease = getDaysSinceRelease({ versionDate, updatedAt, channels });
-      const radarBadge =
-        item.radarBadge === 'rising'
-          ? 'rising'
-          : daysSinceRelease !== null && daysSinceRelease <= 3
-            ? 'fresh'
-            : undefined;
+      const radarBadge = item.radarBadge === 'rising' ? 'rising' : undefined;
 
       return {
         canonicalId: normalizeCanonicalId(item.canonicalId, platform),
@@ -521,7 +511,7 @@ export function fetchAndroidApps(bypassCache = false): Promise<AppsResponse> {
   return fetchPlatformApps('android', bypassCache);
 }
 
-/** Default anti-star-worship Radar recommendation sort (freshness 45% + log stars 30% + 7d velocity 25%). */
+/** Default anti-star-worship Radar recommendation sort (freshness 35% + log stars 40% + 7d velocity 25%). */
 export function sortAppsByRadar(apps: AppEntry[], opts?: RadarScoreOptions): AppEntry[] {
   const scored = apps.map((app) => ({
     app,

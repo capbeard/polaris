@@ -1,6 +1,6 @@
 export type Platform = 'ios' | 'android' | 'windows' | 'macos';
 export type AppCategory = 'media' | 'tool' | 'proxy' | 'game' | 'other';
-export type RadarBadge = 'fresh' | 'rising';
+export type RadarBadge = 'rising';
 export type UseCaseId = 'media' | 'proxy' | 'ai' | 'storage' | 'smarthome' | 'ops';
 export type EnhancementKind = 'checkin' | 'adblock' | 'network';
 
