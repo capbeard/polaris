@@ -42,10 +42,12 @@ import {
   buildAppFavoriteSnapshot,
   findMatchingFavorite,
   getFavoriteTrackedVersion,
+  getLastUsedSigner,
   isAppFavorited,
   markFavoriteInstalled,
   recordDownloadFavorite,
   savePrefs,
+  setLastUsedSigner,
   skipFavoriteVersion,
   toggleFavoritePin,
   toggleFavoriteTrackingPaused
@@ -91,7 +93,7 @@ interface Props {
   initialExpanded?: boolean;
 }
 
-function formatCompactSize(bytes?: number): string | null {
+export function formatCompactSize(bytes?: number): string | null {
   if (typeof bytes !== 'number' || bytes <= 0) return null;
   const mb = bytes / (1024 * 1024);
   if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
@@ -99,7 +101,7 @@ function formatCompactSize(bytes?: number): string | null {
   return `${mb.toFixed(1)} MB`;
 }
 
-function formatShortDate(iso?: string): string {
+export function formatShortDate(iso?: string): string {
   if (!iso) return '';
   const rel = formatRelativeTime(iso);
   if (rel) return rel;
@@ -108,7 +110,7 @@ function formatShortDate(iso?: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-function extractFileNameFromUrl(url: string, fallbackName: string, ext: string): string {
+export function extractFileNameFromUrl(url: string, fallbackName: string, ext: string): string {
   try {
     const seg = new URL(url).pathname.split('/').filter(Boolean).pop() || '';
     if (seg && seg.toLowerCase().endsWith(ext)) return decodeURIComponent(seg);
@@ -131,7 +133,7 @@ function getStaleWarningLabel(iso?: string): string | null {
 const COLLAPSED_NOTES_MAX_PX = 320;
 const COLLAPSED_NOTES_THRESHOLD_PX = COLLAPSED_NOTES_MAX_PX + 20;
 
-function CollapsibleReleaseNotes({ text }: { text: string }) {
+export function CollapsibleReleaseNotes({ text }: { text: string }) {
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [notesExpanded, setNotesExpanded] = useState(false);
   const [isOverflowing, setIsOverflowing] = useState(false);
@@ -402,7 +404,7 @@ export default function AppCard({
   const primaryButtonLabel =
     app.platform === 'android' && !isAndroidApk ? '发布页' : isDirectPackage ? '下载' : '打开';
 
-  const activeSigner = getSignerById(prefs.defaultSigner || 'lcsign');
+  const activeSigner = getSignerById(getLastUsedSigner(prefs));
   const ipaFileName = isIosIpa && mirroredAction
     ? extractFileNameFromUrl(mirroredAction.originalUrl, app.name, '.ipa')
     : '';
@@ -423,6 +425,7 @@ export default function AppCard({
     const targetUrl = customIpaUrl || mirroredAction?.url;
     if (!targetUrl || (!customIpaUrl && !isIosIpa)) return;
     const targetName = customFileName || ipaFileName;
+    setLastUsedSigner(signerId);
     triggerHaptic('medium');
     recordSignerLaunchAndScheduleResignReminder();
     if (!customIpaUrl) handleRecordDownload(true);
@@ -1034,8 +1037,8 @@ export default function AppCard({
                         : isSkippedThisVersion && versionText
                           ? `已跳过 ${versionText}`
                           : trackedVerText
-                            ? `已追踪 ${trackedVerText} · ${verStatus === 'current' ? '已是最新' : '监听中'}`
-                            : '已收藏 · 监听中'}
+                            ? `已追踪 ${trackedVerText}`
+                            : '已收藏'}
                   </span>
                   <div className="shrink-0 flex items-center gap-1.5">
                     <button
@@ -1292,11 +1295,13 @@ export default function AppCard({
         onClose={() => setShowSignerPicker(false)}
         onSetDefault={(chosenId) => {
           savePrefs({ defaultSigner: chosenId });
+          setLastUsedSigner(chosenId);
           const chosen = getSignerById(chosenId);
           onToast?.(`已设为默认签名工具：${chosen.name}`);
         }}
         onSelect={(chosenId) => {
           savePrefs({ defaultSigner: chosenId });
+          setLastUsedSigner(chosenId);
           setShowSignerPicker(false);
           const chosen = getSignerById(chosenId);
           onToast?.(`已设为默认签名工具：${chosen.name}`);

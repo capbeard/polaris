@@ -50,7 +50,8 @@ import {
   getPrefs,
   importBackupJson,
   savePrefs,
-  setGitHubToken
+  setGitHubToken,
+  setLastUsedSigner
 } from '@/lib/storage';
 import { sanitizeHttpsUrl } from '@/lib/url';
 import { APP_VERSION } from '@/lib/version';
@@ -673,15 +674,30 @@ export default function SettingsPanel() {
               className="px-4 pb-4 pt-3 border-t space-y-2.5"
               style={{ borderColor: 'var(--polaris-border)' }}
             >
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 <div className="font-medium" style={{ color: 'var(--polaris-text)' }}>
-                  GitHub Personal Access Token（仅存本地）
+                  GitHub Personal Access Token（仅存当前设备本地）
                 </div>
                 <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
                   {hasGhToken && tokenCheckState === 'verified' && tokenQuota
-                    ? `当前真实剩余额度：${tokenQuota.remaining.toLocaleString()} / ${tokenQuota.limit.toLocaleString()} 次/小时（仅存当前设备 localStorage，不随备份导出）。`
-                    : '可选配置，仅存当前设备 localStorage（不随备份导出、不经任何服务器）。保存时将真实请求 GitHub 接口校验额度。'}
+                    ? `当前真实剩余额度：${tokenQuota.remaining.toLocaleString()} / ${tokenQuota.limit.toLocaleString()} 次/小时（仅存当前设备本地，不随备份导出）。`
+                    : '可选配置，仅存当前设备本地（不随备份导出、不经任何服务器）。保存时将真实请求 GitHub 接口校验额度。'}
                 </p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 text-[11px]">
+                  <a
+                    href="https://github.com/settings/tokens/new?description=Polaris"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium underline underline-offset-4 transition-opacity hover:opacity-80"
+                    style={{ color: 'var(--polaris-gold)' }}
+                  >
+                    <span>前往 GitHub 创建令牌</span>
+                    <ExternalLink size={11} />
+                  </a>
+                  <span style={{ color: 'var(--polaris-muted)' }}>
+                    仅读取公开仓库，无需勾选任何权限
+                  </span>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <input
@@ -1098,6 +1114,7 @@ export default function SettingsPanel() {
           onClose={() => setShowSignerPicker(false)}
           onSelect={(chosenId) => {
             savePrefs({ defaultSigner: chosenId });
+            setLastUsedSigner(chosenId);
             setShowSignerPicker(false);
             showToast(`默认签名工具已设为 ${getSignerById(chosenId).name}`);
           }}

@@ -102,7 +102,15 @@ const {
   isVersionUpdatePending,
   normalizeVersionTag
 } = await import('@/lib/mirror');
-const { cleanReleaseNotesText, tokenizeInlineMarkdown } = await import('@/lib/githubReleases');
+const {
+  ETAG_CACHE_KEY,
+  checkFavoritesLiveUpdates,
+  cleanReleaseNotesText,
+  enforceChannelVersionSafety,
+  getCachedLiveReleases,
+  overlayLiveReleaseOnApp,
+  tokenizeInlineMarkdown
+} = await import('@/lib/githubReleases');
 const { parseCustomSourcePayload } = await import('@/lib/altsource');
 const { sanitizeTelegramUrl } = await import('@/lib/url');
 const {
@@ -113,14 +121,22 @@ const {
 } = await import('@/lib/radar');
 const { sortAppsByRadar } = await import('@/lib/data');
 const {
+  FRESH_FAVORITE_CALIBRATION_WINDOW_MS,
+  STORAGE_KEYS,
+  calibrateFreshFavorites,
   exportBackupJson,
   getDefaultPrefs,
+  getFavoriteTrackedVersion,
   getFavorites,
   getGitHubToken,
+  getLastUsedSigner,
   getPrefs,
   importBackupJson,
+  recordDownloadFavorite,
   savePrefs,
   setGitHubToken,
+  setLastUsedSigner,
+  shouldCalibrateFreshFavorite,
   toggleFavorite,
   toggleFavoriteTrackingPaused
 } = await import('@/lib/storage');
@@ -659,5 +675,299 @@ describe('8. 更新说明嵌套行内 Markdown 解析与安全防护', () => {
         children: [{ type: 'text', text: '点击' }]
       }
     ]);
+  });
+});
+
+describe('9. 实时追更真实资产直链同步与同平台门禁（v0.6.0 P0）', () => {
+  const baseIosApp = {
+    canonicalId: 'ios:dsh-go',
+    platform: 'ios',
+    name: 'dsh-Go',
+    repoUrl: 'https://github.com/example/dsh-Go',
+    summary: 'Cross-platform client',
+    category: 'tool',
+    featured: false,
+    latestVersion: '2.3.2',
+    versionDate: '2026-12-20T08:00:00.000Z',
+    updatedAt: '2026-12-20T08:00:00.000Z',
+    channels: [
+      {
+        kind: 'official',
+        action: 'ipa',
+        label: 'GitHub',
+        url: 'https://github.com/example/dsh-Go/releases/download/v2.3.2/dsh-Go-2.3.2.ipa',
+        releaseUrl: 'https://github.com/example/dsh-Go/releases/tag/v2.3.2',
+        version: '2.3.2',
+        sizeBytes: 18_500_000,
+        sha256: 'old-sha256',
+        releasedAt: '2026-12-20T08:00:00.000Z',
+        lastCheckedAt: '2026-12-20T08:00:00.000Z',
+        status: 'ok'
+      }
+    ]
+  };
+
+  it('ETAG_CACHE_KEY 升级至 v2 且 checkFavoritesLiveUpdates 写入真实 ipaUrl / apkUrl 与体积', async () => {
+    assert.equal(ETAG_CACHE_KEY, 'polaris:gh-etag-cache:v2');
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          tag_name: 'v2.4.0',
+          published_at: '2026-12-28T10:00:00Z',
+          html_url: 'https://github.com/example/dsh-Go/releases/tag/v2.4.0',
+          body: 'Fix bugs',
+          assets: [
+            {
+              name: 'dsh-Go-2.4.0-ios.ipa',
+              browser_download_url:
+                'https://github.com/example/dsh-Go/releases/download/v2.4.0/dsh-Go-2.4.0-ios.ipa',
+              size: 21_200_000
+            },
+            {
+              name: 'dsh-Go-2.4.0-arm64-v8a.apk',
+              browser_download_url:
+                'https://github.com/example/dsh-Go/releases/download/v2.4.0/dsh-Go-2.4.0-arm64-v8a.apk',
+              size: 32_400_000
+            }
+          ]
+        }),
+        {
+          status: 200,
+          headers: { ETag: '"etag-240"' }
+        }
+      );
+
+    try {
+      const summary = await checkFavoritesLiveUpdates(
+        [{ canonicalId: 'ios:dsh-go', repoKey: 'example/dsh-go' }],
+        { force: true }
+      );
+      const cached = getCachedLiveReleases()['example/dsh-go'];
+      assert.equal(summary.updatedCount, 1);
+      assert.equal(cached.latestVersion, '2.4.0');
+      assert.equal(
+        cached.ipaUrl,
+        'https://github.com/example/dsh-Go/releases/download/v2.4.0/dsh-Go-2.4.0-ios.ipa'
+      );
+      assert.equal(cached.ipaSize, 21_200_000);
+      assert.equal(
+        cached.apkUrl,
+        'https://github.com/example/dsh-Go/releases/download/v2.4.0/dsh-Go-2.4.0-arm64-v8a.apk'
+      );
+      assert.equal(cached.apkSize, 32_400_000);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('有同平台资产时 url 与 sizeBytes 同步切换为新版', () => {
+    const liveWithIpa = {
+      latestVersion: '2.4.0',
+      publishedAt: '2026-12-28T10:00:00.000Z',
+      releaseUrl: 'https://github.com/example/dsh-Go/releases/tag/v2.4.0',
+      ipaUrl: 'https://github.com/example/dsh-Go/releases/download/v2.4.0/dsh-Go-2.4.0.ipa',
+      ipaSize: 22_345_678,
+      apkUrl: 'https://github.com/example/dsh-Go/releases/download/v2.4.0/dsh-Go-2.4.0.apk',
+      apkSize: 33_000_000,
+      checkedAt: Date.now()
+    };
+
+    const resolved = overlayLiveReleaseOnApp(baseIosApp, liveWithIpa);
+    assert.equal(resolved.latestVersion, '2.4.0');
+    assert.equal(resolved.channels[0].version, '2.4.0');
+    assert.equal(resolved.channels[0].action, 'ipa');
+    assert.equal(
+      resolved.channels[0].url,
+      'https://github.com/example/dsh-Go/releases/download/v2.4.0/dsh-Go-2.4.0.ipa'
+    );
+    assert.equal(resolved.channels[0].sizeBytes, 22_345_678);
+    assert.equal(resolved.channels[0].sha256, undefined);
+    assert.equal(isVersionUpdatePending('2.3.2', resolved.latestVersion), true);
+  });
+
+  it('iOS 应用遇到仅含 apkUrl 无 ipaUrl 的 live Release 时不判定可更新、不覆盖原版本与下载链接', () => {
+    const androidOnlyLive = {
+      latestVersion: '2.3.3',
+      publishedAt: '2026-12-27T10:00:00.000Z',
+      releaseUrl: 'https://github.com/example/dsh-Go/releases/tag/v2.3.3',
+      apkUrl: 'https://github.com/example/dsh-Go/releases/download/v2.3.3/dsh-Go-2.3.3.apk',
+      apkSize: 29_000_000,
+      checkedAt: Date.now()
+    };
+
+    const resolved = overlayLiveReleaseOnApp(baseIosApp, androidOnlyLive);
+    assert.equal(resolved.latestVersion, '2.3.2');
+    assert.equal(
+      resolved.channels[0].url,
+      'https://github.com/example/dsh-Go/releases/download/v2.3.2/dsh-Go-2.3.2.ipa'
+    );
+    assert.equal(resolved.channels[0].sizeBytes, 18_500_000);
+    assert.equal(isVersionUpdatePending('2.3.2', resolved.latestVersion), false);
+  });
+
+  it('缺失真实资产 URL 时严禁静默透传旧版安装包链接（门禁拦截或安全回退至 releaseUrl）', () => {
+    // 场景 A：live 缺少任何同平台资产 URL -> 门禁直接忽略，绝不显示新版配旧链
+    const assetlessLive = {
+      latestVersion: '2.5.0',
+      releaseUrl: 'https://github.com/example/dsh-Go/releases/tag/v2.5.0',
+      checkedAt: Date.now()
+    };
+    const gated = overlayLiveReleaseOnApp(baseIosApp, assetlessLive);
+    assert.equal(gated.latestVersion, '2.3.2');
+    assert.equal(
+      gated.channels[0].url,
+      'https://github.com/example/dsh-Go/releases/download/v2.3.2/dsh-Go-2.3.2.ipa'
+    );
+
+    // 场景 B：极端脏数据（条目 latestVersion 已被推至 2.5.0 但主通道仍残留 2.3.2 旧包直链）-> 强制剥离旧包直链并回退至 releaseUrl
+    const mismatchedEntry = {
+      ...baseIosApp,
+      latestVersion: '2.5.0'
+    };
+    const sanitized = enforceChannelVersionSafety(
+      mismatchedEntry,
+      'https://github.com/example/dsh-Go/releases/tag/v2.5.0'
+    );
+    assert.equal(sanitized.latestVersion, '2.5.0');
+    assert.equal(sanitized.channels[0].action, 'page');
+    assert.equal(
+      sanitized.channels[0].url,
+      'https://github.com/example/dsh-Go/releases/tag/v2.5.0'
+    );
+    assert.notEqual(
+      sanitized.channels[0].url,
+      'https://github.com/example/dsh-Go/releases/download/v2.3.2/dsh-Go-2.3.2.ipa'
+    );
+    assert.equal(sanitized.channels[0].sizeBytes, undefined);
+  });
+});
+
+describe('10. 新收藏 5 分钟静默基线校准与安装器本地记忆（v0.6.0）', () => {
+  it('刚收藏不足 5 分钟且未下载过的应用，首次发现新版静默校准至最新基线，不误报可更新', () => {
+    toggleFavorite({
+      type: 'app',
+      id: 'ios:fresh-app',
+      canonicalId: 'ios:fresh-app',
+      snapshot: {
+        title: 'FreshApp',
+        summary: 'Test fresh favorite calibration',
+        category: 'tool',
+        version: '1.0.0',
+        url: 'https://github.com/example/fresh/releases/download/v1.0.0/Fresh.ipa'
+      }
+    });
+
+    const before = getFavorites().find((f) => f.canonicalId === 'ios:fresh-app');
+    assert.ok(before);
+    assert.equal(before.trackedVersion, '1.0.0');
+    assert.equal(before.downloadedVersion, undefined);
+
+    const savedMs = Date.parse(before.savedAt);
+    assert.equal(shouldCalibrateFreshFavorite(before, '1.1.0', savedMs + 30_000), true);
+
+    const calibratedCount = calibrateFreshFavorites(
+      { 'ios:fresh-app': '1.1.0' },
+      savedMs + 30_000
+    );
+    assert.equal(calibratedCount, 1);
+
+    const after = getFavorites().find((f) => f.canonicalId === 'ios:fresh-app');
+    assert.equal(getFavoriteTrackedVersion(after), '1.1.0');
+    assert.equal(isVersionUpdatePending(getFavoriteTrackedVersion(after), '1.1.0'), false);
+  });
+
+  it('已下载过、已暂停追踪或收藏超过 5 分钟的记录不静默校准，仍正常判定为可更新', () => {
+    // 1. 已下载过（即使刚下载不到 1 分钟）-> 不静默吞掉新版，必须提示可更新
+    const dlFav = recordDownloadFavorite({
+      type: 'app',
+      id: 'ios:downloaded-app',
+      canonicalId: 'ios:downloaded-app',
+      version: '1.0.0',
+      snapshot: {
+        title: 'DownloadedApp',
+        summary: 'Downloaded',
+        category: 'tool',
+        version: '1.0.0',
+        url: 'https://github.com/example/dl/releases/download/v1.0.0/DL.ipa'
+      }
+    });
+    const dlMs = Date.parse(dlFav.savedAt);
+    assert.equal(shouldCalibrateFreshFavorite(dlFav, '1.1.0', dlMs + 10_000), false);
+
+    // 2. 收藏已满/超过 5 分钟 -> 正常触发可更新，不静默覆盖基线
+    toggleFavorite({
+      type: 'app',
+      id: 'ios:older-fav',
+      canonicalId: 'ios:older-fav',
+      snapshot: {
+        title: 'OlderFav',
+        summary: 'Older favorite',
+        category: 'tool',
+        version: '1.0.0'
+      }
+    });
+    const olderFav = getFavorites().find((f) => f.canonicalId === 'ios:older-fav');
+    const olderSavedMs = Date.parse(olderFav.savedAt);
+    assert.equal(
+      shouldCalibrateFreshFavorite(
+        olderFav,
+        '1.2.0',
+        olderSavedMs + FRESH_FAVORITE_CALIBRATION_WINDOW_MS + 1000
+      ),
+      false
+    );
+    assert.equal(
+      calibrateFreshFavorites(
+        {
+          'ios:downloaded-app': '1.1.0',
+          'ios:older-fav': '1.2.0'
+        },
+        olderSavedMs + FRESH_FAVORITE_CALIBRATION_WINDOW_MS + 1000
+      ),
+      0
+    );
+    assert.equal(
+      isVersionUpdatePending(
+        getFavoriteTrackedVersion(getFavorites().find((f) => f.canonicalId === 'ios:older-fav')),
+        '1.2.0'
+      ),
+      true
+    );
+
+    // 3. 手动暂停追踪的刚收藏项 -> 不校准
+    toggleFavorite({
+      type: 'app',
+      id: 'ios:paused-fresh',
+      canonicalId: 'ios:paused-fresh',
+      snapshot: {
+        title: 'PausedFresh',
+        summary: 'Paused',
+        category: 'tool',
+        version: '1.0.0'
+      }
+    });
+    toggleFavoriteTrackingPaused('ios:paused-fresh');
+    const pausedFav = getFavorites().find((f) => f.canonicalId === 'ios:paused-fresh');
+    assert.equal(
+      shouldCalibrateFreshFavorite(pausedFav, '1.1.0', Date.parse(pausedFav.savedAt) + 5000),
+      false
+    );
+  });
+
+  it('上次使用的安装器默认回退现有设置 / LCSign，仅保存在设备本地且不写入导出备份', () => {
+    assert.equal(getLastUsedSigner(), 'lcsign');
+    savePrefs({ defaultSigner: 'sidestore' });
+    assert.equal(getLastUsedSigner(), 'sidestore');
+
+    setLastUsedSigner('feather');
+    assert.equal(getLastUsedSigner(), 'feather');
+    assert.equal(memLocal.getItem(STORAGE_KEYS.lastUsedSigner), 'feather');
+
+    const backup = exportBackupJson();
+    const backupRaw = JSON.stringify(backup);
+    assert.equal(backupRaw.includes('polaris:last-signer:v1'), false);
+    assert.equal(backupRaw.includes('feather'), false);
+    assert.equal(backup.prefs.defaultSigner, 'sidestore');
   });
 });

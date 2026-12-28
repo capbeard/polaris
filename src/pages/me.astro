@@ -26,7 +26,7 @@ import AppLayout from '@/layouts/AppLayout.astro';
       var p = new URLSearchParams(window.location.search);
       var f = p.get('filter');
       if (f === 'updatable' || f === 'downloaded') {
-        window.location.replace(favBase + '?filter=' + encodeURIComponent(f));
+        window.location.replace(favBase);
       } else if (p.get('submenu')) {
         window.location.replace(settingsBase + window.location.search);
       } else {

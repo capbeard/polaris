@@ -440,7 +440,7 @@ const navItems = [
             else badge.classList.add('hidden');
           }
           if (link) {
-            link.setAttribute('href', n > 0 ? '/favorites?filter=updatable' : '/favorites');
+            link.setAttribute('href', '/favorites');
           }
         }
 
@@ -548,24 +548,31 @@ const navItems = [
               } catch (e) {}
               var liveCache = {};
               try {
-                var rawLive = localStorage.getItem('polaris:gh-etag-cache:v1');
+                var rawLive = localStorage.getItem('polaris:gh-etag-cache:v2');
                 if (rawLive) liveCache = JSON.parse(rawLive) || {};
               } catch (e) {}
               if (Object.keys(merged).length === 0 && Object.keys(liveCache).length === 0) return;
+              var nowMs = Date.now();
               var count = 0;
               for (var i = 0; i < trackedFavs.length; i++) {
                 var fav = trackedFavs[i];
                 var baseVer = fav.trackedVersion || fav.downloadedVersion || (fav.snapshot && fav.snapshot.version) || '';
                 var tid = fav.snapshot && fav.snapshot.targetId ? fav.snapshot.targetId : '';
+                var isAndroidFav = String(fav.canonicalId).indexOf('android:') === 0 || String(tid).indexOf('android:') === 0;
                 var latestVer = merged[fav.canonicalId] || (tid ? merged[tid] : '');
                 var repoUrl = (fav.snapshot && fav.snapshot.repoUrl) || '';
                 var m = String(repoUrl).match(/^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/i);
                 if (m) {
                   var rKey = m[1].replace(/\.git$/i, '').toLowerCase();
-                  var liveVer = liveCache[rKey] && liveCache[rKey].latestVersion ? String(liveCache[rKey].latestVersion) : '';
+                  var liveEntry = liveCache[rKey];
+                  var hasSamePlatformAsset = liveEntry && (isAndroidFav ? Boolean(liveEntry.apkUrl) : Boolean(liveEntry.ipaUrl));
+                  var liveVer = hasSamePlatformAsset && liveEntry.latestVersion ? String(liveEntry.latestVersion) : '';
                   if (liveVer && (!latestVer || hasNewerVer(latestVer, liveVer))) latestVer = liveVer;
                 }
                 if (!latestVer) continue;
+                var savedMs = fav.savedAt ? Date.parse(fav.savedAt) : NaN;
+                var isFreshUndownloaded = !fav.downloadedVersion && !fav.trackingPaused && isFinite(savedMs) && (nowMs - savedMs) >= -60000 && (nowMs - savedMs) < 300000;
+                if (isFreshUndownloaded) continue;
                 var skipped = fav.ignoredVersion && !hasNewerVer(fav.ignoredVersion, latestVer);
                 if (!skipped && hasNewerVer(baseVer, latestVer)) count += 1;
               }

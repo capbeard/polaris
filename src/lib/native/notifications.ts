@@ -89,7 +89,7 @@ export interface UpdateCheckResult {
  * 纯本地收藏更新检查（无 APNs）：
  * - 启动检查 + 切回前台每日最多 1 次；
  * - 同版本只通知 1 次（按 canonicalId -> latestVersion 去重）；
- * - 点击通知直达 /favorites?filter=updatable。
+ * - 点击通知直达 /favorites。
  */
 export async function checkFavoriteUpdatesAndNotify(
   trigger: 'startup' | 'daily-resume' | 'manual'
@@ -224,7 +224,7 @@ export async function checkFavoriteUpdatesAndNotify(
           title: `Polaris · 发现 ${freshItems.length} 款收藏有新版本`,
           body: `${preview}${suffix}，点击前往待更新列表`,
           schedule: { at: new Date(Date.now() + 800) },
-          extra: { route: '/favorites?filter=updatable' }
+          extra: { route: '/favorites' }
         }
       ]
     });
@@ -299,7 +299,7 @@ export function initLocalNotifications(): void {
   void LocalNotifications.addListener('localNotificationActionPerformed', (action) => {
     const route =
       (action.notification?.extra as { route?: unknown } | undefined)?.route ||
-      '/favorites?filter=updatable';
+      '/favorites';
     if (typeof route === 'string' && route.startsWith('/')) {
       window.location.href = toNativeRouteUrl(route);
     }

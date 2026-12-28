@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Semantic version without v prefix (e.g. 0.5.3)
+        description: Semantic version without v prefix (e.g. 0.6.0)
         type: string
-        default: '0.5.3'
+        default: '0.6.0'
         required: false
   push:
     tags:
@@ -39,7 +39,7 @@ jobs:
             TAG_NAME="${GITHUB_REF_NAME}"
             IPA_VERSION="${TAG_NAME#ipa-v}"
           else
-            RAW="${INPUT_VERSION:-0.5.3}"
+            RAW="${INPUT_VERSION:-0.6.0}"
             RAW="${RAW#ipa-v}"
             RAW="${RAW#v}"
             IPA_VERSION="${RAW}"

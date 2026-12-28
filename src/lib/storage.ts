@@ -13,6 +13,7 @@ import {
   type UserPrefs
 } from '@/types/contract';
 import { detectCustomSourceKind } from './altsource';
+import { compareVersions } from './mirror';
 import {
   isSafeHttpsUrl,
   isSafeSourceUrl,
@@ -29,14 +30,16 @@ export const STORAGE_KEYS = {
   updatableCount: 'polaris:updatable-count:v1',
   notifyState: 'polaris:local-notify-state:v1',
   githubToken: 'polaris:github-pat:v1',
-  appsTab: 'polaris:apps-tab:v1'
+  appsTab: 'polaris:apps-tab:v1',
+  lastUsedSigner: 'polaris:last-signer:v1'
 } as const;
 
 const ORPHANED_STORAGE_KEYS = [
   'polaris:read-picks:v1',
   'polaris:daily-picks-collapsed:v1',
   'nw:read-picks:v1',
-  'nw:daily-picks-collapsed:v1'
+  'nw:daily-picks-collapsed:v1',
+  'polaris:gh-etag-cache:v1'
 ] as const;
 
 const LEGACY_MIGRATION_PAIRS: ReadonlyArray<{ target: string; sources: readonly string[] }> = [
@@ -226,6 +229,103 @@ export function getFavoriteTrackedVersion(fav: FavoriteRecord): string | undefin
   if (dl) return dl;
   const snap = fav.snapshot?.version?.trim();
   return snap || undefined;
+}
+
+export const FRESH_FAVORITE_CALIBRATION_WINDOW_MS = 5 * 60 * 1000;
+
+/**
+ * Return true ONLY when a favorited app simultaneously satisfies:
+ * 1. Never downloaded/imported (`!fav.downloadedVersion`)
+ * 2. Not manually paused (`!fav.trackingPaused`)
+ * 3. Less than 5 minutes since `savedAt`
+ * and `latestVersion` is a strictly newer version than the current tracked baseline.
+ */
+export function shouldCalibrateFreshFavorite(
+  fav: FavoriteRecord,
+  latestVersion?: string,
+  nowMs: number = Date.now()
+): boolean {
+  if (fav.type !== 'app') return false;
+  if (fav.downloadedVersion?.trim()) return false;
+  if (fav.trackingPaused) return false;
+
+  const latest = latestVersion?.trim();
+  if (!latest) return false;
+
+  const savedMs = Date.parse(fav.savedAt);
+  if (!Number.isFinite(savedMs)) return false;
+  const elapsedMs = nowMs - savedMs;
+  if (elapsedMs < -60_000 || elapsedMs >= FRESH_FAVORITE_CALIBRATION_WINDOW_MS) {
+    return false;
+  }
+
+  const tracked = getFavoriteTrackedVersion(fav);
+  if (!tracked) return true;
+  return compareVersions(tracked, latest) === 'update';
+}
+
+/**
+ * Silently calibrate `trackedVersion` to the latest real same-platform version
+ * for fresh (<5 min), undownloaded, unpaused favorites so stale catalog snapshots
+ * do not immediately trigger a false "有新版本" alert right after bookmarking.
+ */
+export function calibrateFreshFavorites(
+  latestByCanonicalId: Record<string, string | undefined>,
+  nowMs: number = Date.now()
+): number {
+  const current = getFavorites();
+  if (current.length === 0) return 0;
+
+  let calibratedCount = 0;
+  const next = current.map((fav) => {
+    const latest = latestByCanonicalId[fav.canonicalId]?.trim();
+    if (!latest || !shouldCalibrateFreshFavorite(fav, latest, nowMs)) {
+      return fav;
+    }
+    calibratedCount += 1;
+    return {
+      ...fav,
+      trackedVersion: latest,
+      snapshot: {
+        ...fav.snapshot,
+        version: latest
+      }
+    };
+  });
+
+  if (calibratedCount > 0) {
+    writeJson(STORAGE_KEYS.favorites, next);
+  }
+  return calibratedCount;
+}
+
+/** Read device-local last actively used iOS installer, falling back to prefs.defaultSigner / 'lcsign'. */
+export function getLastUsedSigner(prefs?: Pick<UserPrefs, 'defaultSigner'>): IosSignerId {
+  if (isBrowser()) {
+    try {
+      const raw = (window.localStorage.getItem(STORAGE_KEYS.lastUsedSigner) || '').trim();
+      if (raw && VALID_IOS_SIGNERS.has(raw as IosSignerId)) {
+        return raw as IosSignerId;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  const fallback = prefs?.defaultSigner ?? getPrefs().defaultSigner;
+  return fallback && VALID_IOS_SIGNERS.has(fallback) ? fallback : 'lcsign';
+}
+
+/** Persist the user's most recently used iOS installer locally on this device (never exported in backups). */
+export function setLastUsedSigner(signerId: IosSignerId): void {
+  if (!VALID_IOS_SIGNERS.has(signerId) || !isBrowser()) return;
+  try {
+    const prev = window.localStorage.getItem(STORAGE_KEYS.lastUsedSigner);
+    if (prev === signerId) return;
+    window.localStorage.setItem(STORAGE_KEYS.lastUsedSigner, signerId);
+    emitStorageChange();
+  } catch {
+    // ignore
+  }
 }
 
 function normalizeCanonical(type: FavoriteType, id: string): string {

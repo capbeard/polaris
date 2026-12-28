@@ -1,7 +1,9 @@
+import type { AppEntry, Channel } from '@/types/contract';
+import { compareVersions } from './mirror';
 import { getGitHubToken } from './storage';
-import { sanitizeHttpsUrl } from './url';
+import { sanitizeHttpsUrl, sanitizeSourceUrl } from './url';
 
-const ETAG_CACHE_KEY = 'polaris:gh-etag-cache:v1';
+export const ETAG_CACHE_KEY = 'polaris:gh-etag-cache:v2';
 const LAST_CHECK_KEY = 'polaris:gh-fav-last-check:v1';
 export const AUTO_LIVE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 const CONCURRENCY_LIMIT = 4;
@@ -50,6 +52,10 @@ export interface LiveReleaseInfo {
   publishedAt?: string;
   releaseUrl?: string;
   releaseBody?: string;
+  ipaUrl?: string;
+  ipaSize?: number;
+  apkUrl?: string;
+  apkSize?: number;
   checkedAt: number;
 }
 
@@ -425,12 +431,15 @@ async function fetchLatestWithEtag(
       published_at?: string;
       html_url?: string;
       body?: string | null;
+      assets?: GitHubAssetRaw[];
     };
     const rawTag = typeof data.tag_name === 'string' ? data.tag_name.trim() : '';
     const latestVersion = rawTag ? rawTag.replace(/^v/i, '') : cached?.latestVersion;
     const publishedAt =
       typeof data.published_at === 'string' ? data.published_at : cached?.publishedAt;
     const releaseUrl = sanitizeHttpsUrl(data.html_url) || cached?.releaseUrl;
+    const bestIpa = pickBestReleaseAssetClient(data.assets, 'ipa');
+    const bestApk = pickBestReleaseAssetClient(data.assets, 'apk');
     const versionChanged = Boolean(
       latestVersion && cached?.latestVersion && latestVersion !== cached.latestVersion
     );
@@ -450,6 +459,10 @@ async function fetchLatestWithEtag(
         ...(publishedAt ? { publishedAt } : {}),
         ...(releaseUrl ? { releaseUrl } : {}),
         ...(releaseBody ? { releaseBody } : {}),
+        ...(bestIpa?.url ? { ipaUrl: bestIpa.url } : {}),
+        ...(typeof bestIpa?.size === 'number' && bestIpa.size > 0 ? { ipaSize: bestIpa.size } : {}),
+        ...(bestApk?.url ? { apkUrl: bestApk.url } : {}),
+        ...(typeof bestApk?.size === 'number' && bestApk.size > 0 ? { apkSize: bestApk.size } : {}),
         checkedAt: Date.now()
       }
     };
@@ -568,6 +581,160 @@ export async function checkFavoritesLiveUpdates(
     fromCache: false,
     checkedAt: finalCheckedAt
   };
+}
+
+/**
+ * Safety redline: never allow an AppEntry whose displayed `latestVersion` is newer than
+ * `channels[0].version` (or whose channel URL is missing) to silently pass through an
+ * older version's package link. Falls back to `fallbackReleaseUrl` / `releaseUrl` / `repoUrl`
+ * with `action: 'page'` and explicit label.
+ */
+export function enforceChannelVersionSafety(
+  app: AppEntry,
+  fallbackReleaseUrl?: string
+): AppEntry {
+  const latestVer = app.latestVersion?.trim();
+  if (!latestVer) return app;
+
+  const primary = app.channels[0];
+  const safeFallbackUrl =
+    sanitizeHttpsUrl(fallbackReleaseUrl) ||
+    sanitizeHttpsUrl(primary?.releaseUrl) ||
+    sanitizeHttpsUrl(app.repoUrl);
+
+  if (!primary) {
+    if (!safeFallbackUrl) return app;
+    return {
+      ...app,
+      channels: [
+        {
+          kind: 'official',
+          action: 'page',
+          label: '前往发布页',
+          url: safeFallbackUrl,
+          releaseUrl: safeFallbackUrl,
+          version: latestVer,
+          ...(app.versionDate ? { releasedAt: app.versionDate } : {}),
+          lastCheckedAt: app.updatedAt || new Date().toISOString(),
+          status: 'ok'
+        }
+      ]
+    };
+  }
+
+  const chVer = primary.version?.trim();
+  const chUrl = sanitizeSourceUrl(primary.url);
+  const isStalePackageChannel =
+    Boolean(chVer && compareVersions(chVer, latestVer) === 'update') || !chUrl;
+
+  if (!isStalePackageChannel) return app;
+
+  const targetPageUrl = safeFallbackUrl || '';
+  const safePrimary: Channel = {
+    ...primary,
+    action: 'page',
+    label: '前往发布页',
+    url: targetPageUrl,
+    ...(safeFallbackUrl ? { releaseUrl: safeFallbackUrl } : {}),
+    version: latestVer,
+    sizeBytes: undefined,
+    sha256: undefined
+  };
+
+  return {
+    ...app,
+    channels: [safePrimary, ...app.channels.slice(1)]
+  };
+}
+
+/**
+ * Overlay live GitHub Release info onto a base AppEntry with strict same-platform asset gating:
+ * - iOS apps require `live.ipaUrl` to treat `live.latestVersion` as a valid update.
+ * - Android apps require `live.apkUrl` to treat `live.latestVersion` as a valid update.
+ * - Cross-platform releases (e.g. Android-only `.apk` release on an iOS app) are ignored.
+ * - When a same-platform update hits, primary channel `url` & `sizeBytes` are replaced in lockstep.
+ * - Always enforces `enforceChannelVersionSafety` so old package URLs are never leaked under a new version.
+ */
+export function overlayLiveReleaseOnApp(
+  base: AppEntry,
+  live?: LiveReleaseInfo
+): AppEntry {
+  const safeBase = enforceChannelVersionSafety(base, live?.releaseUrl);
+  if (!live?.latestVersion) return safeBase;
+
+  let safeAssetUrl: string | undefined;
+  let assetSize: number | undefined;
+  let assetAction: 'ipa' | 'apk' | undefined;
+
+  if (safeBase.platform === 'ios') {
+    safeAssetUrl = sanitizeHttpsUrl(live.ipaUrl);
+    if (!safeAssetUrl) return safeBase;
+    assetSize = typeof live.ipaSize === 'number' && live.ipaSize > 0 ? live.ipaSize : undefined;
+    assetAction = 'ipa';
+  } else if (safeBase.platform === 'android') {
+    safeAssetUrl = sanitizeHttpsUrl(live.apkUrl);
+    if (!safeAssetUrl) return safeBase;
+    assetSize = typeof live.apkSize === 'number' && live.apkSize > 0 ? live.apkSize : undefined;
+    assetAction = 'apk';
+  } else {
+    const baseVer = safeBase.latestVersion || safeBase.channels[0]?.version;
+    if (baseVer && compareVersions(baseVer, live.latestVersion) !== 'update') {
+      return safeBase;
+    }
+    return enforceChannelVersionSafety(
+      {
+        ...safeBase,
+        latestVersion: live.latestVersion,
+        ...(live.publishedAt ? { versionDate: live.publishedAt, updatedAt: live.publishedAt } : {})
+      },
+      live.releaseUrl
+    );
+  }
+
+  const baseVer = safeBase.latestVersion || safeBase.channels[0]?.version;
+  if (baseVer && compareVersions(baseVer, live.latestVersion) !== 'update') {
+    return safeBase;
+  }
+
+  const safeReleaseUrl = sanitizeHttpsUrl(live.releaseUrl);
+  const checkedIso = new Date(live.checkedAt || Date.now()).toISOString();
+
+  const nextPrimary: Channel =
+    safeBase.channels.length > 0
+      ? {
+          ...safeBase.channels[0],
+          action: assetAction,
+          url: safeAssetUrl,
+          version: live.latestVersion,
+          sizeBytes: assetSize,
+          sha256: undefined,
+          ...(safeReleaseUrl ? { releaseUrl: safeReleaseUrl } : {}),
+          ...(live.publishedAt ? { releasedAt: live.publishedAt } : {}),
+          lastCheckedAt: checkedIso,
+          status: 'ok'
+        }
+      : {
+          kind: 'official',
+          action: assetAction,
+          label: 'GitHub',
+          url: safeAssetUrl,
+          version: live.latestVersion,
+          ...(assetSize !== undefined ? { sizeBytes: assetSize } : {}),
+          ...(safeReleaseUrl ? { releaseUrl: safeReleaseUrl } : {}),
+          ...(live.publishedAt ? { releasedAt: live.publishedAt } : {}),
+          lastCheckedAt: checkedIso,
+          status: 'ok'
+        };
+
+  return enforceChannelVersionSafety(
+    {
+      ...safeBase,
+      latestVersion: live.latestVersion,
+      ...(live.publishedAt ? { versionDate: live.publishedAt, updatedAt: live.publishedAt } : {}),
+      channels: [nextPrimary, ...safeBase.channels.slice(1)]
+    },
+    live.releaseUrl
+  );
 }
 
 export type InlineMarkdownToken =

@@ -1,6 +1,6 @@
 # STATE — Polaris 当前状态
 
-更新：2026-12-28（Antigravity · **Polaris v0.5.3**：非标准 Tag 版本前缀清洗与格式化、收藏页合并开源库与订阅源较新版本、更新说明长文默认折叠与发版说明模板瘦身、GitHub 搜索无包资产不误标平台标签、首页分类胶囊去掉括号数字，分支 `main`）
+更新：2026-12-28（Antigravity · **Polaris v0.6.0**：实时追更真实安装包直链同步与同平台资产门禁、收藏页双密度重构与上次安装器记忆、刚收藏 5 分钟静默基线校准、设置页 GitHub 令牌快捷创建引导，分支 `main`）
 
 - 仓库地址：https://github.com/capbeard/polaris
 - 生产域名：https://polaris.finn199502.workers.dev/（`wrangler.jsonc` 服务名 `polaris`，GitHub 唯一自动构建检查为 `Workers Builds: polaris`）
@@ -89,7 +89,13 @@
   4. **修复 GitHub 搜索结果误标 `IPA ·`**：`AppCard.tsx` 仅在 `primary?.action` 为 `'ipa'` 或 `'apk'` 时展示平台标签，配合 `GlobalSearchModal.tsx` 与 `AppsHub.tsx` 在未检测到真实安装包资产（`action === 'page'`）时隐藏 `IPA` / `APK` 元信息标签。
   5. **分类胶囊条去掉括号数字**：`AppsHub.tsx` 移除分类筛选胶囊后的 `({categoryCounts[cat]})` 与右侧渐隐遮罩，仅保留两字分类名，确保 6 个分类在手机首屏一排完整展示无截断。
   6. **单测、版本号与文档同步**：`tests/core.test.mjs` 新增非标准 Tag 前缀清洗与语义比对单测；全仓版本号升至 `0.5.3`（`package.json`、`src/lib/version.ts`、`public/data/config/site.json`、`project.pbxproj` 4 处 `MARKETING_VERSION`、`build-ipa.yml`），新增 `docs/releases/v0.5.3.md`。
-- **下一步**：推送 `main` 确认 `Workers Builds: polaris` 绿灯后，交由总控大脑验收 / 交由 Muse AI 打标 `ipa-v0.5.3` 并核查同步 `README.md` 与 `docs/HANDOFF.md`。自定义域名 `fnhubx.com` 留待定版后绑定。
+- **Polaris v0.6.0 变更摘要（P0 直链同步与同平台门禁 + 收藏页双密度重构 + 体验打磨）**：
+  1. **[P0] 实时追更真实安装包直链同步 + 同平台资产门禁**：`src/lib/githubReleases.ts` 扩展 `LiveReleaseInfo`（`ipaUrl` / `ipaSize` / `apkUrl` / `apkSize`），`fetchLatestWithEtag` 复用 `pickBestReleaseAssetClient` 解析并缓存真实资产直链与体积，`ETAG_CACHE_KEY` 升级为 `polaris:gh-etag-cache:v2`；新增 `overlayLiveReleaseOnApp` 与安全红线守卫 `enforceChannelVersionSafety`，严格要求 iOS 命中 `live.ipaUrl`、Android 命中 `live.apkUrl` 才触发更新并同步替换主通道 `url` 与 `sizeBytes`，跨平台单端发版（如仅含 `.apk` 无 `.ipa`）一律静默忽略，极端缺失直装包 URL 时安全回退至 `releaseUrl` 发布页，杜绝“显示新版却静默透传旧版直链”。
+  2. **收藏页双密度重构 + 移除「可更新」切换栏 + 上次安装器记忆**：`src/lib/storage.ts` 新增设备本地 `getLastUsedSigner` / `setLastUsedSigner`（默认回退 `prefs.defaultSigner` / `LCSign`，不随备份导出）；`FavoritesPanel.tsx`（及 `AppLayout.astro`、`notifications.ts`、`me.astro`）移除 `全部 | 可更新` 分段条与 `?filter=updatable` 状态，顶栏收口为单行标题/待更新计数与「刷新」按钮；新建 `src/components/apps/UpdatableAppRow.tsx`，将「有新版本 · N」包裹于单个大圆角分组容器 + `1px` 分割线（约 `66px` 紧凑行：图标、应用名与置顶黄钉、`旧版 → 新版 · 相对时间`、琥珀金分体按钮 `[更新 | ▾]` 一键用上次安装器打开新版直链或展开切换安装器/直接下载/复制链接，点击行本体就地展开更新说明、标记已更、跳过、下载、复制、历史版本与官方仓库），「其他收藏 · N」保持完整 `AppCard` 卡片形态。
+  3. **刚收藏 5 分钟静默基线校准**：`src/lib/storage.ts` 新增 `shouldCalibrateFreshFavorite` 与 `calibrateFreshFavorites`（配合 `FavoritesPanel.tsx`），仅当同时满足未下载过（`!fav.downloadedVersion`）、未暂停追踪（`!fav.trackingPaused`）、距 `savedAt` 不足 5 分钟时，发现更高同平台版本静默将 `trackedVersion` 校准为当前最新真实版本，避免因目录快照延迟刚收藏立刻误报「有新版本」；已下载或收藏超 5 分钟记录维持正常更新提醒，展开区基线文案精简为 `已追踪 vX.Y.Z`。
+  4. **设置页 GitHub Token 创建引导**：`SettingsPanel.tsx` 进阶区新增紧凑外链 `前往 GitHub 创建令牌`（指向 `https://github.com/settings/tokens/new?description=Polaris`）及浅灰提示 `仅读取公开仓库，无需勾选任何权限`，并将面向用户的 `localStorage` 表述统一替换为纯白话 `当前设备本地`。
+  5. **单测、版本号与文档同步**：`tests/core.test.mjs` 新增同平台资产门禁/直链同步/防旧链透传与 5 分钟静默基线校准/安装器记忆单测；全仓版本号升至 `0.6.0`（`package.json`、`src/lib/version.ts`、`public/data/config/site.json`、`project.pbxproj` 4 处 `MARKETING_VERSION`、`build-ipa.yml`），新增 `docs/releases/v0.6.0.md`。
+- **下一步**：推送 `main` 确认 `Workers Builds: polaris` 绿灯后，交由总控大脑验收 / 交由 Muse AI 打标 `ipa-v0.6.0` 并核查同步 `README.md` 与 `docs/HANDOFF.md`。自定义域名 `fnhubx.com` 留待定版后绑定。
 - **低优备忘与明确不做**：
   1. **可选极客扩展（低优）**：视需要评估将 GitHub 搜索收藏项纳入本地通知检查；在「备份与恢复」中提供次级「导出为 AltSource JSON」。
   2. **明确不做**：不做自定义源横滑胶囊长按拖拽排序（iOS 手势冲突高、频次低）；不做面向普通用户的“收藏夹一键生成订阅源”主功能（零后端无公网托管 URL）。
