@@ -109,8 +109,16 @@ const {
   enforceChannelVersionSafety,
   getCachedLiveReleases,
   overlayLiveReleaseOnApp,
+  pickPreferredReleaseNotes,
   tokenizeInlineMarkdown
 } = await import('@/lib/githubReleases');
+const {
+  dedupeLocalSearchGroups,
+  getAppEntityDedupKey,
+  getGitHubHitAuxBadge,
+  isNoiseRepo,
+  pickBestLocalRepoIcon
+} = await import('@/lib/githubSearch');
 const { parseCustomSourcePayload } = await import('@/lib/altsource');
 const { sanitizeTelegramUrl } = await import('@/lib/url');
 const {
@@ -969,5 +977,161 @@ describe('10. 新收藏 5 分钟静默基线校准与安装器本地记忆（v0.
     assert.equal(backupRaw.includes('polaris:last-signer:v1'), false);
     assert.equal(backupRaw.includes('feather'), false);
     assert.equal(backup.prefs.defaultSigner, 'sidestore');
+  });
+});
+
+describe('11. v0.6.1 全局搜索本地去重、更新说明中文小节直取与 -release 尾缀清洗', () => {
+  it('本地搜索同实体按 repoKey / canonicalId 去重，严格遵循 收藏 > 开源库 > 软件源 优先级', () => {
+    const favXmgo = {
+      id: 'fav-1',
+      app: {
+        canonicalId: 'ios:gh:owner/xmgo',
+        repoUrl: 'https://github.com/Owner/XMGO',
+        channels: [{ url: 'https://github.com/Owner/XMGO/releases/download/v1.2.0/XMGO.ipa' }]
+      }
+    };
+    const catalogXmgo = {
+      canonicalId: 'com.capbeard.ipasource.owner-xmgo',
+      repoUrl: 'https://github.com/owner/xmgo',
+      channels: [{ url: 'https://github.com/owner/xmgo/releases/download/v1.1.0/XMGO.ipa' }]
+    };
+    const catalogOnlyApp = {
+      canonicalId: 'ios:com.example.catalogonly',
+      repoUrl: 'https://github.com/example/catalog-only',
+      channels: []
+    };
+    const customXmgo = {
+      key: 'src1:ios:com.owner.xmgo',
+      app: {
+        canonicalId: 'ios:com.owner.xmgo',
+        channels: [{ url: 'https://github.com/owner/xmgo/releases/download/v1.2.0/XMGO.ipa' }]
+      }
+    };
+    const customCatalogClone = {
+      key: 'src1:ios:com.example.catalogonly',
+      app: {
+        canonicalId: 'ios:com.example.catalogonly',
+        repoUrl: 'https://github.com/example/catalog-only',
+        channels: []
+      }
+    };
+    const customNoRepoA = {
+      key: 'src1:ios:com.local.lanapp',
+      app: {
+        canonicalId: 'ios:com.local.lanapp',
+        channels: [{ url: 'http://100.64.0.2:8080/lanapp.ipa' }]
+      }
+    };
+    const customNoRepoDup = {
+      key: 'src2:ios:com.local.lanapp',
+      app: {
+        canonicalId: 'ios:com.local.lanapp',
+        channels: [{ url: 'http://100.64.0.3:8080/lanapp.ipa' }]
+      }
+    };
+
+    const deduped = dedupeLocalSearchGroups(
+      {
+        favorites: [favXmgo],
+        catalog: [catalogXmgo, catalogOnlyApp],
+        customSources: [customXmgo, customCatalogClone, customNoRepoA, customNoRepoDup]
+      },
+      {
+        favorite: (item) => getAppEntityDedupKey(item.app),
+        catalog: (app) => getAppEntityDedupKey(app),
+        customSource: (entry) => getAppEntityDedupKey(entry.app)
+      }
+    );
+
+    // XMGO 仅保留在「收藏」，不再在「开源库」与「软件源」重复出现
+    assert.equal(deduped.favorites.length, 1);
+    assert.equal(deduped.favorites[0].id, 'fav-1');
+    // catalogOnlyApp 保留在「开源库」，并从「软件源」剔除；无仓库应用按 canonicalId 去重保留首项
+    assert.deepEqual(
+      deduped.catalog.map((a) => a.canonicalId),
+      ['ios:com.example.catalogonly']
+    );
+    assert.deepEqual(
+      deduped.customSources.map((c) => c.key),
+      ['src1:ios:com.local.lanapp']
+    );
+
+    // 复用本地真实图标优先于默认 GitHub 像素/作者头像，且跨平台/非安装包特征准确识别
+    assert.equal(
+      pickBestLocalRepoIcon([
+        'https://github.com/owner.png?size=80',
+        'https://avatars.githubusercontent.com/u/12345?v=4',
+        'https://raw.githubusercontent.com/capbeard/ipa-source/main/icons/xmgo.png'
+      ]),
+      'https://raw.githubusercontent.com/capbeard/ipa-source/main/icons/xmgo.png'
+    );
+    assert.equal(isNoiseRepo('fighting41love/funNLP', 'funNLP', [], 'ios', '中英文敏感词、语言检测词库与语料数据集汇总'), true);
+    assert.equal(
+      getGitHubHitAuxBadge({ assetKind: 'none', hasIpa: false, hasApk: true, inspected: true }, 'ios'),
+      '仅 APK'
+    );
+    assert.equal(
+      getGitHubHitAuxBadge({ assetKind: 'none', hasIpa: false, hasApk: false, isLowRelevance: true }, 'ios'),
+      '非安装包'
+    );
+  });
+
+  it('pickPreferredReleaseNotes 检测到独立 中文 / 简体中文 / 更新内容 小节时直接截取正文并剥离前置混排与求 Star 段落', () => {
+    const dshGoNotes = [
+      '**手机安装：只需下载 `dsh-go-2.3.3-arm64.apk`。**',
+      '',
+      '`update.json`、`SHA256SUMS` 和增量包 `*.dshdelta` 供自动更新与校验使用，无需手动下载。',
+      '',
+      '**Install on your phone: download `dsh-go-2.3.3-arm64.apk`.**',
+      '',
+      '喜欢 DSH Go 的话，给仓库点个 Star 支持一下 · Like DSH Go? Star the repository — it really helps.',
+      '',
+      '### 中文',
+      '',
+      '- **Skydive 后台屏** 可以搜索并选择要打开的应用，在悬浮窗里实时查看操作。',
+      '- **操控权限** 在 Skydive 首页统一管理五项权限，开关自动保存。',
+      '',
+      '### English',
+      '',
+      '- **Skydive virtual screen** Search and pick an app to open in a floating preview window.'
+    ].join('\n');
+
+    const picked = pickPreferredReleaseNotes(dshGoNotes);
+    assert.equal(picked.includes('只需下载'), false);
+    assert.equal(picked.includes('Star the repository'), false);
+    assert.equal(picked.includes('Skydive virtual screen'), false);
+    assert.equal(
+      picked,
+      [
+        '- **Skydive 后台屏** 可以搜索并选择要打开的应用，在悬浮窗里实时查看操作。',
+        '- **操控权限** 在 Skydive 首页统一管理五项权限，开关自动保存。'
+      ].join('\n')
+    );
+
+    const changelogSectionNotes = [
+      '> Tip: Download the matching installer for your OS. Star us on GitHub!',
+      '',
+      '## 更新内容',
+      '- 新增离线缓存自动修复与深色模式状态栏同步支持。',
+      '- 修复部分机型长列表快速滑动时的偶发闪烁问题。'
+    ].join('\n');
+    assert.equal(
+      pickPreferredReleaseNotes(changelogSectionNotes),
+      [
+        '- 新增离线缓存自动修复与深色模式状态栏同步支持。',
+        '- 修复部分机型长列表快速滑动时的偶发闪烁问题。'
+      ].join('\n')
+    );
+  });
+
+  it('版本清洗自动剥离纯 -release 尾缀且不误伤预发布版标识', () => {
+    assert.equal(normalizeVersionTag('v1.0.38-release'), '1.0.38');
+    assert.equal(normalizeVersionTag('1.0.38_RELEASE'), '1.0.38');
+    assert.equal(formatVersionBadge('v1.0.38-release'), 'v1.0.38');
+    assert.equal(compareVersions('1.0.38', 'v1.0.38-release'), 'current');
+    assert.equal(isPrereleaseVersion('v1.0.38-release'), false);
+    // 确保不误伤真正的预发布版
+    assert.equal(isPrereleaseVersion('v1.0.38-beta.1'), true);
+    assert.equal(normalizeVersionTag('v1.0.38-rc.1'), '1.0.38-rc.1');
   });
 });

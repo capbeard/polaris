@@ -1,8 +1,8 @@
 import type { AppEntry } from '@/types/contract';
 import { classifyAppCategory } from './classify';
-import { pickBestReleaseAssetClient } from './githubReleases';
+import { extractGitHubRepoKey, pickBestReleaseAssetClient } from './githubReleases';
 import { getGitHubToken } from './storage';
-import { sanitizeHttpsUrl } from './url';
+import { sanitizeAvatarSrc, sanitizeHttpsUrl } from './url';
 
 export type GitHubSearchMode = 'ios' | 'android' | 'docker';
 
@@ -32,8 +32,8 @@ export type GitHubSearchResult =
   | { ok: true; items: GitHubRepoHit[]; fromCache: boolean }
   | { ok: false; rateLimited: boolean; message: string; fallbackUrl: string };
 
-const CACHE_KEY = 'polaris:gh-search-cache:v2';
-const LEGACY_CACHE_KEY = 'nw:gh-search-cache:v1';
+const CACHE_KEY = 'polaris:gh-search-cache:v3';
+const LEGACY_CACHE_KEYS = ['polaris:gh-search-cache:v2', 'nw:gh-search-cache:v1'] as const;
 const CACHE_TTL_MS = 20 * 60 * 1000;
 const GITHUB_TOKEN_INVALID_MSG = '本地 GitHub Token 已失效，请前往设置→进阶重新配置或清除';
 
@@ -42,20 +42,155 @@ const NOISE_TOPICS = new Set([
   'homebrew-cask',
   'homebrew-tap',
   'dotfiles',
+  'awesome',
   'awesome-list',
-  'cli'
+  'awesome-lists',
+  'cli',
+  'tutorial',
+  'tutorials',
+  'documentation',
+  'docs',
+  'cheatsheet',
+  'interview',
+  'leetcode',
+  'wordlist',
+  'dictionary',
+  'corpus',
+  'dataset',
+  'datasets',
+  'userscript',
+  'tampermonkey',
+  'greasyfork',
+  'violentmonkey',
+  'api-collection',
+  'public-apis',
+  'clash-rules',
+  'surge-rules',
+  'quantumult-x',
+  'adblock-list',
+  'filterlist',
+  'hosts',
+  'roadmap',
+  'course',
+  'ebook'
 ]);
 
-function isNoiseRepo(
+const NON_APP_NAME_RE =
+  /(?:^|\/)(?:homebrew-|cask|tap$|.*-cli$|cli-|dotfiles|awesome(?:-|_|$)|.*-awesome$)|(?:^|[-_/.])(?:tutorials?|cheatsheets?|roadmaps?|interviews?|public-apis|userscripts?|tampermonkey|rulesets?|filterlists?|wordlists?|corpus|datasets?|docs)(?:$|[-_/.])/i;
+
+const NON_APP_DESC_RE =
+  /(?:教程|学习资料|学习路线|面试|题库|电子书|词库|语料|数据集|油猴|用户脚本|规则源|分流规则|去广告规则|规则集|订阅规则|重写规则|接口集合|API\s*集合|公共\s*API|收集整理|资源列表|精选列表|\b(?:awesome\s+list|curated\s+list|cheatsheet|userscripts?|tampermonkey|greasyfork|greasemonkey|wordlists?|corpus|datasets?|public\s+apis?|api\s+collection|filter\s+lists?|adblock\s+rules?|routing\s+rules?)\b)/i;
+
+/**
+ * Identify clearly non-installable repositories (tutorials, docs, wordlists/corpora,
+ * userscripts, API collections, proxy/adblock rulesets, awesome lists, CLI/Homebrew)
+ * so they can be folded below real app hits when lacking a same-platform package.
+ */
+export function isNoiseRepo(
   fullName: string,
   name: string,
   topics: string[],
-  mode: GitHubSearchMode
+  mode: GitHubSearchMode,
+  description = ''
 ): boolean {
   if (mode !== 'ios' && mode !== 'android') return false;
-  if (/(^|\/)(homebrew-|cask|tap$|.*-cli$|cli-|dotfiles|awesome-)/i.test(fullName)) return true;
-  if (/^(homebrew-|dotfiles|awesome-)/i.test(name)) return true;
+  if (NON_APP_NAME_RE.test(fullName) || NON_APP_NAME_RE.test(name)) return true;
+  if (description && NON_APP_DESC_RE.test(description)) return true;
   return topics.some((t) => NOISE_TOPICS.has(t.toLowerCase()));
+}
+
+/** Detect default GitHub owner/pixel avatars (`github.com/<owner>.png` or `avatars.githubusercontent.com`). */
+export function isDefaultGitHubOwnerAvatarUrl(rawUrl?: string): boolean {
+  if (!rawUrl || !rawUrl.trim()) return true;
+  return /^https?:\/\/(?:avatars\.githubusercontent\.com\/|github\.com\/[^/?#]+\.png(?:$|[?#]))/i.test(
+    rawUrl.trim()
+  );
+}
+
+/** Compute normalized entity deduplication key (`repo:<owner/repo>` or fallback `id:<canonicalId>`). */
+export function getAppEntityDedupKey(
+  app: Pick<AppEntry, 'canonicalId' | 'repoUrl' | 'channels'>,
+  extraUrls?: Array<string | undefined>
+): string {
+  const candidates = [
+    app.repoUrl,
+    app.channels?.[0]?.url,
+    app.channels?.[0]?.releaseUrl,
+    ...(extraUrls || [])
+  ];
+  for (const url of candidates) {
+    const repoKey = extractGitHubRepoKey(url);
+    if (repoKey) return `repo:${repoKey}`;
+  }
+  return `id:${String(app.canonicalId || '').trim().toLowerCase()}`;
+}
+
+/**
+ * Deduplicate local search hits across groups with strict priority:
+ * `收藏` (favorites) > `开源库` (catalog) > `软件源` (customSources).
+ */
+export function dedupeLocalSearchGroups<TFav, TCat, TCustom>(
+  groups: {
+    favorites: TFav[];
+    catalog: TCat[];
+    customSources: TCustom[];
+  },
+  getKey: {
+    favorite: (item: TFav) => string;
+    catalog: (item: TCat) => string;
+    customSource: (item: TCustom) => string;
+  }
+): {
+  favorites: TFav[];
+  catalog: TCat[];
+  customSources: TCustom[];
+} {
+  const seen = new Set<string>();
+  const takeUnique = <T>(items: T[], keyFn: (item: T) => string): T[] => {
+    const out: T[] = [];
+    for (const item of items) {
+      const k = keyFn(item);
+      if (k && seen.has(k)) continue;
+      if (k) seen.add(k);
+      out.push(item);
+    }
+    return out;
+  };
+
+  const favorites = takeUnique(groups.favorites, getKey.favorite);
+  const catalog = takeUnique(groups.catalog, getKey.catalog);
+  const customSources = takeUnique(groups.customSources, getKey.customSource);
+  return { favorites, catalog, customSources };
+}
+
+/** Return restrained gray status label for cross-platform or non-package GitHub search hits. */
+export function getGitHubHitAuxBadge(
+  hit: Pick<GitHubRepoHit, 'assetKind' | 'hasIpa' | 'hasApk' | 'inspected' | 'isLowRelevance'>,
+  mode: 'ios' | 'android'
+): string | undefined {
+  if (mode === 'ios' && hit.assetKind !== 'ipa') {
+    if (hit.hasApk && !hit.hasIpa) return '仅 APK';
+    if (hit.isLowRelevance || hit.inspected) return '非安装包';
+  }
+  if (mode === 'android' && hit.assetKind !== 'apk') {
+    if (hit.hasIpa && !hit.hasApk) return '仅 IPA';
+    if (hit.isLowRelevance || hit.inspected) return '非安装包';
+  }
+  return undefined;
+}
+
+/** Pick best known local icon for a GitHub repo key, preferring non-avatar real app icons. */
+export function pickBestLocalRepoIcon(
+  candidates: Array<string | undefined>
+): string | undefined {
+  let fallbackSafe: string | undefined;
+  for (const raw of candidates) {
+    const safe = sanitizeAvatarSrc(raw);
+    if (!safe) continue;
+    if (!isDefaultGitHubOwnerAvatarUrl(safe)) return safe;
+    if (!fallbackSafe) fallbackSafe = safe;
+  }
+  return fallbackSafe;
 }
 
 interface CacheEntry {
@@ -66,14 +201,10 @@ interface CacheEntry {
 function readCache(cacheId: string): GitHubRepoHit[] | null {
   if (typeof window === 'undefined' || !window.localStorage) return null;
   try {
-    let raw = window.localStorage.getItem(CACHE_KEY);
-    if (!raw) {
-      raw = window.localStorage.getItem(LEGACY_CACHE_KEY);
-      if (raw) {
-        window.localStorage.setItem(CACHE_KEY, raw);
-        window.localStorage.removeItem(LEGACY_CACHE_KEY);
-      }
+    for (const oldKey of LEGACY_CACHE_KEYS) {
+      window.localStorage.removeItem(oldKey);
     }
+    const raw = window.localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const map = JSON.parse(raw) as Record<string, CacheEntry>;
     const entry = map[cacheId];
@@ -433,17 +564,17 @@ export async function searchGitHubRepos(
           updatedAt: typeof item.updated_at === 'string' ? item.updated_at : '',
           topics: topics.slice(0, 4),
           assetKind: isDocker ? 'docker' : 'none',
-          isLowRelevance: isNoiseRepo(item.full_name, name, topics, mode)
+          isLowRelevance: isNoiseRepo(item.full_name, name, topics, mode, desc)
         };
       })
       .filter((x): x is GitHubRepoHit => x !== null);
 
     const nonNoise = mappedHits.filter((h) => !h.isLowRelevance);
-    const noise = mappedHits.filter((h) => h.isLowRelevance).slice(0, 4);
+    const noise = mappedHits.filter((h) => h.isLowRelevance);
 
     if ((mode === 'ios' || mode === 'android') && nonNoise.length > 0) {
       const ext = mode === 'ios' ? 'ipa' : 'apk';
-      const inspectTargets = nonNoise.slice(0, 6);
+      const inspectTargets = nonNoise.slice(0, 8);
       const checks = await Promise.all(
         inspectTargets.map((hit) => inspectReleaseAsset(hit.fullName, ext))
       );
@@ -462,6 +593,12 @@ export async function searchGitHubRepos(
         if (chk.matched) {
           target.assetKind = ext;
           target.isLowRelevance = false;
+        } else if (
+          (mode === 'ios' && chk.hasApk && !chk.hasIpa) ||
+          (mode === 'android' && chk.hasIpa && !chk.hasApk)
+        ) {
+          // Cross-platform-only package (e.g. Android .apk without .ipa under iOS mode): fold to bottom
+          target.isLowRelevance = true;
         }
       });
     }

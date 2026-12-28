@@ -46,6 +46,125 @@ export function cleanReleaseNotesText(raw?: string): string {
   return text;
 }
 
+/**
+ * Prefer Chinese section when release notes contain bilingual preambles, Star requests,
+ * or both Chinese and English sections (e.g. standalone `### 中文` / `简体中文` / `更新内容`).
+ * Falls back to full cleaned text when no dedicated Chinese block exists.
+ */
+export function pickPreferredReleaseNotes(raw?: string): string {
+  let text = cleanReleaseNotesText(raw);
+  if (!text) return '';
+
+  text = text
+    .replace(
+      /^(?:(?:\[?English\]?(?:\([^)]*\))?)\s*[|｜·/]\s*(?:\[?(?:简体中文|中文|繁體中文)\]?(?:\([^)]*\))?)|(?:\[?(?:简体中文|中文|繁體中文)\]?(?:\([^)]*\))?)\s*[|｜·/]\s*(?:\[?English\]?(?:\([^)]*\))?))\s*\n+/i,
+      ''
+    )
+    .replace(/^\*{0,2}目录\s*\/\s*Contents\*{0,2}\s*[:：][^\n]*\n+/im, '')
+    .trim();
+
+  const countZh = (s: string) => (s.match(/[\u4e00-\u9fff]/g) || []).length;
+  const zhCount = countZh(text);
+  if (zhCount < 15) return text;
+
+  const lines = text.split('\n');
+  const pureLangZhHeadingRe =
+    /^(?:#{1,4}\s*(?:简体中文|繁體中文|中文(?:\s*(?:版|版本|说明|更新|日志|[(（](?!.*english)[^)）]*[)）]))?)|\*\*(?:简体中文|繁體中文|中文)\*\*[:：]?)\s*$/i;
+  const changelogZhHeadingRe =
+    /^(?:#{1,4}\s*(?:更新内容|更新日志|更新说明|发行说明|主要更新|核心修复与优化)|\*\*(?:更新内容|更新日志|更新说明)\*\*[:：]?)\s*$/i;
+  const enHeadingRe =
+    /^(?:#{1,4}\s*)?(?:english(?:\s*(?:version|notes|changelog|[/／·|-].*))?|changelog\s*\(en\)|release\s+notes\s*\(en\)|what'?s\s+changed(?:\s*\(en\))?)[:\s]*$/i;
+
+  const findEnCutoff = (afterIdx: number): number => {
+    for (let j = afterIdx; j < lines.length; j++) {
+      const trimmedLine = lines[j].trim();
+      if (enHeadingRe.test(trimmedLine)) {
+        return j;
+      }
+      if (/^[-*_]{3,}\s*$/.test(trimmedLine)) {
+        const rest = lines.slice(j + 1).join('\n');
+        const restZh = countZh(rest);
+        const restLatin = (rest.match(/[A-Za-z]/g) || []).length;
+        if (restLatin >= 40 && restZh <= Math.max(5, restLatin * 0.06)) {
+          return j;
+        }
+      }
+    }
+    return lines.length;
+  };
+
+  // Priority 1: Standalone `中文` / `简体中文` section heading -> directly slice body after it
+  const langZhIdx = lines.findIndex((l) => pureLangZhHeadingRe.test(l.trim()));
+  if (langZhIdx !== -1) {
+    const endIdx = findEnCutoff(langZhIdx + 1);
+    const zhBlock = lines
+      .slice(langZhIdx + 1, endIdx)
+      .join('\n')
+      .replace(/\n*[-*_]{3,}\s*$/, '')
+      .trim();
+    if (countZh(zhBlock) >= 15) return zhBlock;
+  }
+
+  // Priority 2: Standalone `更新内容` / `更新日志` / `更新说明` heading -> slice after it when preceded only by preamble/bilingual text
+  const changelogZhIdx = lines.findIndex((l) => changelogZhHeadingRe.test(l.trim()));
+  if (changelogZhIdx !== -1) {
+    const beforeLines = lines.slice(0, changelogZhIdx);
+    const beforeText = beforeLines.join('\n');
+    const beforeLatin = (beforeText.match(/[A-Za-z]/g) || []).length;
+    const hasEarlierChineseSectionHeading = beforeLines.some(
+      (l) => /^#{1,4}\s+/.test(l.trim()) && countZh(l) >= 2 && !/english/i.test(l)
+    );
+    const endIdx = findEnCutoff(changelogZhIdx + 1);
+    if (changelogZhIdx === 0 || !hasEarlierChineseSectionHeading || beforeLatin >= 25) {
+      const zhBlock = lines
+        .slice(changelogZhIdx + 1, endIdx)
+        .join('\n')
+        .replace(/\n*[-*_]{3,}\s*$/, '')
+        .trim();
+      if (countZh(zhBlock) >= 15) return zhBlock;
+    } else if (endIdx < lines.length) {
+      const zhBlock = lines
+        .slice(0, endIdx)
+        .join('\n')
+        .replace(/\n*[-*_]{3,}\s*$/, '')
+        .trim();
+      if (countZh(zhBlock) >= 15) return zhBlock;
+    }
+  }
+
+  // Priority 3: Chinese-first notes followed by an explicit English duplicate section
+  let zhSeenBeforeHeading = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    const isEnSectionBoundary = enHeadingRe.test(line) || /^[-*_]{3,}\s*$/.test(line);
+    if (isEnSectionBoundary && zhSeenBeforeHeading >= 15) {
+      const rest = lines.slice(i + 1).join('\n');
+      const restZh = countZh(rest);
+      const restLatin = (rest.match(/[A-Za-z]/g) || []).length;
+      if (restLatin >= 40 && restZh <= Math.max(5, restLatin * 0.06)) {
+        return lines.slice(0, i).join('\n').trim();
+      }
+    }
+    zhSeenBeforeHeading += countZh(line);
+  }
+
+  return text;
+}
+
+/** Extract exact GitHub release tag from `/releases/download/<tag>/...` or `/releases/tag/<tag>`. */
+export function extractGitHubReleaseTag(rawUrl?: string): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const match = rawUrl
+    .trim()
+    .match(/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/releases\/(?:download|tag)\/([^/?#]+)/i);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]).trim() || null;
+  } catch {
+    return match[1].trim() || null;
+  }
+}
+
 export interface LiveReleaseInfo {
   etag?: string;
   latestVersion?: string;
@@ -206,20 +325,30 @@ export async function fetchGitHubHistoryReleases(
 
 export async function fetchLatestGitHubReleaseBody(
   repoKey: string,
-  opts?: { bypassCache?: boolean }
+  opts?: { bypassCache?: boolean; releaseTag?: string | null }
 ): Promise<ReleaseBodyFetchResult> {
   const normKey = repoKey.trim().toLowerCase();
   if (!normKey) return { status: 'empty' };
+  const cleanTag = opts?.releaseTag?.trim() || '';
+  const cacheKey = cleanTag ? `${normKey}@${cleanTag.toLowerCase()}` : normKey;
 
   if (!opts?.bypassCache) {
-    const cachedMem = bodyCache.get(normKey);
+    const cachedMem = bodyCache.get(cacheKey);
     if (cachedMem && Date.now() - cachedMem.cachedAt < RELEASE_BODY_CACHE_TTL_MS) {
       return cachedMem.result;
     }
-    const cachedEtag = getCachedLiveReleases()[normKey]?.releaseBody;
-    if (cachedEtag && cachedEtag.trim()) {
-      const okRes: { status: 'success'; text: string } = { status: 'success', text: cachedEtag.trim() };
-      bodyCache.set(normKey, { result: okRes, cachedAt: Date.now() });
+    const cachedLive = getCachedLiveReleases()[normKey];
+    const cachedEtagBody = cachedLive?.releaseBody;
+    const tagMatchesCachedLive =
+      !cleanTag ||
+      (Boolean(cachedLive?.latestVersion) &&
+        compareVersions(cleanTag, cachedLive.latestVersion) === 'current');
+    if (tagMatchesCachedLive && cachedEtagBody && cachedEtagBody.trim()) {
+      const okRes: { status: 'success'; text: string } = {
+        status: 'success',
+        text: cachedEtagBody.trim()
+      };
+      bodyCache.set(cacheKey, { result: okRes, cachedAt: Date.now() });
       return okRes;
     }
   }
@@ -230,7 +359,10 @@ export async function fetchLatestGitHubReleaseBody(
     const headers: Record<string, string> = { Accept: 'application/vnd.github+json' };
     const token = getGitHubToken();
     if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch(`https://api.github.com/repos/${normKey}/releases/latest`, {
+    const endpoint = cleanTag
+      ? `https://api.github.com/repos/${normKey}/releases/tags/${encodeURIComponent(cleanTag)}`
+      : `https://api.github.com/repos/${normKey}/releases/latest`;
+    const res = await fetch(endpoint, {
       signal: controller.signal,
       headers
     });
@@ -242,7 +374,7 @@ export async function fetchLatestGitHubReleaseBody(
     }
     if (res.status === 404) {
       const emptyRes: { status: 'empty' } = { status: 'empty' };
-      bodyCache.set(normKey, { result: emptyRes, cachedAt: Date.now() });
+      bodyCache.set(cacheKey, { result: emptyRes, cachedAt: Date.now() });
       return emptyRes;
     }
     if (!res.ok) {
@@ -252,11 +384,11 @@ export async function fetchLatestGitHubReleaseBody(
     const trimmed = typeof data.body === 'string' ? cleanReleaseNotesText(data.body).slice(0, 1200) : '';
     if (!trimmed) {
       const emptyRes: { status: 'empty' } = { status: 'empty' };
-      bodyCache.set(normKey, { result: emptyRes, cachedAt: Date.now() });
+      bodyCache.set(cacheKey, { result: emptyRes, cachedAt: Date.now() });
       return emptyRes;
     }
     const okRes: { status: 'success'; text: string } = { status: 'success', text: trimmed };
-    bodyCache.set(normKey, { result: okRes, cachedAt: Date.now() });
+    bodyCache.set(cacheKey, { result: okRes, cachedAt: Date.now() });
     return okRes;
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {

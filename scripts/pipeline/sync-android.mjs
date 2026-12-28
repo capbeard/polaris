@@ -7,6 +7,7 @@ import {
   DATA_DIR,
   PIPELINE_DIR,
   classifyAppCategoryNode,
+  extractReleaseTagFromUrl,
   fetchGitHubBatchRepos,
   fetchGitHubLatestReleaseOnly,
   readJsonSafe,
@@ -61,8 +62,12 @@ async function main() {
       hasLegacy32BitApk ||
       ((!prev.latestVersion || !prevChannel?.sizeBytes || !prev.releaseNotes || typeof prev.heatScore !== 'number') &&
         releaseCalls < maxLocalReleaseCalls);
+    const prevChUrl = String(prevChannel?.url || '');
+    const prevIsApk = /\.apk($|\?)/i.test(prevChUrl);
+    const prevPkgTag =
+      extractReleaseTagFromUrl(prevChUrl) || extractReleaseTagFromUrl(prevChannel?.releaseUrl);
     if (spec.githubOwnerRepo && needRelease) {
-      rel = await fetchGitHubLatestReleaseOnly(spec.githubOwnerRepo, 'apk');
+      rel = await fetchGitHubLatestReleaseOnly(spec.githubOwnerRepo, 'apk', prevPkgTag);
       releaseCalls += 1;
       if (hasToken && releaseCalls % 8 === 0) await sleep(200);
     }
@@ -101,7 +106,10 @@ async function main() {
       return rel?.latestVersion || prev.latestVersion || prevChannel?.version;
     })();
     const updatedAt = rel?.publishedAt || rel?.updatedAt || ghRepo?.pushedAt || prev.versionDate || prev.updatedAt || nowIso;
-    const releaseNotes = rel?.releaseNotes || prev.releaseNotes || undefined;
+    const canAcceptRelNotes =
+      Boolean(rel?.assetUrl) || !prevIsApk || Boolean(rel?.tagMatchedCurrent);
+    const releaseNotes =
+      (canAcceptRelNotes ? rel?.releaseNotes : undefined) || prev.releaseNotes || undefined;
     const cleanName = stripEmoji(spec.name);
     const cleanSummary = stripEmoji(spec.summary);
     const owner =

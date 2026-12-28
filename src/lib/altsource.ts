@@ -1,7 +1,7 @@
 import { CapacitorHttp } from '@capacitor/core';
 import type { AppEntry, Channel, CustomSourceKind } from '@/types/contract';
 import { classifyAppCategory } from './classify';
-import { isNativeApp } from './native';
+import { isNativeApp } from './native/platform';
 import {
   isGitHubAvatarUrl,
   isPolarisSelfApp,

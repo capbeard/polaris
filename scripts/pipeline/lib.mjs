@@ -354,7 +354,20 @@ export async function resolveOfficialChineseReleaseNotes(rawBody, latestVersion,
   return cleanReleaseBody(rawBody, maxLen);
 }
 
-export async function fetchGitHubMetrics(ownerRepo, wantedExt = '') {
+export function extractReleaseTagFromUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return '';
+  const m = rawUrl
+    .trim()
+    .match(/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/releases\/(?:download|tag)\/([^/?#]+)/i);
+  if (!m?.[1]) return '';
+  try {
+    return decodeURIComponent(m[1]).trim();
+  } catch {
+    return m[1].trim();
+  }
+}
+
+export async function fetchGitHubMetrics(ownerRepo, wantedExt = '', currentPackageTag = '') {
   if (!ownerRepo) return null;
   const repo = await fetchJsonSafe(`https://api.github.com/repos/${ownerRepo}`);
   if (!repo || typeof repo !== 'object') return null;
@@ -368,7 +381,11 @@ export async function fetchGitHubMetrics(ownerRepo, wantedExt = '') {
   let assetUrl;
   let assetSize;
 
-  const release = await fetchJsonSafe(`https://api.github.com/repos/${ownerRepo}/releases/latest`);
+  const cleanTag = String(currentPackageTag || '').trim();
+  const releaseEndpoint = cleanTag
+    ? `https://api.github.com/repos/${ownerRepo}/releases/tags/${encodeURIComponent(cleanTag)}`
+    : `https://api.github.com/repos/${ownerRepo}/releases/latest`;
+  const release = await fetchJsonSafe(releaseEndpoint);
   if (release && typeof release === 'object') {
     if (typeof release.tag_name === 'string' && release.tag_name) {
       latestVersion = release.tag_name.replace(/^v/i, '');
@@ -476,40 +493,98 @@ export function isStableRelease(rel) {
   return true;
 }
 
-export async function fetchGitHubLatestReleaseOnly(ownerRepo, wantedExt = '') {
+export async function fetchGitHubLatestReleaseOnly(
+  ownerRepo,
+  wantedExt = '',
+  currentPackageTag = ''
+) {
   if (!ownerRepo) return null;
+  const cleanPkgTag = String(currentPackageTag || '').trim();
   const listRaw = await fetchJsonSafe(`https://api.github.com/repos/${ownerRepo}/releases?per_page=10`);
+  const valid = Array.isArray(listRaw)
+    ? listRaw.filter((r) => r && typeof r === 'object' && !r.draft)
+    : [];
+  const heatScore =
+    valid.length > 0 ? computeReleasesHeatScore(valid.slice(0, 5), wantedExt) : undefined;
+
   let release = null;
-  let heatScore;
-  if (Array.isArray(listRaw) && listRaw.length > 0) {
-    const valid = listRaw.filter((r) => r && typeof r === 'object' && !r.draft);
-    heatScore = computeReleasesHeatScore(valid.slice(0, 5), wantedExt);
+  let tagMatchedCurrent = false;
+
+  if (wantedExt) {
+    const hasWantedAsset = (r) => Boolean(pickBestReleaseAsset(r?.assets, wantedExt));
+    release =
+      valid.find((r) => isStableRelease(r) && hasWantedAsset(r)) ||
+      valid.find((r) => hasWantedAsset(r)) ||
+      null;
+
+    // When no recent release carries `wantedExt`, align strictly to the card's actual package tag
+    // instead of falling back to `/releases/latest` (which may belong to Android/Desktop).
+    if (!release && cleanPkgTag) {
+      release =
+        valid.find(
+          (r) => String(r?.tag_name || '').trim().toLowerCase() === cleanPkgTag.toLowerCase()
+        ) ||
+        (await fetchJsonSafe(
+          `https://api.github.com/repos/${ownerRepo}/releases/tags/${encodeURIComponent(cleanPkgTag)}`
+        ));
+      tagMatchedCurrent = Boolean(
+        release &&
+          typeof release.tag_name === 'string' &&
+          release.tag_name.trim().toLowerCase() === cleanPkgTag.toLowerCase()
+      );
+    } else if (!release && !cleanPkgTag) {
+      release = valid.find(isStableRelease) || null;
+      if (!release) {
+        const latestCandidate = await fetchJsonSafe(
+          `https://api.github.com/repos/${ownerRepo}/releases/latest`
+        );
+        release = isStableRelease(latestCandidate) ? latestCandidate : valid[0] || null;
+      }
+    }
+  } else if (cleanPkgTag) {
+    release =
+      valid.find(
+        (r) => String(r?.tag_name || '').trim().toLowerCase() === cleanPkgTag.toLowerCase()
+      ) ||
+      (await fetchJsonSafe(
+        `https://api.github.com/repos/${ownerRepo}/releases/tags/${encodeURIComponent(cleanPkgTag)}`
+      ));
+    tagMatchedCurrent = Boolean(
+      release &&
+        typeof release.tag_name === 'string' &&
+        release.tag_name.trim().toLowerCase() === cleanPkgTag.toLowerCase()
+    );
+  } else if (valid.length > 0) {
     release = valid.find(isStableRelease) || null;
     if (!release) {
-      const latestCandidate = await fetchJsonSafe(`https://api.github.com/repos/${ownerRepo}/releases/latest`);
-      if (isStableRelease(latestCandidate)) {
-        release = latestCandidate;
-      } else {
-        release = valid[0] || null;
-      }
+      const latestCandidate = await fetchJsonSafe(
+        `https://api.github.com/repos/${ownerRepo}/releases/latest`
+      );
+      release = isStableRelease(latestCandidate) ? latestCandidate : valid[0] || null;
     }
   } else {
     release = await fetchJsonSafe(`https://api.github.com/repos/${ownerRepo}/releases/latest`);
   }
+
   if (!release || typeof release !== 'object') {
     return typeof heatScore === 'number' && heatScore > 0 ? { heatScore } : null;
   }
-  const latestVersion = typeof release.tag_name === 'string' && release.tag_name
-    ? release.tag_name.replace(/^v/i, '')
-    : undefined;
-  const publishedAt = typeof release.published_at === 'string' && release.published_at
-    ? release.published_at
-    : undefined;
+  const rawTag =
+    typeof release.tag_name === 'string' && release.tag_name ? release.tag_name.trim() : undefined;
+  if (rawTag && cleanPkgTag && rawTag.toLowerCase() === cleanPkgTag.toLowerCase()) {
+    tagMatchedCurrent = true;
+  }
+  const latestVersion = rawTag ? rawTag.replace(/^v/i, '') : undefined;
+  const publishedAt =
+    typeof release.published_at === 'string' && release.published_at
+      ? release.published_at
+      : undefined;
   const updatedAt = publishedAt;
   const releaseNotes = await resolveOfficialChineseReleaseNotes(release.body, latestVersion);
-  const releaseUrl = typeof release.html_url === 'string' && release.html_url.startsWith('https://')
-    ? release.html_url
-    : undefined;
+  const releaseUrl =
+    typeof release.html_url === 'string' && release.html_url.startsWith('https://')
+      ? release.html_url
+      : undefined;
   let assetUrl;
   let assetSize;
   const matched = pickBestReleaseAsset(release.assets, wantedExt);
@@ -517,7 +592,18 @@ export async function fetchGitHubLatestReleaseOnly(ownerRepo, wantedExt = '') {
     assetUrl = matched.browser_download_url;
     assetSize = typeof matched.size === 'number' ? matched.size : undefined;
   }
-  return { latestVersion, updatedAt, publishedAt, releaseNotes, releaseUrl, assetUrl, assetSize, heatScore };
+  return {
+    latestVersion,
+    rawTag,
+    tagMatchedCurrent,
+    updatedAt,
+    publishedAt,
+    releaseNotes,
+    releaseUrl,
+    assetUrl,
+    assetSize,
+    heatScore
+  };
 }
 
 export async function translateEnToZhSafe(text) {

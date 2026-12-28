@@ -11,11 +11,16 @@ import { fetchAndroidApps, fetchIosApps, fetchSiteConfig } from '@/lib/data';
 import {
   extractGitHubRepoKey,
   getCachedLiveReleases,
+  overlayLiveReleaseOnApp,
   type LiveReleaseInfo
 } from '@/lib/githubReleases';
 import {
+  dedupeLocalSearchGroups,
   fetchGitHubRepoRelease,
+  getAppEntityDedupKey,
+  getGitHubHitAuxBadge,
   githubHitToAppEntry,
+  pickBestLocalRepoIcon,
   searchGitHubRepos,
   type GitHubRepoHit
 } from '@/lib/githubSearch';
@@ -380,9 +385,119 @@ export default function GlobalSearchModal() {
     return map;
   }, [sourceCache]);
 
-  const favoriteMatches = useMemo(() => {
+  const localRepoMetaMap = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        icons: Array<string | undefined>;
+        isOfficial?: boolean;
+        canonicalId?: string;
+        platform?: AppEntry['platform'];
+        telegramUrl?: string;
+      }
+    >();
+    const addCandidate = (
+      repoKey: string | null,
+      info: {
+        iconUrl?: string;
+        isOfficial?: boolean;
+        canonicalId?: string;
+        platform?: AppEntry['platform'];
+        telegramUrl?: string;
+        preferCanonical?: boolean;
+      }
+    ) => {
+      if (!repoKey) return;
+      const existing = map.get(repoKey) || { icons: [] };
+      if (info.iconUrl) existing.icons.push(info.iconUrl);
+      if (info.isOfficial && !existing.isOfficial) existing.isOfficial = true;
+      if (info.telegramUrl && !existing.telegramUrl) existing.telegramUrl = info.telegramUrl;
+      if (
+        info.canonicalId &&
+        (!existing.canonicalId || (info.preferCanonical && info.platform === platform))
+      ) {
+        existing.canonicalId = info.canonicalId;
+        existing.platform = info.platform;
+      }
+      map.set(repoKey, existing);
+    };
+
+    const orderedCatalog =
+      platform === 'android' ? [...androidApps, ...iosApps] : [...iosApps, ...androidApps];
+    for (const app of orderedCatalog) {
+      const rk =
+        extractGitHubRepoKey(app.repoUrl) ||
+        extractGitHubRepoKey(app.channels[0]?.url) ||
+        extractGitHubRepoKey(app.channels[0]?.releaseUrl);
+      addCandidate(rk, {
+        iconUrl: app.iconUrl,
+        isOfficial: app.isOfficial,
+        canonicalId: app.canonicalId,
+        platform: app.platform,
+        telegramUrl: app.telegramUrl,
+        preferCanonical: true
+      });
+    }
+
+    for (const entry of Object.values(sourceCache)) {
+      for (const app of entry?.apps || []) {
+        const rk =
+          extractGitHubRepoKey(app.repoUrl) ||
+          extractGitHubRepoKey(app.channels[0]?.url) ||
+          extractGitHubRepoKey(app.channels[0]?.releaseUrl);
+        addCandidate(rk, {
+          iconUrl: app.iconUrl,
+          isOfficial: app.isOfficial,
+          canonicalId: app.canonicalId,
+          platform: app.platform,
+          telegramUrl: app.telegramUrl
+        });
+      }
+    }
+
+    for (const fav of favorites) {
+      if (fav.type !== 'app') continue;
+      const rk =
+        extractGitHubRepoKey(fav.snapshot.repoUrl) || extractGitHubRepoKey(fav.snapshot.url);
+      addCandidate(rk, {
+        iconUrl: fav.snapshot.iconUrl,
+        isOfficial: fav.snapshot.isOfficial,
+        canonicalId: fav.canonicalId,
+        platform: fav.canonicalId.startsWith('android:') ? 'android' : 'ios',
+        telegramUrl: fav.snapshot.telegramUrl
+      });
+    }
+
+    const resolved = new Map<
+      string,
+      {
+        iconUrl?: string;
+        isOfficial?: boolean;
+        canonicalId?: string;
+        platform?: AppEntry['platform'];
+        telegramUrl?: string;
+      }
+    >();
+    for (const [rk, val] of map.entries()) {
+      resolved.set(rk, {
+        iconUrl: pickBestLocalRepoIcon(val.icons),
+        isOfficial: val.isOfficial,
+        canonicalId: val.canonicalId,
+        platform: val.platform,
+        telegramUrl: val.telegramUrl
+      });
+    }
+    return resolved;
+  }, [iosApps, androidApps, sourceCache, favorites, platform]);
+
+  const rawFavoriteMatches = useMemo(() => {
     if (!trimmedQuery) return [];
-    const matched: Array<{ fav: FavoriteRecord; app: AppEntry; repoKey: string | null }> = [];
+    const matched: Array<{
+      fav: FavoriteRecord;
+      app: AppEntry;
+      repoKey: string | null;
+      dedupKey: string;
+    }> = [];
     for (const fav of favorites) {
       if (fav.type !== 'app') continue;
       const base =
@@ -411,34 +526,23 @@ export default function GlobalSearchModal() {
         extractGitHubRepoKey(fav.snapshot.repoUrl) ||
         extractGitHubRepoKey(fav.snapshot.url);
       const live = repoKey ? liveReleases[repoKey] : undefined;
-      let resolved = base;
-      if (live?.latestVersion) {
-        const baseVer = base.latestVersion || base.channels[0]?.version;
-        if (!baseVer || compareVersions(baseVer, live.latestVersion) === 'update') {
-          resolved = {
-            ...base,
-            latestVersion: live.latestVersion,
-            ...(live.publishedAt ? { versionDate: live.publishedAt, updatedAt: live.publishedAt } : {}),
-            channels: base.channels.map((ch, i) =>
-              i === 0
-                ? {
-                    ...ch,
-                    version: live.latestVersion,
-                    ...(live.publishedAt ? { releasedAt: live.publishedAt } : {})
-                  }
-                : ch
-            )
-          };
-        }
+      let resolved = overlayLiveReleaseOnApp(base, live);
+      const localIcon = repoKey ? localRepoMetaMap.get(repoKey)?.iconUrl : undefined;
+      if (localIcon) {
+        resolved = { ...resolved, iconUrl: localIcon };
       }
-      matched.push({ fav, app: resolved, repoKey });
+      const dedupKey = getAppEntityDedupKey(resolved, [
+        fav.snapshot.repoUrl,
+        fav.snapshot.url
+      ]);
+      matched.push({ fav, app: resolved, repoKey, dedupKey });
     }
     return matched;
-  }, [trimmedQuery, favorites, catalogMap, customAppMap, liveReleases]);
+  }, [trimmedQuery, favorites, catalogMap, customAppMap, liveReleases, localRepoMetaMap]);
 
-  const customSourceMatches = useMemo(() => {
+  const rawCustomSourceMatches = useMemo(() => {
     if (!trimmedQuery) return [];
-    const results: Array<{ key: string; app: AppEntry; sourceName: string }> = [];
+    const results: Array<{ key: string; app: AppEntry; sourceName: string; dedupKey: string }> = [];
     for (const src of customSources) {
       const entry = sourceCache[src.id];
       const srcName = entry?.sourceName || src.name;
@@ -454,7 +558,8 @@ export default function GlobalSearchModal() {
           results.push({
             key: `${src.id}:${app.canonicalId}`,
             app,
-            sourceName: srcName
+            sourceName: srcName,
+            dedupKey: getAppEntityDedupKey(app)
           });
         }
       }
@@ -462,7 +567,7 @@ export default function GlobalSearchModal() {
     return results;
   }, [trimmedQuery, customSources, sourceCache]);
 
-  const catalogMatches = useMemo(() => {
+  const rawCatalogMatches = useMemo(() => {
     if (!trimmedQuery) return [];
     const ordered =
       platform === 'android'
@@ -477,6 +582,27 @@ export default function GlobalSearchModal() {
       );
     });
   }, [trimmedQuery, platform, iosApps, androidApps]);
+
+  const {
+    favorites: favoriteMatches,
+    catalog: catalogMatches,
+    customSources: customSourceMatches
+  } = useMemo(
+    () =>
+      dedupeLocalSearchGroups(
+        {
+          favorites: rawFavoriteMatches,
+          catalog: rawCatalogMatches,
+          customSources: rawCustomSourceMatches
+        },
+        {
+          favorite: (item) => item.dedupKey,
+          catalog: (app) => getAppEntityDedupKey(app),
+          customSource: (entry) => entry.dedupKey
+        }
+      ),
+    [rawFavoriteMatches, rawCatalogMatches, rawCustomSourceMatches]
+  );
 
   const localTotalCount =
     favoriteMatches.length + customSourceMatches.length + catalogMatches.length;
@@ -704,23 +830,34 @@ export default function GlobalSearchModal() {
                         </span>
                       </div>
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
-                        {visible.map(({ fav, app, repoKey }) => (
-                          <AppCard
-                            key={`fav:${fav.canonicalId}`}
-                            app={app}
-                            prefs={prefs}
-                            siteConfig={siteConfig}
-                            favorites={favorites}
-                            showCategoryBadge
-                            showPlatformBadge
-                            showDownloadedBanner
-                            liveReleaseNotes={repoKey ? liveReleases[repoKey]?.releaseBody : undefined}
-                            isPopping={popId === app.canonicalId}
-                            onToggleFavorite={handleToggleFav}
-                            onCopy={(text, msg) => void copyText(text, msg)}
-                            onToast={setToastMsg}
-                          />
-                        ))}
+                        {visible.map(({ fav, app, repoKey }) => {
+                          const live = repoKey ? liveReleases[repoKey] : undefined;
+                          const appVer = app.latestVersion || app.channels[0]?.version;
+                          const matchedLiveNotes =
+                            live?.releaseBody &&
+                            live.latestVersion &&
+                            appVer &&
+                            compareVersions(appVer, live.latestVersion) === 'current'
+                              ? live.releaseBody
+                              : undefined;
+                          return (
+                            <AppCard
+                              key={`fav:${fav.canonicalId}`}
+                              app={app}
+                              prefs={prefs}
+                              siteConfig={siteConfig}
+                              favorites={favorites}
+                              showCategoryBadge
+                              showPlatformBadge
+                              showDownloadedBanner
+                              liveReleaseNotes={matchedLiveNotes}
+                              isPopping={popId === app.canonicalId}
+                              onToggleFavorite={handleToggleFav}
+                              onCopy={(text, msg) => void copyText(text, msg)}
+                              onToast={setToastMsg}
+                            />
+                          );
+                        })}
                       </div>
                       {remaining > 0 && (
                         <button
@@ -740,7 +877,58 @@ export default function GlobalSearchModal() {
                   );
                 })()}
 
-                {/* 分组 2：已订自定义源 */}
+                {/* 分组 2：开源库 */}
+                {catalogMatches.length > 0 && (() => {
+                  const visible = expandedGroups.catalog
+                    ? catalogMatches
+                    : catalogMatches.slice(0, LOCAL_GROUP_PREVIEW_LIMIT);
+                  const remaining = catalogMatches.length - visible.length;
+                  return (
+                    <section className="space-y-2.5">
+                      <div className="flex items-center justify-between px-0.5 text-xs">
+                        <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                          开源库
+                        </h2>
+                        <span className="polaris-num" style={{ color: 'var(--polaris-muted)' }}>
+                          {catalogMatches.length} 项
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
+                        {visible.map((app) => (
+                          <AppCard
+                            key={`cat:${app.canonicalId}`}
+                            app={app}
+                            prefs={prefs}
+                            siteConfig={siteConfig}
+                            favorites={favorites}
+                            showCategoryBadge
+                            showPlatformBadge
+                            isPopping={popId === app.canonicalId}
+                            onToggleFavorite={handleToggleFav}
+                            onCopy={(text, msg) => void copyText(text, msg)}
+                            onToast={setToastMsg}
+                          />
+                        ))}
+                      </div>
+                      {remaining > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedGroups((prev) => ({ ...prev, catalog: true }))}
+                          className="w-full py-2 rounded-2xl border text-xs font-medium polaris-btn-press"
+                          style={{
+                            backgroundColor: 'var(--polaris-card)',
+                            borderColor: 'var(--polaris-border)',
+                            color: 'var(--polaris-muted)'
+                          }}
+                        >
+                          展开其余 {remaining} 项
+                        </button>
+                      )}
+                    </section>
+                  );
+                })()}
+
+                {/* 分组 3：已订软件源 */}
                 {customSourceMatches.length > 0 && (() => {
                   const visible = expandedGroups.custom
                     ? customSourceMatches
@@ -778,57 +966,6 @@ export default function GlobalSearchModal() {
                         <button
                           type="button"
                           onClick={() => setExpandedGroups((prev) => ({ ...prev, custom: true }))}
-                          className="w-full py-2 rounded-2xl border text-xs font-medium polaris-btn-press"
-                          style={{
-                            backgroundColor: 'var(--polaris-card)',
-                            borderColor: 'var(--polaris-border)',
-                            color: 'var(--polaris-muted)'
-                          }}
-                        >
-                          展开其余 {remaining} 项
-                        </button>
-                      )}
-                    </section>
-                  );
-                })()}
-
-                {/* 分组 3：精选库 */}
-                {catalogMatches.length > 0 && (() => {
-                  const visible = expandedGroups.catalog
-                    ? catalogMatches
-                    : catalogMatches.slice(0, LOCAL_GROUP_PREVIEW_LIMIT);
-                  const remaining = catalogMatches.length - visible.length;
-                  return (
-                    <section className="space-y-2.5">
-                      <div className="flex items-center justify-between px-0.5 text-xs">
-                        <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                          开源库
-                        </h2>
-                        <span className="polaris-num" style={{ color: 'var(--polaris-muted)' }}>
-                          {catalogMatches.length} 项
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
-                        {visible.map((app) => (
-                          <AppCard
-                            key={`cat:${app.canonicalId}`}
-                            app={app}
-                            prefs={prefs}
-                            siteConfig={siteConfig}
-                            favorites={favorites}
-                            showCategoryBadge
-                            showPlatformBadge
-                            isPopping={popId === app.canonicalId}
-                            onToggleFavorite={handleToggleFav}
-                            onCopy={(text, msg) => void copyText(text, msg)}
-                            onToast={setToastMsg}
-                          />
-                        ))}
-                      </div>
-                      {remaining > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setExpandedGroups((prev) => ({ ...prev, catalog: true }))}
                           className="w-full py-2 rounded-2xl border text-xs font-medium polaris-btn-press"
                           style={{
                             backgroundColor: 'var(--polaris-card)',
@@ -951,8 +1088,23 @@ export default function GlobalSearchModal() {
                         ghState.items.some((i) => i.hasIpa || i.assetKind === 'ipa') &&
                         ghState.items.some((i) => i.hasApk || i.assetKind === 'apk');
                       const renderHit = (hit: GitHubRepoHit) => {
-                        const hitApp = githubHitToAppEntry(hit, platform);
+                        const baseHitApp = githubHitToAppEntry(hit, platform);
+                        const localMeta = localRepoMetaMap.get(hit.fullName.toLowerCase());
+                        const hitApp: AppEntry = localMeta
+                          ? {
+                              ...baseHitApp,
+                              ...(localMeta.canonicalId && localMeta.platform === baseHitApp.platform
+                                ? { canonicalId: localMeta.canonicalId }
+                                : {}),
+                              ...(localMeta.iconUrl ? { iconUrl: localMeta.iconUrl } : {}),
+                              ...(localMeta.isOfficial ? { isOfficial: true } : {}),
+                              ...(localMeta.telegramUrl && !baseHitApp.telegramUrl
+                                ? { telegramUrl: localMeta.telegramUrl }
+                                : {})
+                            }
+                          : baseHitApp;
                         const hasHitPackage = hit.assetKind === 'ipa' || hit.assetKind === 'apk';
+                        const auxBadge = getGitHubHitAuxBadge(hit, platform);
                         return (
                           <AppCard
                             key={`gh:${hit.id}`}
@@ -961,6 +1113,7 @@ export default function GlobalSearchModal() {
                             siteConfig={siteConfig}
                             favorites={favorites}
                             showCategoryBadge={false}
+                            auxBadgeLabel={auxBadge}
                             showPlatformBadge={
                               hasHitPackage &&
                               (hasMixedGhPlatforms || Boolean(hit.hasIpa && hit.hasApk))
@@ -978,7 +1131,7 @@ export default function GlobalSearchModal() {
                         <div className="space-y-2.5 min-w-0">
                           {primaryHits.length === 0 ? (
                             <p className="text-xs px-0.5" style={{ color: 'var(--polaris-muted)' }}>
-                              未找到直接匹配的移动端应用仓库，已折叠 {lowRelHits.length} 个工具类仓库。
+                              未找到直接匹配的当前平台安装包仓库，已将 {lowRelHits.length} 个规则源或跨平台结果收进下方。
                             </p>
                           ) : (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
@@ -999,8 +1152,8 @@ export default function GlobalSearchModal() {
                               >
                                 <span>
                                   {showLowRelGh
-                                    ? `收起 ${lowRelHits.length} 个非安装包 / 工具类仓库`
-                                    : `查看 ${lowRelHits.length} 个非安装包 / 工具类仓库`}
+                                    ? `收起其他结果（规则源 / 跨平台包等）· ${lowRelHits.length}`
+                                    : `查看其他结果（规则源 / 跨平台包等）· ${lowRelHits.length}`}
                                 </span>
                                 {showLowRelGh ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                               </button>

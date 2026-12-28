@@ -483,6 +483,15 @@ export default function FavoritesPanel() {
         extractGitHubRepoKey(resolvedApp.channels[0]?.url) ||
         extractGitHubRepoKey(fav.snapshot.repoUrl) ||
         extractGitHubRepoKey(fav.snapshot.url);
+      const live = repoKey ? liveReleases[repoKey] : undefined;
+      const resolvedVer = resolvedApp.latestVersion || resolvedApp.channels[0]?.version;
+      const matchedLiveNotes =
+        live?.releaseBody &&
+        live.latestVersion &&
+        resolvedVer &&
+        compareVersions(resolvedVer, live.latestVersion) === 'current'
+          ? live.releaseBody
+          : undefined;
       return (
         <AppCard
           key={fav.canonicalId}
@@ -494,7 +503,7 @@ export default function FavoritesPanel() {
           showPlatformBadge={hasMixedPlatforms}
           showPinButton
           showDownloadedBanner
-          liveReleaseNotes={repoKey ? liveReleases[repoKey]?.releaseBody : undefined}
+          liveReleaseNotes={matchedLiveNotes}
           isPopping={popId === resolvedApp.canonicalId}
           onToggleFavorite={handleToggleAppFav}
           onCopy={(text, msg) => void copyText(text, msg)}
@@ -590,6 +599,15 @@ export default function FavoritesPanel() {
       extractGitHubRepoKey(resolvedApp.channels[0]?.url) ||
       extractGitHubRepoKey(fav.snapshot.repoUrl) ||
       extractGitHubRepoKey(fav.snapshot.url);
+    const live = repoKey ? liveReleases[repoKey] : undefined;
+    const resolvedVer = resolvedApp.latestVersion || resolvedApp.channels[0]?.version;
+    const matchedLiveNotes =
+      live?.releaseBody &&
+      live.latestVersion &&
+      resolvedVer &&
+      compareVersions(resolvedVer, live.latestVersion) === 'current'
+        ? live.releaseBody
+        : undefined;
     return (
       <UpdatableAppRow
         key={fav.canonicalId}
@@ -598,7 +616,7 @@ export default function FavoritesPanel() {
         prefs={prefs}
         siteConfig={siteConfig}
         showPlatformBadge={hasMixedPlatforms}
-        liveReleaseNotes={repoKey ? liveReleases[repoKey]?.releaseBody : undefined}
+        liveReleaseNotes={matchedLiveNotes}
         onToggleFavorite={handleToggleAppFav}
         onCopy={(text, msg) => void copyText(text, msg)}
         onToast={showToast}
@@ -647,40 +665,14 @@ export default function FavoritesPanel() {
         </section>
       ) : (
         <>
-          {/* 单行克制标题/状态栏：左侧「收藏」及待更新提示，右侧「刷新」按钮 */}
+          {/* 单行克制标题栏：左侧仅保留「收藏」，右侧保留「刷新」按钮（数量由下方「有新版本 · N」表达） */}
           <div className="flex items-center justify-between gap-2 px-0.5 pt-0.5">
-            <div className="flex items-center gap-2 min-w-0">
-              <h1
-                className="text-[17px] font-bold tracking-tight leading-none shrink-0"
-                style={{ color: 'var(--polaris-text)' }}
-              >
-                收藏
-              </h1>
-              {updatableCount > 0 ? (
-                <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold polaris-num truncate"
-                  style={{
-                    backgroundColor: 'var(--polaris-gold-soft)',
-                    borderColor: 'var(--polaris-gold-border)',
-                    color: 'var(--polaris-gold)'
-                  }}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="w-1.5 h-1.5 rounded-full shrink-0"
-                    style={{ backgroundColor: 'var(--polaris-gold)' }}
-                  />
-                  <span>{updatableCount} 项待更新</span>
-                </span>
-              ) : (
-                <span
-                  className="text-xs polaris-num truncate"
-                  style={{ color: 'var(--polaris-muted)' }}
-                >
-                  {checkingLive ? '正在核对更新…' : `共 ${totalFavoriteCount} 款`}
-                </span>
-              )}
-            </div>
+            <h1
+              className="text-[17px] font-bold tracking-tight leading-none shrink-0"
+              style={{ color: 'var(--polaris-text)' }}
+            >
+              收藏
+            </h1>
 
             <button
               type="button"

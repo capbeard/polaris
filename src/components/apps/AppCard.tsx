@@ -16,6 +16,7 @@ import {
 import { deriveGitHubRepoUrl, fetchReleaseNotesWithStatus } from '@/lib/data';
 import {
   cleanReleaseNotesText,
+  extractGitHubReleaseTag,
   extractGitHubRepoKey,
   fetchGitHubHistoryReleases,
   fetchLatestGitHubReleaseBody,
@@ -82,6 +83,7 @@ interface Props {
   showPlatformBadge?: boolean;
   showPinButton?: boolean;
   sourceBadgeLabel?: string;
+  auxBadgeLabel?: string;
   liveReleaseNotes?: string;
   onExpandInspect?: () => void;
   isPopping?: boolean;
@@ -200,6 +202,7 @@ export default function AppCard({
   showPlatformBadge = false,
   showPinButton = false,
   sourceBadgeLabel,
+  auxBadgeLabel,
   liveReleaseNotes,
   onExpandInspect,
   isPopping = false,
@@ -285,6 +288,8 @@ export default function AppCard({
     app.platform === 'ios' || app.platform === 'android'
       ? extractGitHubRepoKey(resolvedRepoUrl)
       : null;
+  const stableReleaseTag =
+    extractGitHubReleaseTag(rawPrimaryUrl) || extractGitHubReleaseTag(rawReleaseUrl);
 
   const inlineNotes = liveReleaseNotes || app.releaseNotes;
   const resolvedNotes = inlineNotes || lazyNotes;
@@ -324,7 +329,10 @@ export default function AppCard({
           return;
         }
         if (stableRepoKey) {
-          const ghRes = await fetchLatestGitHubReleaseBody(stableRepoKey, { bypassCache: bypass });
+          const ghRes = await fetchLatestGitHubReleaseBody(stableRepoKey, {
+            bypassCache: bypass,
+            releaseTag: stableReleaseTag
+          });
           if (!active) return;
           if (ghRes.status === 'success') {
             setLazyNotes(ghRes.text);
@@ -351,7 +359,10 @@ export default function AppCard({
       if (stableRepoKey) {
         setNotesStatus('loading');
         setNotesErrorMsg('更新说明加载失败');
-        const ghRes = await fetchLatestGitHubReleaseBody(stableRepoKey, { bypassCache: bypass });
+        const ghRes = await fetchLatestGitHubReleaseBody(stableRepoKey, {
+          bypassCache: bypass,
+          releaseTag: stableReleaseTag
+        });
         if (!active) return;
         if (ghRes.status === 'success') {
           setLazyNotes(ghRes.text);
@@ -372,7 +383,7 @@ export default function AppCard({
     return () => {
       active = false;
     };
-  }, [expanded, hasInlineNotes, lazyNotes, app.hasReleaseNotes, app.platform, app.canonicalId, stableRepoKey, notesRetryCount]);
+  }, [expanded, hasInlineNotes, lazyNotes, app.hasReleaseNotes, app.platform, app.canonicalId, stableRepoKey, stableReleaseTag, notesRetryCount]);
 
   const catMeta = APP_CATEGORY_META[app.category] || APP_CATEGORY_META.other;
   const safeIcon =
@@ -473,8 +484,11 @@ export default function AppCard({
   const releaseDateSource = app.versionDate || app.updatedAt || primary?.releasedAt;
   const staleWarning = showDownloadedBanner ? getStaleWarningLabel(releaseDateSource) : null;
   const releaseAgeMs = releaseDateSource ? Date.now() - Date.parse(releaseDateSource) : Number.NaN;
+  const hasRealPackageAsset =
+    isDirectPackage || primary?.action === 'ipa' || primary?.action === 'apk';
   const isReleasedWithin24h =
     !staleWarning &&
+    hasRealPackageAsset &&
     Number.isFinite(releaseAgeMs) &&
     releaseAgeMs >= 0 &&
     releaseAgeMs <= 24 * 60 * 60 * 1000;
@@ -610,6 +624,18 @@ export default function AppCard({
                   <span>官方源</span>
                 </span>
               )}
+              {auxBadgeLabel && (
+                <span
+                  className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] border font-medium"
+                  style={{
+                    backgroundColor: 'var(--polaris-surface)',
+                    borderColor: 'var(--polaris-border)',
+                    color: 'var(--polaris-muted)'
+                  }}
+                >
+                  {auxBadgeLabel}
+                </span>
+              )}
               {hasUpdate && !showUpdateBanner && (
                 <span
                   className="px-1.5 py-0.5 rounded-full text-[10px] border font-medium"
@@ -632,8 +658,8 @@ export default function AppCard({
 
             {app.summary && (
               <p
-                className={`text-xs leading-relaxed pt-0.5 ${
-                  expanded ? 'whitespace-pre-line' : 'line-clamp-2'
+                className={`text-xs leading-relaxed pt-0.5 break-words ${
+                  expanded ? 'line-clamp-4' : 'line-clamp-2'
                 }`}
                 style={{ color: 'var(--polaris-muted)' }}
               >

@@ -1,6 +1,6 @@
 # STATE — Polaris 当前状态
 
-更新：2026-12-28（Antigravity · **Polaris v0.6.0**：实时追更真实安装包直链同步与同平台资产门禁、收藏页双密度重构与上次安装器记忆、刚收藏 5 分钟静默基线校准、设置页 GitHub 令牌快捷创建引导，分支 `main`）
+更新：2026-12-28（Antigravity · **Polaris v0.6.1**：全局搜索同实体去重/本地图标复用/非 App 与跨平台包折叠降噪/超长简介限高与纯源码时间去金、更新说明中文小节精准截取与管线按安装包 Tag 抓取、收藏页与设置页细节精修及 `-release` 尾缀清洗，分支 `main`）
 
 - 仓库地址：https://github.com/capbeard/polaris
 - 生产域名：https://polaris.finn199502.workers.dev/（`wrangler.jsonc` 服务名 `polaris`，GitHub 唯一自动构建检查为 `Workers Builds: polaris`）
@@ -95,7 +95,12 @@
   3. **刚收藏 5 分钟静默基线校准**：`src/lib/storage.ts` 新增 `shouldCalibrateFreshFavorite` 与 `calibrateFreshFavorites`（配合 `FavoritesPanel.tsx`），仅当同时满足未下载过（`!fav.downloadedVersion`）、未暂停追踪（`!fav.trackingPaused`）、距 `savedAt` 不足 5 分钟时，发现更高同平台版本静默将 `trackedVersion` 校准为当前最新真实版本，避免因目录快照延迟刚收藏立刻误报「有新版本」；已下载或收藏超 5 分钟记录维持正常更新提醒，展开区基线文案精简为 `已追踪 vX.Y.Z`。
   4. **设置页 GitHub Token 创建引导**：`SettingsPanel.tsx` 进阶区新增紧凑外链 `前往 GitHub 创建令牌`（指向 `https://github.com/settings/tokens/new?description=Polaris`）及浅灰提示 `仅读取公开仓库，无需勾选任何权限`，并将面向用户的 `localStorage` 表述统一替换为纯白话 `当前设备本地`。
   5. **单测、版本号与文档同步**：`tests/core.test.mjs` 新增同平台资产门禁/直链同步/防旧链透传与 5 分钟静默基线校准/安装器记忆单测；全仓版本号升至 `0.6.0`（`package.json`、`src/lib/version.ts`、`public/data/config/site.json`、`project.pbxproj` 4 处 `MARKETING_VERSION`、`build-ipa.yml`），新增 `docs/releases/v0.6.0.md`。
-- **下一步**：推送 `main` 确认 `Workers Builds: polaris` 绿灯后，交由总控大脑验收 / 交由 Muse AI 打标 `ipa-v0.6.0` 并核查同步 `README.md` 与 `docs/HANDOFF.md`。自定义域名 `fnhubx.com` 留待定版后绑定。
+- **Polaris v0.6.1 变更摘要（全局搜索降噪去重 + 更新说明精准化 + 收藏/设置页打磨）**：
+  1. **全局搜索同实体去重、图标复用、降噪与排版保护**：`src/lib/githubSearch.ts` 与 `src/components/GlobalSearchModal.tsx` 新增 `getAppEntityDedupKey` 与 `dedupeLocalSearchGroups`，按 `extractGitHubRepoKey(repoUrl / url)`（回退 `canonicalId`）严格以 **`收藏` > `开源库` > `软件源`** 优先级消除跨分组克隆卡；GitHub 搜索命中已收录仓库时优先复用本地真实 `iconUrl`（排除默认 GitHub 像素/作者头像）并同步 `canonicalId` / `isOfficial` 状态；`AppCard.tsx`（及 `UpdatableAppRow.tsx`）对 `summary` 施加收起 `line-clamp-2`、展开 `line-clamp-4` 上限，且仅命中真实 `ipa`/`apk` 安装包时才对 24h 内时间做暖金高亮；收紧 `isNoiseRepo` 折叠规则（教程、文档、词库、油猴脚本、API 集合、规则源、`awesome` 等非安装包，以及 iOS 视角下仅含 `.apk` 无 `.ipa` 的跨平台仓库统一收进底部折叠区不删除），折叠按钮文案升级为 `查看其他结果（规则源 / 跨平台包等）· N` 并标注灰色 `仅 APK` / `非安装包` 标签。
+  2. **更新说明精准化（中文小节直取 + 按安装包 Tag 抓取）**：`src/lib/githubReleases.ts`（并由 `ReleaseNotesView.tsx` 导出）增强 `pickPreferredReleaseNotes`，检测到独立 `中文` / `简体中文` / `更新内容` 小节标题且后续含足够中文时直接截取该小节正文，自动剥离前置双语混排安装提示与求 Star 段落；`scripts/pipeline/lib.mjs`、`sync-ios.mjs`、`sync-android.mjs`（及客户端 `fetchLatestGitHubReleaseBody`）升级为优先匹配含对应平台安装包的 Release 或严格按当前安装包 URL 对应的 `/releases/tags/<tag>` 抓取 `releaseNotes`，彻底杜绝跨平台新版日志污染旧版卡片。
+  3. **收藏页、设置页与工程细节打磨**：`FavoritesPanel.tsx` 移除顶部左侧重复的待更新胶囊（仅留 `收藏` 与 `刷新`）；`UpdatableAppRow.tsx` 将展开态顶部次级管理改为无框文字操作并移除冗余「已收藏」胶囊，舒缓双排拥挤感；`src/lib/mirror.ts` 的 `normalizeVersionTag` 自动剥离数字后的纯 `-release` 尾缀（如 `v1.0.38-release` → `v1.0.38`）；`SettingsPanel.tsx` 页脚精简为 `Polaris · by capbeard`；`src/lib/altsource.ts` 与 `src/lib/data.ts` 改为子模块直引消除 `src/lib/native/index.ts` Vite 循环分块提示。
+  4. **单测与版本预备**：`tests/core.test.mjs` 补充本地搜索去重优先级、`pickPreferredReleaseNotes` 截取 `中文` 小节与 `-release` 尾缀清洗单测；版本号与 `docs/releases/v0.6.1.md` 同步预备至 `0.6.1`（当前仅推送 `main` 供 Web 线上预览，未打 Tag / 未建 Release）。
+- **下一步**：推送 `main` 供总控大脑在线预览 Web 端 `v0.6.1` 效果；待验收确认后再决定是否交由 Muse AI 打标发包。自定义域名 `fnhubx.com` 留待定版后绑定。
 - **低优备忘与明确不做**：
   1. **可选极客扩展（低优）**：视需要评估将 GitHub 搜索收藏项纳入本地通知检查；在「备份与恢复」中提供次级「导出为 AltSource JSON」。
   2. **明确不做**：不做自定义源横滑胶囊长按拖拽排序（iOS 手势冲突高、频次低）；不做面向普通用户的“收藏夹一键生成订阅源”主功能（零后端无公网托管 URL）。

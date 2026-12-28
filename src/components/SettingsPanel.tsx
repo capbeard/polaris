@@ -876,12 +876,12 @@ export default function SettingsPanel() {
         </button>
       </section>
 
-      {/* 底部静态版本落款与开发者署名（单行） */}
+      {/* 底部静态品牌落款与开发者署名（单行，版本号统一收敛至上方「检查更新」行） */}
       <div
-        className="pt-2 pb-1 text-center text-[11px] polaris-num flex items-center justify-center gap-1.5"
+        className="pt-2 pb-1 text-center text-[11px] flex items-center justify-center gap-1.5"
         style={{ color: 'var(--polaris-muted)' }}
       >
-        <span className="select-none">Polaris v{APP_VERSION}</span>
+        <span className="select-none">Polaris</span>
         <span aria-hidden="true" className="opacity-50 select-none">·</span>
         <a
           href="https://github.com/capbeard"

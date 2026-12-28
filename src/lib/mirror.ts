@@ -342,7 +342,7 @@ const SIMPLE_V_VERSION_RE = /^v+(\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?)$/i;
  */
 export function normalizeVersionTag(version?: string): string {
   if (!version || typeof version !== 'string') return '';
-  const trimmed = version.trim();
+  const trimmed = version.trim().replace(/(?<=\d)[-_]release$/i, '');
   if (!trimmed) return '';
   const prefixed = trimmed.match(PREFIXED_SEMVER_RE);
   if (prefixed?.[1]) return prefixed[1];

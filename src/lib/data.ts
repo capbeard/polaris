@@ -7,14 +7,14 @@ import type {
   SiteConfig
 } from '@/types/contract';
 import { classifyAppCategory } from './classify';
+import { nativeFetchJson } from './native/http';
 import {
-  isNativeApp,
-  nativeFetchJson,
   readCachedJson,
   reportNetworkOnline,
   reportOfflineCacheHit,
   saveCachedJson
-} from './native';
+} from './native/offlineCache';
+import { isNativeApp } from './native/platform';
 import { computeRadarScore, type RadarScoreOptions } from './radar';
 import { sanitizeHttpsUrl } from './url';
 import { APP_VERSION } from './version';

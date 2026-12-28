@@ -19,6 +19,7 @@ import {
 import {
   fetchGitHubRepoByFullName,
   fetchGitHubRepoRelease,
+  getGitHubHitAuxBadge,
   githubHitToAppEntry,
   type GitHubRepoHit
 } from '@/lib/githubSearch';
@@ -637,6 +638,7 @@ export default function AppsHub() {
                       siteConfig={siteConfig}
                       favorites={favoritesList}
                       showCategoryBadge={false}
+                      auxBadgeLabel={getGitHubHitAuxBadge(hit, platform)}
                       showPlatformBadge={
                         hasHitPackage &&
                         (hasMixedGhPlatforms || Boolean(hit.hasIpa && hit.hasApk))
@@ -675,8 +677,8 @@ export default function AppsHub() {
                         >
                           <span>
                             {showLowRelGh
-                              ? `收起 ${lowRelHits.length} 个非安装包 / 工具类仓库`
-                              : `查看 ${lowRelHits.length} 个非安装包 / 工具类仓库`}
+                              ? `收起其他结果（规则源 / 跨平台包等）· ${lowRelHits.length}`
+                              : `查看其他结果（规则源 / 跨平台包等）· ${lowRelHits.length}`}
                           </span>
                           {showLowRelGh ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                         </button>

@@ -9,6 +9,7 @@ import {
   classifyAppCategoryNode,
   cleanReleaseBody,
   extractGitHubOwnerRepo,
+  extractReleaseTagFromUrl,
   fetchGitHubBatchRepos,
   fetchGitHubLatestReleaseOnly,
   fetchJsonSafe,
@@ -272,7 +273,7 @@ async function main() {
 
   const hasChinese = (s) => ((String(s || '').match(/[\u4e00-\u9fff]/g) || []).length >= 12);
   const needsBilingualRefresh = (s) =>
-    /English\s*\|\s*简体中文|^\s*#{1,3}\s*English\b|###\s*English\s*\/|\*\*目录\s*\/\s*Contents\*\*/im.test(
+    /English\s*\|\s*简体中文|^\s*#{1,3}\s*English\b|###\s*English\s*\/|\*\*目录\s*\/\s*Contents\*\*|本页仅包含桌面端|只需下载\s+`[^`]+\.apk`|^#\s+\S+\s+Android\s+\d/im.test(
       String(s || '')
     );
 
@@ -322,14 +323,21 @@ async function main() {
       if (featuredRepoSet.size > 0) {
         rest.featured = featuredRepoSet.has(repo.toLowerCase());
       }
+      const currentChUrl = rest.channels?.[0]?.url || '';
+      const isCurrentIpa = /\.ipa($|\?)/i.test(currentChUrl);
+      const currentPkgTag =
+        extractReleaseTagFromUrl(currentChUrl) ||
+        extractReleaseTagFromUrl(rest.channels?.[0]?.releaseUrl);
       const mustRefresh = needsBilingualRefresh(rest.releaseNotes);
       if (hasToken || ((mustRefresh || !rest.releaseNotes || typeof rest.heatScore !== 'number') && relCalls < maxLocalRel)) {
-        const rel = await fetchGitHubLatestReleaseOnly(repo, 'ipa');
+        const rel = await fetchGitHubLatestReleaseOnly(repo, 'ipa', currentPkgTag);
         relCalls += 1;
         if (typeof rel?.heatScore === 'number' && rel.heatScore > 0) {
           rest.heatScore = rel.heatScore;
         }
-        if (rel?.releaseNotes) {
+        const canAcceptReleaseNotes =
+          Boolean(rel?.assetUrl) || !isCurrentIpa || Boolean(rel?.tagMatchedCurrent);
+        if (canAcceptReleaseNotes && rel?.releaseNotes) {
           // Prefer official Chinese release notes if already present and GitHub notes are pure English
           if (mustRefresh || !(hasChinese(rest.releaseNotes) && !hasChinese(rel.releaseNotes))) {
             rest.releaseNotes = rel.releaseNotes;
