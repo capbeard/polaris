@@ -419,7 +419,7 @@ export default function FavoritesPanel() {
     }
   }, [favorites, appCatalog, customCatalog, liveReleases, updatableCount]);
 
-  // 排序口径：可更新（按更新时间倒序）→ 已置顶（按置顶时间倒序）→ 普通收藏（按收藏时间倒序）
+  // 排序口径：可更新（已置顶优先 → 更新时间倒序）→ 其他收藏（已置顶优先 → 收藏时间倒序）
   const orderedFavorites = useMemo(() => {
     const matched = favorites.filter((item) => {
       if (item.type === 'docker') return false;
@@ -431,14 +431,6 @@ export default function FavoritesPanel() {
       const aUp = isFavUpdatable(a) ? 1 : 0;
       const bUp = isFavUpdatable(b) ? 1 : 0;
       if (aUp !== bUp) return bUp - aUp;
-      if (aUp && bUp) {
-        const appA = a.type === 'app' ? resolveAppEntryWithLive(a) : null;
-        const appB = b.type === 'app' ? resolveAppEntryWithLive(b) : null;
-        const tA = appA?.versionDate || appA?.updatedAt || a.snapshot.updatedAt || a.savedAt || '';
-        const tB = appB?.versionDate || appB?.updatedAt || b.snapshot.updatedAt || b.savedAt || '';
-        const uDiff = String(tB).localeCompare(String(tA));
-        if (uDiff !== 0) return uDiff;
-      }
 
       const aPin = a.pinned ? 1 : 0;
       const bPin = b.pinned ? 1 : 0;
@@ -448,14 +440,43 @@ export default function FavoritesPanel() {
         if (pDiff !== 0) return pDiff;
       }
 
+      if (aUp && bUp) {
+        const appA = a.type === 'app' ? resolveAppEntryWithLive(a) : null;
+        const appB = b.type === 'app' ? resolveAppEntryWithLive(b) : null;
+        const tA = appA?.versionDate || appA?.updatedAt || a.snapshot.updatedAt || a.savedAt || '';
+        const tB = appB?.versionDate || appB?.updatedAt || b.snapshot.updatedAt || b.savedAt || '';
+        const uDiff = String(tB).localeCompare(String(tA));
+        if (uDiff !== 0) return uDiff;
+      }
+
       return String(b.savedAt || '').localeCompare(String(a.savedAt || ''));
     });
   }, [favorites, favFilter, isFavUpdatable, resolveAppEntryWithLive]);
 
+  const selectFavFilter = useCallback((next: FavFilter) => {
+    setFavFilter(next);
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      if (next === 'updatable') {
+        url.searchParams.set('filter', 'updatable');
+      } else {
+        url.searchParams.delete('filter');
+      }
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${url.pathname}${url.search}${url.hash}`
+      );
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const favSwipeHandlers = useSwipeTabs(
     ['all', 'updatable'] as const,
     favFilter,
-    setFavFilter
+    selectFavFilter
   );
 
   const copyText = async (text: string, msg: string) => {
@@ -697,7 +718,7 @@ export default function FavoritesPanel() {
                     onClick={() => {
                       if (favFilter === seg.id) return;
                       triggerHaptic('selection');
-                      setFavFilter(seg.id);
+                      selectFavFilter(seg.id);
                     }}
                     className="relative flex items-center justify-center gap-1.5 rounded-[12px] text-[13px] transition-all polaris-btn-press"
                     style={

@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
-import { cleanReleaseNotesText } from '@/lib/githubReleases';
-import { sanitizeHttpsUrl } from '@/lib/url';
+import {
+  cleanReleaseNotesText,
+  tokenizeInlineMarkdown,
+  type InlineMarkdownToken
+} from '@/lib/githubReleases';
 
 /**
  * Prefer Chinese section when release notes contain both Chinese and English sections.
@@ -92,32 +95,11 @@ export function pickPreferredReleaseNotes(raw?: string): string {
   return text;
 }
 
-/**
- * Render safe inline markdown tokens (**bold**, `code`, [label](https://...)) without dangerouslySetInnerHTML.
- */
-function renderInline(line: string, keyPrefix: string): ReactNode[] {
-  const nodes: ReactNode[] = [];
-  const pattern = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))/g;
-  let lastIndex = 0;
-  let idx = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = pattern.exec(line)) !== null) {
-    if (match.index > lastIndex) {
-      nodes.push(line.slice(lastIndex, match.index));
-    }
-    if (match[2] !== undefined) {
-      nodes.push(
-        <strong
-          key={`${keyPrefix}-b-${idx}`}
-          className="font-semibold"
-          style={{ color: 'var(--polaris-text)' }}
-        >
-          {match[2]}
-        </strong>
-      );
-    } else if (match[3] !== undefined) {
-      nodes.push(
+function renderTokens(tokens: InlineMarkdownToken[], keyPrefix: string): ReactNode[] {
+  return tokens.map((token, idx) => {
+    if (token.type === 'text') return token.text;
+    if (token.type === 'code') {
+      return (
         <code
           key={`${keyPrefix}-c-${idx}`}
           className="px-1 py-0.5 rounded font-mono text-[11px]"
@@ -126,37 +108,43 @@ function renderInline(line: string, keyPrefix: string): ReactNode[] {
             color: 'var(--polaris-text)'
           }}
         >
-          {match[3]}
+          {token.text}
         </code>
       );
-    } else if (match[4] !== undefined && match[5] !== undefined) {
-      const safe = sanitizeHttpsUrl(match[5]);
-      if (safe) {
-        nodes.push(
-          <a
-            key={`${keyPrefix}-a-${idx}`}
-            href={safe}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="underline underline-offset-2"
-            style={{ color: 'var(--polaris-text)' }}
-          >
-            {match[4]}
-          </a>
-        );
-      } else {
-        nodes.push(match[4]);
-      }
     }
-    lastIndex = pattern.lastIndex;
-    idx += 1;
-  }
+    if (token.type === 'bold') {
+      return (
+        <strong
+          key={`${keyPrefix}-b-${idx}`}
+          className="font-semibold"
+          style={{ color: 'var(--polaris-text)' }}
+        >
+          {renderTokens(token.children, `${keyPrefix}-b-${idx}`)}
+        </strong>
+      );
+    }
+    return (
+      <a
+        key={`${keyPrefix}-a-${idx}`}
+        href={token.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className="underline underline-offset-2"
+        style={{ color: 'var(--polaris-text)' }}
+      >
+        {renderTokens(token.children, `${keyPrefix}-a-${idx}`)}
+      </a>
+    );
+  });
+}
 
-  if (lastIndex < line.length) {
-    nodes.push(line.slice(lastIndex));
-  }
-  return nodes;
+/**
+ * Render safe inline markdown tokens (**bold**, `code`, [label](https://...))
+ * with controlled recursion (depth < 2) and without dangerouslySetInnerHTML.
+ */
+function renderInline(line: string, keyPrefix: string, depth = 0): ReactNode[] {
+  return renderTokens(tokenizeInlineMarkdown(line, depth), keyPrefix);
 }
 
 interface Props {

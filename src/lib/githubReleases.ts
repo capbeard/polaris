@@ -569,3 +569,52 @@ export async function checkFavoritesLiveUpdates(
     checkedAt: finalCheckedAt
   };
 }
+
+export type InlineMarkdownToken =
+  | { type: 'text'; text: string }
+  | { type: 'code'; text: string }
+  | { type: 'bold'; children: InlineMarkdownToken[] }
+  | { type: 'link'; href: string; children: InlineMarkdownToken[] };
+
+/**
+ * Tokenize safe inline markdown (**bold**, `code`, [label](https://...))
+ * with controlled recursion (depth < 2) and strict HTTPS URL sanitization.
+ */
+export function tokenizeInlineMarkdown(line: string, depth = 0): InlineMarkdownToken[] {
+  const tokens: InlineMarkdownToken[] = [];
+  const pattern = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(line)) !== null) {
+    if (match.index > lastIndex) {
+      tokens.push({ type: 'text', text: line.slice(lastIndex, match.index) });
+    }
+    if (match[2] !== undefined) {
+      const inner = match[2];
+      tokens.push({
+        type: 'bold',
+        children:
+          depth < 2 ? tokenizeInlineMarkdown(inner, depth + 1) : [{ type: 'text', text: inner }]
+      });
+    } else if (match[3] !== undefined) {
+      tokens.push({ type: 'code', text: match[3] });
+    } else if (match[4] !== undefined && match[5] !== undefined) {
+      const label = match[4];
+      const safe = sanitizeHttpsUrl(match[5]);
+      const children: InlineMarkdownToken[] =
+        depth < 2 ? tokenizeInlineMarkdown(label, depth + 1) : [{ type: 'text', text: label }];
+      if (safe) {
+        tokens.push({ type: 'link', href: safe, children });
+      } else {
+        tokens.push(...children);
+      }
+    }
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < line.length) {
+    tokens.push({ type: 'text', text: line.slice(lastIndex) });
+  }
+  return tokens;
+}

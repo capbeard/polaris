@@ -102,7 +102,7 @@ const {
   isVersionUpdatePending,
   normalizeVersionTag
 } = await import('@/lib/mirror');
-const { cleanReleaseNotesText } = await import('@/lib/githubReleases');
+const { cleanReleaseNotesText, tokenizeInlineMarkdown } = await import('@/lib/githubReleases');
 const { parseCustomSourcePayload } = await import('@/lib/altsource');
 const { sanitizeTelegramUrl } = await import('@/lib/url');
 const {
@@ -600,5 +600,64 @@ describe('7. 通知与提醒偏好默认值及老用户配置兼容', () => {
     const legacyPrefs = getPrefs();
     assert.equal(legacyPrefs.localUpdateNotifyEnabled, true);
     assert.equal(legacyPrefs.resignReminderEnabled, true);
+  });
+});
+
+describe('8. 更新说明嵌套行内 Markdown 解析与安全防护', () => {
+  it('支持粗体内含行内代码与安全链接，以及链接文本内含粗体与行内代码', () => {
+    const boldWithCode = tokenizeInlineMarkdown('**手机安装：只需下载 `xxx.apk`。**');
+    assert.deepEqual(boldWithCode, [
+      {
+        type: 'bold',
+        children: [
+          { type: 'text', text: '手机安装：只需下载 ' },
+          { type: 'code', text: 'xxx.apk' },
+          { type: 'text', text: '。' }
+        ]
+      }
+    ]);
+
+    const boldWithLink = tokenizeInlineMarkdown(
+      '**详情见 [官方指南](https://github.com/capbeard/polaris) 说明**'
+    );
+    assert.deepEqual(boldWithLink, [
+      {
+        type: 'bold',
+        children: [
+          { type: 'text', text: '详情见 ' },
+          {
+            type: 'link',
+            href: 'https://github.com/capbeard/polaris',
+            children: [{ type: 'text', text: '官方指南' }]
+          },
+          { type: 'text', text: ' 说明' }
+        ]
+      }
+    ]);
+
+    const linkWithNested = tokenizeInlineMarkdown(
+      '[下载 **最新版** `Polaris.ipa`](https://github.com/capbeard/polaris/releases)'
+    );
+    assert.deepEqual(linkWithNested, [
+      {
+        type: 'link',
+        href: 'https://github.com/capbeard/polaris/releases',
+        children: [
+          { type: 'text', text: '下载 ' },
+          { type: 'bold', children: [{ type: 'text', text: '最新版' }] },
+          { type: 'text', text: ' ' },
+          { type: 'code', text: 'Polaris.ipa' }
+        ]
+      }
+    ]);
+
+    // 拦截非 HTTPS 不安全链接（降级为纯文本，不生成 link 节点）
+    const unsafeLink = tokenizeInlineMarkdown('**[点击](http://evil.example.com/x)**');
+    assert.deepEqual(unsafeLink, [
+      {
+        type: 'bold',
+        children: [{ type: 'text', text: '点击' }]
+      }
+    ]);
   });
 });

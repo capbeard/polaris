@@ -702,7 +702,7 @@ export default function SettingsPanel() {
                 />
                 <button
                   type="button"
-                  disabled={tokenCheckState === 'checking'}
+                  disabled={tokenCheckState === 'checking' || !ghTokenInput.trim()}
                   onClick={() => void checkTokenQuota(ghTokenInput, 'save')}
                   className="shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-semibold disabled:opacity-60 polaris-btn-press"
                   style={{

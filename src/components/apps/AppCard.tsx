@@ -510,7 +510,7 @@ export default function AppCard({
       snapshot: buildAppFavoriteSnapshot(app)
     });
     if (onToast && mirroredAction?.mirrored) {
-      onToast(`已通过${mirroredAction.mirrorLabel}打开`);
+      onToast(`已通过 ${mirroredAction.mirrorLabel} 打开`);
     }
   };
 
