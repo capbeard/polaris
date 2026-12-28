@@ -128,7 +128,8 @@ function getStaleWarningLabel(iso?: string): string | null {
   return null;
 }
 
-const COLLAPSED_NOTES_MAX_PX = 160;
+const COLLAPSED_NOTES_MAX_PX = 320;
+const COLLAPSED_NOTES_THRESHOLD_PX = COLLAPSED_NOTES_MAX_PX + 20;
 
 function CollapsibleReleaseNotes({ text }: { text: string }) {
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -143,7 +144,7 @@ function CollapsibleReleaseNotes({ text }: { text: string }) {
     const el = contentRef.current;
     if (!el) return;
     const measure = () => {
-      setIsOverflowing(el.scrollHeight > COLLAPSED_NOTES_MAX_PX + 8);
+      setIsOverflowing(el.scrollHeight > COLLAPSED_NOTES_THRESHOLD_PX);
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -158,12 +159,12 @@ function CollapsibleReleaseNotes({ text }: { text: string }) {
     <div className="space-y-1.5">
       <div
         ref={contentRef}
-        className={collapsed ? 'max-h-[160px] overflow-hidden' : undefined}
+        className={collapsed ? 'max-h-[320px] overflow-hidden' : undefined}
         style={
           collapsed
             ? {
-                maskImage: 'linear-gradient(to bottom, black 68%, transparent 100%)',
-                WebkitMaskImage: 'linear-gradient(to bottom, black 68%, transparent 100%)'
+                maskImage: 'linear-gradient(to bottom, black 78%, transparent 100%)',
+                WebkitMaskImage: 'linear-gradient(to bottom, black 78%, transparent 100%)'
               }
             : undefined
         }
@@ -1131,62 +1132,64 @@ export default function AppCard({
                 return <CollapsibleReleaseNotes text={cleanedNotes} />;
               })()}
 
-              {(resolvedRepoUrl || safeTelegramUrl) && (
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  {safeTelegramUrl && (
-                    <a
-                      href={safeTelegramUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        triggerHaptic('light');
-                        if (isNativeApp()) {
-                          e.preventDefault();
-                          void openTelegramUrl(safeTelegramUrl);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press"
-                      style={{
-                        backgroundColor: 'var(--polaris-action-bg)',
-                        color: 'var(--polaris-text)'
-                      }}
-                    >
-                      <Send size={11} />
-                      <span>在 Telegram 打开</span>
-                      <span className="opacity-70">· 免中转高速下载</span>
-                    </a>
-                  )}
-                  {resolvedRepoUrl && (
-                    <a
-                      href={resolvedRepoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1 underline underline-offset-4"
-                      style={{ color: 'var(--polaris-muted)' }}
-                    >
-                      <span>前往官方仓库</span>
-                      <ExternalLink size={11} />
-                    </a>
-                  )}
-                </div>
-              )}
-
-              {historyRepoKey && (
+              {(historyRepoKey || resolvedRepoUrl || safeTelegramUrl) && (
                 <div className="pt-2 border-t space-y-2" style={{ borderColor: 'var(--polaris-border)' }}>
-                  <button
-                    type="button"
-                    aria-expanded={historyOpen}
-                    onClick={handleToggleHistory}
-                    className="inline-flex items-center gap-1 font-medium text-xs"
-                    style={{ color: 'var(--polaris-text)' }}
-                  >
-                    <span>历史版本</span>
-                    {historyOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                  </button>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                    {historyRepoKey ? (
+                      <button
+                        type="button"
+                        aria-expanded={historyOpen}
+                        onClick={handleToggleHistory}
+                        className="inline-flex items-center gap-1 py-1 text-xs font-medium no-underline whitespace-nowrap transition-opacity hover:opacity-80"
+                        style={{ color: historyOpen ? 'var(--polaris-text)' : 'var(--polaris-muted)' }}
+                      >
+                        <span>历史版本</span>
+                        {historyOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                      </button>
+                    ) : (
+                      <span />
+                    )}
 
-                  {historyOpen && (
+                    {(safeTelegramUrl || resolvedRepoUrl) && (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                        {safeTelegramUrl && (
+                          <a
+                            href={safeTelegramUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              triggerHaptic('light');
+                              if (isNativeApp()) {
+                                e.preventDefault();
+                                void openTelegramUrl(safeTelegramUrl);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 py-1 text-xs font-medium no-underline whitespace-nowrap transition-opacity hover:opacity-80"
+                            style={{ color: 'var(--polaris-muted)' }}
+                          >
+                            <Send size={11} />
+                            <span>Telegram</span>
+                          </a>
+                        )}
+                        {resolvedRepoUrl && (
+                          <a
+                            href={resolvedRepoUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 py-1 text-xs font-medium no-underline whitespace-nowrap transition-opacity hover:opacity-80"
+                            style={{ color: 'var(--polaris-muted)' }}
+                          >
+                            <span>官方仓库</span>
+                            <ExternalLink size={12} />
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {historyRepoKey && historyOpen && (
                     <div className="space-y-1.5">
                       {historyLoading && (
                         <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
