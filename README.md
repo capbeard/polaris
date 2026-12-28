@@ -33,8 +33,8 @@
 2. **分体底栏 & 全站四维 Spotlight 搜索**：左侧 3 栏胶囊 Dock（Apple 层级化双层透叠图标）+ 右侧独立正圆液态玻璃搜索按钮，支持 `/` 或 `Cmd/Ctrl+K` 同页唤起并自动聚焦（`Esc` 关闭），一次检索「收藏 / 已订自定义源 / 精选库 / GitHub 公开仓库」四维结果。
 3. **GitHub 开源直链与无限应用库**：精选库支持隐藏装机热度 / 最近更新 / 高星三维内联排序、历史版本懒加载与停更预警；GitHub 搜索结果直出等权卡片，严格按 `owner/repo` 精确去重并支持一键收藏追更与 `.ipa` / `.apk`（`arm64-v8a` 优先）按需解析。
 4. **5 款签名工具分裂转签**：紧凑实心分裂按钮 `[LCSign | ▾]`，支持 **LCSign / Feather / SideStore / AltStore / TrollStore** 一键唤起或长按/下拉切换，未安装自动回退复制直链，可选开启 6 天重签提醒。
-5. **纯浏览器自定义源（支持 `.ipa` / `.apk`）**：零后端、零 CORS 代理；支持 **AltSource / Polaris JSON / TeleStore** 格式；2 个及以上源默认折叠为紧凑概览卡并记忆会话选中源；支持主动「粘贴并添加」（不自动读剪贴板）、关键词检索 GitHub 开源源、iOS 分享扩展导入（支持 JSON 源及 GitHub 仓库）与原生端局域网 / Tailscale `http://` 直连。
-6. **收藏即追踪、静默降噪与本地备份**：收藏即记录追踪版本 `trackedVersion` 并纳入 ETag `304` 更新雷达（可选配置本地 GitHub Token 提限至 5,000 次/小时）；常态卡片静默降噪、仅在有新版本时显示高亮对比条；支持 `暂停追踪` 全链路静默、`可更新 > 已置顶 > 普通` 三段排序、`标记已更` / `跳过`、`version: 4` JSON 备份恢复；GHProxy 镜像加速默认关闭、按需开启。
+5. **纯浏览器自定义源（支持 `.ipa` / `.apk`）**：零后端、零 CORS 代理；支持 **AltSource / Polaris JSON / TeleStore** 格式；2 个及以上源默认折叠为紧凑概览卡并记忆会话选中源；支持主动「粘贴并添加」（不自动读剪贴板）、关键词检索 GitHub 开源源、iOS 分享扩展导入（支持 JSON 源及 GitHub 仓库）与原生端局域网 / Tailscale `http://` 直连；自定义源可识别 Telegram 来源链接，展开卡片一键直跳 Telegram 客户端原速下载，避免私有源或内网中转限速。
+6. **收藏即追踪、静默降噪与本地备份**：收藏即记录追踪版本 `trackedVersion` 并纳入 ETag `304` 更新雷达（可选配置本地 GitHub Token 提限至 5,000 次/小时）；常态卡片静默降噪、仅在有新版本时显示高亮对比条；支持 `暂停追踪` 全链路静默、`可更新 > 已置顶 > 普通` 三段排序、`标记已更` / `跳过`、`version: 4` JSON 备份恢复；GHProxy 镜像加速默认关闭、按需开启；IPA 原生端启动时静默检查更新，仅在设置页以微红点提示，不打断操作。
 
 ## 快速上手
 
@@ -119,5 +119,5 @@ iOS 未签名 IPA 由 `.github/workflows/build-ipa.yml` 在 `macos-latest` 上�
 
 - 仓库原名 `capbeard/newworld`，已更名为 `capbeard/polaris`。
 - 线上生产域名：`https://polaris.finn199502.workers.dev/`（旧域名 `newworld.finn199502.workers.dev` 保留为独立 301 跳转桩）。
-- 反馈与交流：[Telegram 交流反馈群](https://t.me/newworld_app) · [GitHub Issues](https://github.com/capbeard/polaris/issues)
+- 反馈与交流：[Telegram 官方发布频道](https://t.me/polaris_ipa) · [Telegram 交流反馈群](https://t.me/polaris_ipa_chat) · [GitHub Issues](https://github.com/capbeard/polaris/issues)
 - 由开发者 `capbeard` 开源维护（[AGPL-3.0](LICENSE)）。本项目仅聚合公开开源项目官方直链，不托管安装包、不提供签名服务或证书销售，不对第三方应用作安全担保。

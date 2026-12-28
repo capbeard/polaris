@@ -16,6 +16,7 @@
 
 ### Muse AI（仓库管家 · Release Ops）
 - **职责范围**：GitHub Release 运维（打 annotated tag `ipa-v*`、`gh release edit`、监控 Actions / Workers Builds 绿灯、核对附件与 SHA-256）、`docs/` 账本同步（`STATE.md` / `DECISIONS.md` / `HANDOFF.md`）、`README.md` 门面与预览图维护、根目录旧文档归档。
+- **README 门面核查（永久规则）**：每次打标出包后强制执行一次 `README.md` 门面核查——仅当版本包含用户可感知的新增核心能力或官方链接/门面变更时，以融合精简方式同步 `README.md`；纯 Bug 修复与工程维护不写入 `README.md`。
 - **严禁越界**：
   - **严禁直接修改 `src/`、`ios/`、`scripts/`、`.github/`、`package.json` 等核心代码与工程配置**。
   - 若在体验或巡检中发现代码/体验问题，仅在回执中「发现与建议」栏提报，交由总控大脑核验后再派发给反重力，不得越权直接改代码。
