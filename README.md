@@ -20,7 +20,13 @@ AGPL-3.0 开源 · 无需登录 · 数据仅存本地 · 纯净无广告追踪
 
 ## 界面预览
 
-<p align="center"><img src="docs/assets/preview.webp" alt="Polaris iOS Preview" width="820" /></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/preview.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/preview-light.webp" />
+    <img src="docs/assets/preview.webp" alt="Polaris iOS Preview" width="820" />
+  </picture>
+</p>
 
 ## 为什么需要 Polaris？
 
