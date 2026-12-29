@@ -781,12 +781,12 @@ export default function AppsHub() {
         </div>
       )}
 
-      {/* Tab 1: 精选库（单行统计 + 内联排序下拉 + 平台切换，首屏卡片上方严格 <= 4 层） */}
+      {/* Tab 1: 精选库（单行统计 + 内联排序下拉，首屏卡片上方严格 <= 4 层） */}
       {!loading && !error && activeTab === 'trending' && (
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2 text-xs" style={{ color: 'var(--polaris-muted)' }}>
             <span className="polaris-num min-w-0 truncate">
-              共 {trendingApps.length} 款
+              {platform === 'android' ? '安卓 · ' : ''}共 {trendingApps.length} 款
               {catalogUpdatedAt ? ` · ${formatRelativeTime(catalogUpdatedAt)}同步` : ''}
             </span>
 
@@ -852,46 +852,6 @@ export default function AppsHub() {
                     })}
                   </div>
                 )}
-              </div>
-
-              <div
-                role="group"
-                aria-label="快速切换应用平台"
-                className="inline-flex rounded-full p-0.5 border shrink-0"
-                style={{ backgroundColor: 'var(--polaris-card)', borderColor: 'var(--polaris-border)' }}
-              >
-                {(
-                  [
-                    { id: 'ios', label: 'iOS' },
-                    { id: 'android', label: '安卓' }
-                  ] as const
-                ).map((opt) => {
-                  const active = platform === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        if (platform === opt.id) return;
-                        triggerHaptic('selection');
-                        savePrefs({ platform: opt.id });
-                        showToast(opt.id === 'ios' ? '已切换至 iOS 应用' : '已切换至安卓应用');
-                      }}
-                      className="px-2.5 py-0.5 rounded-full text-[11px] polaris-btn-press"
-                      style={
-                        active
-                          ? {
-                              backgroundColor: 'var(--polaris-primary-bg)',
-                              color: 'var(--polaris-primary-fg)',
-                              fontWeight: 600
-                            }
-                          : { color: 'var(--polaris-muted)' }
-                      }
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
               </div>
             </div>
           </div>

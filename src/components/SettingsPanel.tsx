@@ -15,6 +15,7 @@ import {
   Palette,
   RefreshCw,
   Send,
+  Smartphone,
   Upload,
   Wrench,
   X
@@ -55,7 +56,7 @@ import {
 } from '@/lib/storage';
 import { sanitizeHttpsUrl } from '@/lib/url';
 import { APP_VERSION } from '@/lib/version';
-import type { SiteConfig, ThemeMode, UserPrefs } from '@/types/contract';
+import type { Platform, SiteConfig, ThemeMode, UserPrefs } from '@/types/contract';
 import SignerPickerModal from './apps/SignerPickerModal';
 
 const ExportBackupModal = lazy(() =>
@@ -249,6 +250,14 @@ export default function SettingsPanel() {
     savePrefs({ defaultHomeTab: home });
     triggerHaptic('selection');
     showToast(home === 'favorites' ? '默认首页已设为「收藏」' : '默认首页已设为「应用」');
+  };
+
+  const handlePlatformChange = (nextPlatform: Platform) => {
+    const currentPlatform: 'ios' | 'android' = prefs.platform === 'android' ? 'android' : 'ios';
+    if (currentPlatform === nextPlatform) return;
+    savePrefs({ platform: nextPlatform });
+    triggerHaptic('selection');
+    showToast(nextPlatform === 'ios' ? '已切换至 iOS 应用' : '已切换至安卓应用');
   };
 
   const handleOpenExport = () => {
@@ -575,6 +584,51 @@ export default function SettingsPanel() {
                   key={opt.id}
                   type="button"
                   onClick={() => handleDefaultHomeChange(opt.id)}
+                  className="px-3 py-1 rounded-full text-[11px] polaris-btn-press"
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--polaris-primary-bg)',
+                          color: 'var(--polaris-primary-fg)',
+                          fontWeight: 600
+                        }
+                      : { color: 'var(--polaris-muted)' }
+                  }
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 应用平台：内联 2 格分段控件（iOS | 安卓） */}
+        <div
+          className="px-4 py-3 flex items-center justify-between gap-2"
+          style={{ borderColor: 'var(--polaris-border)' }}
+        >
+          <span className="inline-flex items-center gap-2.5 min-w-0">
+            <Smartphone size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+            <span className="font-medium text-sm">应用平台</span>
+          </span>
+          <div
+            role="group"
+            aria-label="应用平台"
+            className="shrink-0 inline-flex rounded-full p-0.5 border"
+            style={{ backgroundColor: 'var(--polaris-bg)', borderColor: 'var(--polaris-border)' }}
+          >
+            {(
+              [
+                { id: 'ios', label: 'iOS' },
+                { id: 'android', label: '安卓' }
+              ] as const
+            ).map((opt) => {
+              const active = (prefs.platform === 'android' ? 'android' : 'ios') === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handlePlatformChange(opt.id)}
                   className="px-3 py-1 rounded-full text-[11px] polaris-btn-press"
                   style={
                     active
