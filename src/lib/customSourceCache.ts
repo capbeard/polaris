@@ -3,6 +3,9 @@ import type { AppEntry } from '@/types/contract';
 const CUSTOM_SOURCE_CACHE_KEY = 'polaris:custom-source-cache:v1';
 const CUSTOM_SOURCES_STORAGE_KEY = 'polaris:custom-sources:v3';
 export const CUSTOM_SOURCE_STALE_MS = 30 * 60 * 1000;
+export const CUSTOM_SOURCE_SLOW_MS = 3000;
+
+export type CustomSourceHealthLevel = 'healthy' | 'degraded' | 'error' | 'unknown';
 
 export interface CachedCustomSourceData {
   sourceName: string;
@@ -10,6 +13,70 @@ export interface CachedCustomSourceData {
   tintColor?: string;
   apps: AppEntry[];
   lastRefreshedAt: number;
+  lastStatus?: 'ok' | 'error';
+  lastLatencyMs?: number;
+  lastError?: string;
+  lastErrorAt?: number;
+}
+
+export interface CustomSourceHealthInput {
+  hasApps: boolean;
+  lastStatus?: 'ok' | 'error';
+  lastLatencyMs?: number;
+  lastError?: string;
+  lastRefreshedAt?: number;
+}
+
+export interface CustomSourceHealthResult {
+  level: CustomSourceHealthLevel;
+  latencyText?: string;
+  statusHint?: string;
+}
+
+export function formatSourceLatency(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+/**
+ * Pure health classification for a custom source card.
+ * Backward-compatible with legacy cache entries that omit lastStatus / lastLatencyMs.
+ */
+export function evaluateCustomSourceHealth(
+  input: CustomSourceHealthInput
+): CustomSourceHealthResult {
+  const { hasApps, lastStatus, lastLatencyMs, lastError } = input;
+  const hasValidLatency =
+    typeof lastLatencyMs === 'number' && Number.isFinite(lastLatencyMs) && lastLatencyMs >= 0;
+
+  if (!hasApps) {
+    if (lastStatus === 'error' || Boolean(lastError)) {
+      return { level: 'error', statusHint: '无法访问' };
+    }
+    return { level: 'unknown' };
+  }
+
+  if (lastStatus === 'error') {
+    return {
+      level: 'degraded',
+      statusHint: '缓存兜底 · 刷新失败'
+    };
+  }
+
+  if (hasValidLatency && lastLatencyMs >= CUSTOM_SOURCE_SLOW_MS) {
+    const latencyText = formatSourceLatency(lastLatencyMs);
+    return {
+      level: 'degraded',
+      latencyText,
+      statusHint: `响应偏慢 · ${latencyText}`
+    };
+  }
+
+  return {
+    level: 'healthy',
+    ...(hasValidLatency ? { latencyText: formatSourceLatency(lastLatencyMs) } : {})
+  };
 }
 
 function isBrowser(): boolean {
@@ -49,7 +116,15 @@ export function saveCustomSourceCacheEntry(
     ...(data.sourceIconUrl ? { sourceIconUrl: data.sourceIconUrl } : {}),
     ...(data.tintColor ? { tintColor: data.tintColor } : {}),
     apps: data.apps,
-    lastRefreshedAt: data.lastRefreshedAt
+    lastRefreshedAt: data.lastRefreshedAt,
+    ...(data.lastStatus ? { lastStatus: data.lastStatus } : {}),
+    ...(typeof data.lastLatencyMs === 'number' && Number.isFinite(data.lastLatencyMs)
+      ? { lastLatencyMs: Math.max(0, Math.round(data.lastLatencyMs)) }
+      : {}),
+    ...(data.lastStatus === 'error' && data.lastError ? { lastError: data.lastError } : {}),
+    ...(data.lastStatus === 'error' && typeof data.lastErrorAt === 'number'
+      ? { lastErrorAt: data.lastErrorAt }
+      : {})
   };
   try {
     window.localStorage.setItem(CUSTOM_SOURCE_CACHE_KEY, JSON.stringify(cache));
@@ -96,6 +171,25 @@ export function saveCustomSourceCacheEntry(
       // Ignore storage access errors
     }
   }
+}
+
+export function recordCustomSourceFetchFailure(
+  sourceId: string,
+  errorMsg: string,
+  nowMs = Date.now()
+): CachedCustomSourceData | null {
+  if (!isBrowser() || !sourceId) return null;
+  const cache = readCustomSourceCache();
+  const existing = cache[sourceId];
+  if (!existing || !Array.isArray(existing.apps)) return null;
+  const updated: CachedCustomSourceData = {
+    ...existing,
+    lastStatus: 'error',
+    lastError: errorMsg,
+    lastErrorAt: nowMs
+  };
+  saveCustomSourceCacheEntry(sourceId, updated);
+  return updated;
 }
 
 export function removeCustomSourceCacheEntry(sourceId: string): void {

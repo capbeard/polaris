@@ -36,6 +36,9 @@ html[data-theme="dark"] {
   --polaris-amber-divider: rgba(9, 11, 16, 0.2);
   --polaris-amber-on-primary: #f5c04f;
   --polaris-flame: #fb923c;
+  --polaris-health-ok: #22c55e;
+  --polaris-health-warn: #f59e0b;
+  --polaris-health-err: #ef4444;
   --polaris-nav-bg: rgba(17, 20, 28, 0.74);
   --polaris-glass-bg: rgba(17, 20, 28, 0.74);
   --polaris-sheet-bg: rgba(17, 20, 28, 0.82);
@@ -90,6 +93,9 @@ html[data-theme="light"] {
   --polaris-amber-divider: rgba(255, 255, 255, 0.28);
   --polaris-amber-on-primary: #f5c04f;
   --polaris-flame: #ea580c;
+  --polaris-health-ok: #16a34a;
+  --polaris-health-warn: #d97706;
+  --polaris-health-err: #dc2626;
   --polaris-nav-bg: rgba(255, 255, 255, 0.72);
   --polaris-glass-bg: rgba(255, 255, 255, 0.72);
   --polaris-sheet-bg: rgba(255, 255, 255, 0.84);

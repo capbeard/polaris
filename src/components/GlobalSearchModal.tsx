@@ -26,6 +26,7 @@ import {
 } from '@/lib/githubSearch';
 import { compareVersions } from '@/lib/mirror';
 import { triggerHaptic } from '@/lib/native';
+import { expandQuerySynonyms, scoreLocalAppMatch } from '@/lib/searchSynonyms';
 import {
   STORAGE_CHANGE_EVENT,
   buildAppFavoriteSnapshot,
@@ -505,13 +506,16 @@ export default function GlobalSearchModal() {
     return resolved;
   }, [iosApps, androidApps, customSources, sourceCache, favorites, platform]);
 
+  const expandedQuery = useMemo(() => expandQuerySynonyms(trimmedQuery), [trimmedQuery]);
+
   const rawFavoriteMatches = useMemo(() => {
-    if (!trimmedQuery) return [];
+    if (!expandedQuery.query) return [];
     const matched: Array<{
       fav: FavoriteRecord;
       app: AppEntry;
       repoKey: string | null;
       dedupKey: string;
+      score: number;
     }> = [];
     for (const fav of favorites) {
       if (fav.type !== 'app') continue;
@@ -522,19 +526,16 @@ export default function GlobalSearchModal() {
           ? catalogMap[fav.snapshot.targetId] || customAppMap[fav.snapshot.targetId]
           : undefined) ||
         buildFallbackAppEntry(fav);
-      const haystack = [
-        fav.snapshot.title,
-        fav.snapshot.summary,
-        fav.snapshot.author,
-        base.name,
-        base.author,
-        base.summary,
-        base.bundleId
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      if (!haystack.includes(trimmedQuery)) continue;
+      const score = scoreLocalAppMatch(
+        {
+          name: [fav.snapshot.title, base.name].filter(Boolean).join(' '),
+          author: [fav.snapshot.author, base.author].filter(Boolean).join(' '),
+          bundleId: base.bundleId,
+          summary: [fav.snapshot.summary, base.summary].filter(Boolean).join(' ')
+        },
+        expandedQuery
+      );
+      if (score <= 0) continue;
       const repoKey =
         extractGitHubRepoKey(base.repoUrl) ||
         extractGitHubRepoKey(base.channels[0]?.url) ||
@@ -550,53 +551,74 @@ export default function GlobalSearchModal() {
         fav.snapshot.repoUrl,
         fav.snapshot.url
       ]);
-      matched.push({ fav, app: resolved, repoKey, dedupKey });
+      matched.push({ fav, app: resolved, repoKey, dedupKey, score });
     }
+    matched.sort((a, b) => b.score - a.score);
     return matched;
-  }, [trimmedQuery, favorites, catalogMap, customAppMap, liveReleases, localRepoMetaMap]);
+  }, [expandedQuery, favorites, catalogMap, customAppMap, liveReleases, localRepoMetaMap]);
 
   const rawCustomSourceMatches = useMemo(() => {
-    if (!trimmedQuery) return [];
-    const results: Array<{ key: string; app: AppEntry; sourceName: string; dedupKey: string }> = [];
+    if (!expandedQuery.query) return [];
+    const results: Array<{
+      key: string;
+      app: AppEntry;
+      sourceName: string;
+      dedupKey: string;
+      score: number;
+    }> = [];
     for (const src of customSources) {
       const entry = sourceCache[src.id];
       const srcName = entry?.sourceName || src.name;
-      const srcNameHit = srcName.toLowerCase().includes(trimmedQuery);
       for (const app of entry?.apps || []) {
-        const hit =
-          srcNameHit ||
-          app.name.toLowerCase().includes(trimmedQuery) ||
-          (app.author || '').toLowerCase().includes(trimmedQuery) ||
-          (app.bundleId || '').toLowerCase().includes(trimmedQuery) ||
-          app.summary.toLowerCase().includes(trimmedQuery);
-        if (hit) {
+        const score = scoreLocalAppMatch(
+          {
+            name: app.name,
+            author: app.author,
+            bundleId: app.bundleId,
+            summary: app.summary,
+            extra: srcName
+          },
+          expandedQuery
+        );
+        if (score > 0) {
           results.push({
             key: `${src.id}:${app.canonicalId}`,
             app,
             sourceName: srcName,
-            dedupKey: getAppEntityDedupKey(app)
+            dedupKey: getAppEntityDedupKey(app),
+            score
           });
         }
       }
     }
+    results.sort((a, b) => b.score - a.score);
     return results;
-  }, [trimmedQuery, customSources, sourceCache]);
+  }, [expandedQuery, customSources, sourceCache]);
 
   const rawCatalogMatches = useMemo(() => {
-    if (!trimmedQuery) return [];
+    if (!expandedQuery.query) return [];
     const ordered =
       platform === 'android'
         ? [...androidApps, ...iosApps]
         : [...iosApps, ...androidApps];
-    return ordered.filter((app) => {
-      return (
-        app.name.toLowerCase().includes(trimmedQuery) ||
-        (app.author || '').toLowerCase().includes(trimmedQuery) ||
-        app.summary.toLowerCase().includes(trimmedQuery) ||
-        (app.bundleId || '').toLowerCase().includes(trimmedQuery)
+    const scored: Array<{ app: AppEntry; score: number }> = [];
+    for (const app of ordered) {
+      const score = scoreLocalAppMatch(
+        {
+          name: app.name,
+          author: app.author,
+          bundleId: app.bundleId,
+          summary: app.summary
+        },
+        expandedQuery
       );
-    });
-  }, [trimmedQuery, platform, iosApps, androidApps]);
+      if (score > 0) {
+        scored.push({ app, score });
+      }
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.map((item) => item.app);
+  }, [expandedQuery, platform, iosApps, androidApps]);
 
   const {
     favorites: favoriteMatches,

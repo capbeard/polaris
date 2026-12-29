@@ -18,8 +18,10 @@ import {
 } from 'lucide-react';
 import { fetchAndParseAltSource } from '@/lib/altsource';
 import {
+  evaluateCustomSourceHealth,
   isCustomSourceStale,
   readCustomSourceCache,
+  recordCustomSourceFetchFailure,
   removeCustomSourceCacheEntry,
   saveCustomSourceCacheEntry
 } from '@/lib/customSourceCache';
@@ -59,6 +61,10 @@ interface SourceLoadState {
   tintColor?: string;
   apps?: AppEntry[];
   lastRefreshedAt?: number;
+  lastStatus?: 'ok' | 'error';
+  lastLatencyMs?: number;
+  lastError?: string;
+  lastErrorAt?: number;
   errorMsg?: string;
 }
 
@@ -126,7 +132,11 @@ function buildInitialSourceStates(
         sourceIconUrl: entry.sourceIconUrl || src.iconUrl,
         tintColor: entry.tintColor || src.tintColor,
         apps: entry.apps,
-        lastRefreshedAt: entry.lastRefreshedAt
+        lastRefreshedAt: entry.lastRefreshedAt,
+        lastStatus: entry.lastStatus,
+        lastLatencyMs: entry.lastLatencyMs,
+        lastError: entry.lastError,
+        lastErrorAt: entry.lastErrorAt
       };
     }
   }
@@ -281,6 +291,7 @@ export default function CustomSourcesPanel({
     sourceIconUrl?: string;
     tintColor?: string;
     apps?: AppEntry[];
+    latencyMs?: number;
     errorMsg?: string;
     duplicate?: boolean;
   } | null>(null);
@@ -333,7 +344,12 @@ export default function CustomSourcesPanel({
       });
 
       const srcPlatform: 'ios' | 'android' = src.platform === 'android' ? 'android' : 'ios';
+      const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const parsed = await fetchAndParseAltSource(src.url, srcPlatform, { bypassCache });
+      const latencyMs = Math.max(
+        0,
+        Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
+      );
       if (!getCustomSources().some((s) => s.id === src.id)) {
         return { ok: false, count: 0, error: '该源已删除' };
       }
@@ -344,7 +360,9 @@ export default function CustomSourcesPanel({
           sourceIconUrl: parsed.sourceIconUrl,
           tintColor: parsed.tintColor,
           apps: parsed.apps,
-          lastRefreshedAt: nowMs
+          lastRefreshedAt: nowMs,
+          lastStatus: 'ok',
+          lastLatencyMs: latencyMs
         });
         updateCustomSourceMeta(src.id, {
           name: parsed.sourceName,
@@ -362,6 +380,10 @@ export default function CustomSourcesPanel({
             tintColor: parsed.tintColor,
             apps: parsed.apps,
             lastRefreshedAt: nowMs,
+            lastStatus: 'ok',
+            lastLatencyMs: latencyMs,
+            lastError: undefined,
+            lastErrorAt: undefined,
             errorMsg: undefined
           }
         }));
@@ -372,6 +394,8 @@ export default function CustomSourcesPanel({
         return { ok: true, count: parsed.apps.length };
       }
 
+      const failNowMs = Date.now();
+      recordCustomSourceFetchFailure(src.id, parsed.message, failNowMs);
       setSourceStates((prev) => {
         const existing = prev[src.id];
         const hasApps = hasCachedApps || Boolean(existing?.apps && existing.apps.length > 0);
@@ -382,6 +406,9 @@ export default function CustomSourcesPanel({
             loading: false,
             refreshing: false,
             expanded: existing ? existing.expanded : defaultExp(),
+            lastStatus: 'error',
+            lastError: parsed.message,
+            lastErrorAt: failNowMs,
             // Preserve last cached data silently when refresh fails
             ...(hasApps ? {} : { errorMsg: parsed.message })
           }
@@ -445,7 +472,11 @@ export default function CustomSourcesPanel({
                   sourceIconUrl: cached.sourceIconUrl || src.iconUrl,
                   tintColor: cached.tintColor || src.tintColor,
                   apps: cached.apps,
-                  lastRefreshedAt: cached.lastRefreshedAt
+                  lastRefreshedAt: cached.lastRefreshedAt,
+                  lastStatus: cached.lastStatus,
+                  lastLatencyMs: cached.lastLatencyMs,
+                  lastError: cached.lastError,
+                  lastErrorAt: cached.lastErrorAt
                 }
               }
         );
@@ -498,8 +529,13 @@ export default function CustomSourcesPanel({
     const reqId = ++previewReqIdRef.current;
     const isDup = existingSourceUrls.has(rawUrl);
     setImportPreview({ loading: true, url: rawUrl, duplicate: isDup });
+    const previewStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     void fetchAndParseAltSource(rawUrl, platform).then((parsed) => {
       if (cancelled || reqId !== previewReqIdRef.current) return;
+      const latencyMs = Math.max(
+        0,
+        Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - previewStartedAt)
+      );
       if (parsed.ok) {
         setImportPreview({
           loading: false,
@@ -508,6 +544,7 @@ export default function CustomSourcesPanel({
           sourceIconUrl: parsed.sourceIconUrl,
           tintColor: parsed.tintColor,
           apps: parsed.apps,
+          latencyMs,
           duplicate: isDup
         });
       } else {
@@ -560,7 +597,9 @@ export default function CustomSourcesPanel({
       sourceIconUrl: importPreview.sourceIconUrl,
       tintColor: importPreview.tintColor,
       apps: importPreview.apps,
-      lastRefreshedAt: nowMs
+      lastRefreshedAt: nowMs,
+      lastStatus: 'ok',
+      ...(typeof importPreview.latencyMs === 'number' ? { lastLatencyMs: importPreview.latencyMs } : {})
     });
     updateCustomSourceMeta(res.source.id, {
       name: importPreview.sourceName,
@@ -577,7 +616,9 @@ export default function CustomSourcesPanel({
         sourceIconUrl: importPreview.sourceIconUrl,
         tintColor: importPreview.tintColor,
         apps: importPreview.apps,
-        lastRefreshedAt: nowMs
+        lastRefreshedAt: nowMs,
+        lastStatus: 'ok',
+        lastLatencyMs: importPreview.latencyMs
       }
     }));
     setSubCardOpen(false);
@@ -1311,24 +1352,65 @@ export default function CustomSourcesPanel({
                     className="flex items-center justify-between gap-2 text-xs px-1 sm:px-0 polaris-num"
                     style={{ color: 'var(--polaris-muted)' }}
                   >
-                    <span className="min-w-0 truncate">
-                      {st?.loading
+                    {(() => {
+                      const hasApps = Boolean(st?.apps);
+                      const health = evaluateCustomSourceHealth({
+                        hasApps,
+                        lastStatus: st?.lastStatus,
+                        lastLatencyMs: st?.lastLatencyMs,
+                        lastError: st?.lastError || st?.errorMsg,
+                        lastRefreshedAt: st?.lastRefreshedAt
+                      });
+                      const dotColor =
+                        health.level === 'healthy'
+                          ? 'var(--polaris-health-ok)'
+                          : health.level === 'degraded'
+                            ? 'var(--polaris-health-warn)'
+                            : health.level === 'error'
+                              ? 'var(--polaris-health-err)'
+                              : null;
+                      const rel = st?.lastRefreshedAt
+                        ? formatRelativeTime(new Date(st.lastRefreshedAt).toISOString())
+                        : '';
+                      const shortError = (st?.errorMsg || st?.lastError || '').trim();
+                      const metaText = st?.loading
                         ? '正在直连解析...'
                         : st?.apps
                           ? `${st.apps.length} 款应用${
                               st.refreshing
                                 ? ' · 刷新中…'
-                                : (() => {
-                                    const rel = st.lastRefreshedAt
-                                      ? formatRelativeTime(new Date(st.lastRefreshedAt).toISOString())
-                                      : '';
-                                    return rel ? ` · ${rel}` : '';
-                                  })()
+                                : `${rel ? ` · ${rel}` : ''}${
+                                    health.level === 'degraded' && health.statusHint
+                                      ? ` · ${health.statusHint}`
+                                      : health.level === 'healthy' && health.latencyText
+                                        ? ` · ${health.latencyText}`
+                                        : ''
+                                  }`
                             }`
-                          : st?.errorMsg
-                            ? '解析异常 · 点击查看详情'
-                            : '点击加载并展开应用列表'}
-                    </span>
+                          : health.level === 'error'
+                            ? `无法访问${shortError ? ` · ${shortError}` : ''}`
+                            : '点击加载并展开应用列表';
+                      const tooltip =
+                        health.level === 'degraded' && st?.lastError
+                          ? `${health.statusHint || '状态异常'}：${st.lastError}`
+                          : shortError || health.statusHint || undefined;
+
+                      return (
+                        <span
+                          className="min-w-0 inline-flex items-center gap-1.5"
+                          title={tooltip}
+                        >
+                          {!st?.loading && dotColor && (
+                            <span
+                              className="w-[7px] h-[7px] rounded-full shrink-0"
+                              style={{ backgroundColor: dotColor }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="min-w-0 truncate">{metaText}</span>
+                        </span>
+                      );
+                    })()}
                     <span className="shrink-0 inline-flex items-center gap-0.5 text-[11px] opacity-80">
                       <span>{st?.expanded ? '收起' : '展开'}</span>
                       {st?.expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}

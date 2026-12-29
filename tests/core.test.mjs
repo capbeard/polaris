@@ -120,9 +120,15 @@ const { formatRelativeTime } = await import('@/lib/time');
 const { extractSupportedPlatformsFromAssets } = await import('../scripts/pipeline/lib.mjs');
 const {
   buildCustomSourceAppMap,
+  evaluateCustomSourceHealth,
   readCustomSourceCache,
+  recordCustomSourceFetchFailure,
   saveCustomSourceCacheEntry
 } = await import('@/lib/customSourceCache');
+const {
+  expandQuerySynonyms,
+  scoreLocalAppMatch
+} = await import('@/lib/searchSynonyms');
 const {
   dedupeLocalSearchGroups,
   fetchGitHubRepoRelease,
@@ -1574,5 +1580,150 @@ describe('13. v0.7.0 P2 技术债清仓（owner/repo 兜底、预发布递增、
     assert.equal(getAvatarInitial('🚀 Rocket'), '🚀');
     assert.equal(getAvatarInitial('  polaris'), 'P');
     assert.equal(getAvatarInitial('   '), '?');
+  });
+});
+
+describe('14. v0.7.0 本地搜索同义词词典与软件源健康度归类', () => {
+  it('中文意图词可命中英文应用，英文词可命中中文简介，且短词与无关联词不误命中', () => {
+    const mangaExpanded = expandQuerySynonyms('漫画');
+    assert.ok(mangaExpanded.synonyms.includes('manga'));
+    assert.ok(mangaExpanded.synonyms.includes('aidoku'));
+    assert.ok(
+      scoreLocalAppMatch(
+        { name: 'Aidoku', summary: 'Free and open source manga reader for iOS' },
+        mangaExpanded
+      ) > 0
+    );
+    assert.equal(
+      scoreLocalAppMatch(
+        { name: 'SideStore', summary: 'Community-driven iOS sideloading tool' },
+        mangaExpanded
+      ),
+      0
+    );
+
+    const sideloadExpanded = expandQuerySynonyms('sideload');
+    assert.ok(
+      scoreLocalAppMatch(
+        { name: 'Feather', summary: 'iOS 本地自签与侧载工具' },
+        sideloadExpanded
+      ) > 0
+    );
+
+    // 短 ASCII 同义词（如 ai）走词边界匹配，不误伤包含子串的普通英文词
+    const aiExpanded = expandQuerySynonyms('人工智能');
+    assert.equal(
+      scoreLocalAppMatch(
+        { name: 'MailBox', summary: 'Email detail viewer for desktop' },
+        aiExpanded
+      ),
+      0
+    );
+    assert.ok(
+      scoreLocalAppMatch(
+        { name: 'PocketPal', summary: 'Local AI assistant on device' },
+        aiExpanded
+      ) > 0
+    );
+  });
+
+  it('精确直接命中权重严格高于同义词扩展命中，同组排序不污染', () => {
+    const expanded = expandQuerySynonyms('漫画');
+    const directNameScore = scoreLocalAppMatch(
+      { name: '漫画人', summary: '阅读工具' },
+      expanded
+    );
+    const directSummaryScore = scoreLocalAppMatch(
+      { name: 'Komi', summary: '开源漫画阅读器' },
+      expanded
+    );
+    const synonymNameScore = scoreLocalAppMatch(
+      { name: 'Aidoku', summary: 'Free manga reader' },
+      expanded
+    );
+    const synonymSummaryScore = scoreLocalAppMatch(
+      { name: 'Panels', summary: 'Comic reader for iPad' },
+      expanded
+    );
+
+    assert.ok(directNameScore > directSummaryScore);
+    assert.ok(directSummaryScore > synonymNameScore);
+    assert.ok(synonymNameScore > synonymSummaryScore);
+    assert.ok(synonymSummaryScore > 0);
+  });
+
+  it('evaluateCustomSourceHealth 准确归类绿/黄/红三态并向下兼容旧缓存，失败保留旧应用列表', () => {
+    // 1. 旧缓存（无 lastStatus / lastLatencyMs）默认绿点且不展示耗时
+    const legacy = evaluateCustomSourceHealth({ hasApps: true, lastRefreshedAt: Date.now() });
+    assert.equal(legacy.level, 'healthy');
+    assert.equal(legacy.latencyText, undefined);
+
+    // 2. 正常快速拉取 -> 绿点 + 耗时
+    const fastOk = evaluateCustomSourceHealth({
+      hasApps: true,
+      lastStatus: 'ok',
+      lastLatencyMs: 420
+    });
+    assert.equal(fastOk.level, 'healthy');
+    assert.equal(fastOk.latencyText, '420ms');
+
+    // 3. 响应偏慢 (>= 3000ms) -> 黄点 + 偏慢提示
+    const slowOk = evaluateCustomSourceHealth({
+      hasApps: true,
+      lastStatus: 'ok',
+      lastLatencyMs: 3420
+    });
+    assert.equal(slowOk.level, 'degraded');
+    assert.equal(slowOk.statusHint, '响应偏慢 · 3.4s');
+
+    // 4. 刷新失败但保留旧缓存 -> 黄点 + 缓存兜底
+    const cachedFallback = evaluateCustomSourceHealth({
+      hasApps: true,
+      lastStatus: 'error',
+      lastError: '请求超时'
+    });
+    assert.equal(cachedFallback.level, 'degraded');
+    assert.equal(cachedFallback.statusHint, '缓存兜底 · 刷新失败');
+
+    // 5. 拉取失败且无缓存 -> 红点
+    const unreachable = evaluateCustomSourceHealth({
+      hasApps: false,
+      lastStatus: 'error',
+      lastError: 'HTTP 502'
+    });
+    assert.equal(unreachable.level, 'error');
+    assert.equal(unreachable.statusHint, '无法访问');
+
+    // 6. recordCustomSourceFetchFailure 保留旧 apps 且写入失败状态；无缓存返回 null
+    assert.equal(recordCustomSourceFetchFailure('missing-src', 'HTTP 404'), null);
+    saveCustomSourceCacheEntry('src-demo', {
+      sourceName: 'Demo Source',
+      apps: [
+        {
+          canonicalId: 'ios:com.demo.app',
+          platform: 'ios',
+          name: 'Demo',
+          summary: 'Test',
+          category: 'tool',
+          featured: false,
+          latestVersion: '1.0.0',
+          channels: []
+        }
+      ],
+      lastRefreshedAt: 1700000000000,
+      lastStatus: 'ok',
+      lastLatencyMs: 310
+    });
+    const failedEntry = recordCustomSourceFetchFailure('src-demo', '网络连接失败', 1700001000000);
+    assert.ok(failedEntry);
+    assert.equal(failedEntry.apps.length, 1);
+    assert.equal(failedEntry.lastRefreshedAt, 1700000000000);
+    assert.equal(failedEntry.lastStatus, 'error');
+    assert.equal(failedEntry.lastError, '网络连接失败');
+    assert.equal(failedEntry.lastErrorAt, 1700001000000);
+
+    const stored = readCustomSourceCache()['src-demo'];
+    assert.equal(stored.apps.length, 1);
+    assert.equal(stored.lastStatus, 'error');
   });
 });
