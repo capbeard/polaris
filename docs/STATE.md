@@ -1,12 +1,12 @@
 # STATE — Polaris 当前状态
 
-更新：2026-12-28（Antigravity · **Polaris v0.6.1**：全局搜索同实体去重/本地图标复用/非 App 与跨平台包折叠降噪/超长简介限高与纯源码时间去金、更新说明中文小节精准截取与管线按安装包 Tag 抓取、收藏页与设置页细节精修及 `-release` 尾缀清洗，分支 `main`）
+更新：2026-12-29（Muse · **Polaris v0.7.0**：LiveContainer 第 6 款安装器、私有 GitHub Gist 双向无损同步、双端 100% 中文简介、意图同义词与 GitHub 搜索优化、自定义源健康度指示点与卡片界面精修，分支 `main`）
 
 - 仓库地址：https://github.com/capbeard/polaris
 - 生产域名：https://polaris.finn199502.workers.dev/（`wrangler.jsonc` 服务名 `polaris`，GitHub 唯一自动构建检查为 `Workers Builds: polaris`）
 - 旧域名 301 跳转桩：https://newworld.finn199502.workers.dev/（已断开 Git 自动部署，仅保留为 301 跳转桩：`ENABLE_LEGACY_REDIRECT=true` + `assets.run_worker_first=true`）
 - 个人自定义域名规划：`fnhubx.com` 留待终版定型后绑定，本轮不操作 DNS / Workers 路由。
-- 主分支：`main`（基于 `6c02be9`）
+- 主分支：`main`（基于 `699c16c`）
 - **产品形态**：纯净第三方应用目录，三底栏 **应用（`/`）/ 收藏（`/favorites`）/ 设置（`/settings`）**；对外 Slogan 统一为 **「Polaris — 开源应用与侧载雷达」**（英文副标 `Open-source app & sideload radar.`），首页顶栏保持极简 `[北极星图标] Polaris` 不加口号。
 - **历史 Release**：
   - `ipa-v0.1.0`：https://github.com/capbeard/polaris/releases/tag/ipa-v0.1.0
@@ -17,6 +17,7 @@
   - `ipa-v0.3.2`：https://github.com/capbeard/polaris/releases/tag/ipa-v0.3.2（Actions run `51559621967`）
   - `ipa-v0.3.3`：https://github.com/capbeard/polaris/releases/tag/ipa-v0.3.3
   - `ipa-v0.4.0`：https://github.com/capbeard/polaris/releases/tag/ipa-v0.4.0（`57cf3f1`，Actions run `51736851261`）
+  - `ipa-v0.7.0`：https://github.com/capbeard/polaris/releases/tag/ipa-v0.7.0（tag commit `1fc2e7e`，Actions run `52495601547`，IPA `2,026,353` 字节，`buildVersion` 25，`ipa-source` 同步 `18715ee`）
 - **现行下线项（v0.3.1 起）**：已彻底下线私服容器（Docker）、「今日种草」、全部 RSS/TG 信息流管线与 Telegram 推送残留；`run-all.mjs` 仅保留 `sync-ios.mjs` + `sync-android.mjs`。
 - **Polaris v0.3.3 变更摘要**：
   1. **iOS 搜索防放大 & GitHub 搜索净化**：全站 `<input>`/`<textarea>` 移动端字号设为 `text-[16px] lg:text-xs`，`AppLayout.astro` viewport 补 `maximum-scale=1, viewport-fit=cover`；GitHub 公开搜索容器加 `overflow-x-hidden`、标题 `break-all min-w-0`、卡片对齐 `AppCard`（补 Star 图标、作者头像、版本与 IPA/APK 徽章），缓存升至 `v2`，自动识别并折叠 `homebrew-*` / CLI / dotfiles 等非安装包噪音仓库。
@@ -101,7 +102,13 @@
   3. **收藏页、设置页与版本号体验打磨**：`FavoritesPanel.tsx` 移除顶部左侧重复的待更新胶囊（仅留 `收藏` 与 `刷新`）；`UpdatableAppRow.tsx` 展开区顶部精简为单行（左侧 `已追踪 vX.Y.Z · 体积`，右侧仅保留 `标记已更` 与 `跳过`）；`AppsHub.tsx` 移除次顶栏 `iOS | 安卓` 胶囊切换组（右侧仅留排序下拉，安卓视图下左侧展示 `安卓 · 共 N 款` 轻提示）并将「应用平台（iOS | 安卓）」收口至 `SettingsPanel.tsx` 第 1 组核心偏好；`src/lib/classify.ts` 从 `TOOL_RE` 移除 `ipa`/`apk` 避免缺分类搬运包被误标为「工具」；`src/lib/mirror.ts` 自动剥离 `-release` 尾缀，在 `formatVersionBadge` 中剥离 `+...` 构建元数据并收敛超长日期构建号（如 `v0.7.0-20261027.1507` → `v0.7.0-dev`），同时在 `PRERELEASE_MARKER_RE` 补充识别 8 位日期构建号防误催更；`SettingsPanel.tsx` 页脚精简为 `Polaris · by capbeard`；`src/lib/altsource.ts` 与 `src/lib/data.ts` 改为子模块直引消除 Vite 循环分块提示。
   4. **全仓深度审计回归收口（3 项 P0 + 7 项 P1）**：`src/lib/data.ts` 补齐 `supportedPlatforms` 与 `telegramUrl` 校验透传并接入 `enforceChannelVersionSafety`（同步覆盖 `altsource.ts` 的 `parseNewWorldApps` 与 `githubReleases.ts` 缺失通道版本时的 URL Tag 兜底、`AppCard.tsx` 的 `action !== 'page'` 守卫）；`src/lib/native/externalLinks.ts` 移除捕获阶段的 `stopPropagation()` 确保原生 iOS 点击外链「下载」正常触发已装记录与菜单收起；`src/lib/mirror.ts` 剥离 `+...` 构建元数据后再判定预发布（避免 `1.2.0+20261027` 吞掉正式版更新），补齐 `_` 后缀与 `YYYY-MM-DD`/8 位日期数值段解析并将不可解析 Tag 比对改为返回 `'unknown'` 防反向覆盖；`AppLayout.astro` 与 `notifications.ts` 统一复用 `isVersionUpdatePending` / `shouldCalibrateFreshFavorite` / `getCachedLiveReleases()` 消除跨页幽灵红点；`githubSearch.ts` 区分 `404` 与 `401/403/429/超时` 防限流误标「非安装包」污染 20 分钟缓存，并先清洗 HTML 再截断说明；`AppCard.tsx` 与 `UpdatableAppRow.tsx` 将下载记录与 6 天续签计时移入 `onOpened` 回调防未装签名器抢跑，并随版本标识重置 `lazyNotes`（`CustomSourcesPanel.tsx` 与 `GlobalSearchModal.tsx` 补齐请求代次/飞行去重守卫防关闭弹窗诈尸）；`storage.ts` 与 `customSourceCache.ts` 补齐 `writeJson` 满配额返回校验、直接过滤 `t.me` 源并仅聚合活跃源缓存/导入时修剪孤儿缓存；`global.css` 校准浅色模式 `--polaris-amber` 至 `#b45309`（WCAG AA 5.02:1）。
   5. **单测与版本预备**：`tests/core.test.mjs` 补充本地搜索去重优先级、`pickPreferredReleaseNotes` 截取 `中文` 小节、`-release` 与超长构建号紧凑展示/日期构建预发布识别、无分类 `Telegram IPA` 回退 `other`、GitHub Alert 识别、多平台资产后缀提取及 P0/P1 审计回归单测（共 37 项单测全绿）；版本号与 `docs/releases/v0.6.1.md` 同步预备至 `0.6.1`（当前仅推送 `main` 供 Web 线上预览，未打 Tag / 未建 Release）。
-- **下一步**：推送 `main` 供总控大脑在线预览 Web 端 `v0.6.1` 效果；待验收确认后再决定是否交由 Muse AI 打标发包。自定义域名 `fnhubx.com` 留待定版后绑定。
+- **Polaris v0.7.0 变更摘要（LiveContainer 安装器 + Gist 同步 + 双端中文简介 + 搜索与源健康度精修）**：
+  1. **新增第 6 款内置安装器 LiveContainer**：应用卡片、待更新清单与设置页默认签名工具均支持一键拉起至 LiveContainer 免安装容器运行，突破免费 Apple ID 的 3 应用数量限制，并记住上次使用偏好。
+  2. **私有 GitHub Gist 双向无损同步**：设置页新增零后端云端同步入口，跳转 GitHub 自动勾选最小权限生成同步令牌，自动查找或新建私有 Gist；收藏夹、自定义软件源与个人偏好双向无损合并，支持云端合并恢复、本机覆盖云端与断开同步，令牌仅存本机、绝不写入云端或导出文件。
+  3. **双端开源库 100% 中文简介**：全部 iOS 与安卓收录应用补齐自然精炼的中文简介。
+  4. **意图同义词与 GitHub 搜索优化**：本地搜索支持中文场景词（漫画/听歌/播放器/去广告/自签等）命中英文开源应用、英文关键词关联中文简介；GitHub 搜索防拆字与单括号限定词优化，避免双层括号 OR 误拆。
+  5. **自定义源健康度指示点与卡片界面精修**：软件源列表新增绿/黄/红三态健康度指示点与实时响应耗时，刷新失败保留上次缓存兜底不白屏；卡片无框三微标、标题行实心火苗提示、顶部 6 等宽分类条，预发布版本号比对精度、软件源链接防误填校验与关于页文案同步精修。
+- **下一步**：Polaris v0.7.0 已正式发布并同步 `ipa-source` 与独立 AltStore Classic 源；自定义域名 `fnhubx.com` 留待定版后绑定。
 - **低优备忘与明确不做**：
   1. **可选极客扩展（低优）**：视需要评估将 GitHub 搜索收藏项纳入本地通知检查；在「备份与恢复」中提供次级「导出为 AltSource JSON」。
   2. **明确不做**：不做自定义源横滑胶囊长按拖拽排序（iOS 手势冲突高、频次低）；不做面向普通用户的“收藏夹一键生成订阅源”主功能（零后端无公网托管 URL）。
