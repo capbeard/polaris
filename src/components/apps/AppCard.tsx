@@ -934,7 +934,7 @@ function AppCard({
                         }
                   }
                 >
-                  <Bookmark size={11} fill={isFav ? 'currentColor' : 'none'} />
+                  <Bookmark size={11} strokeWidth={1.75} fill={isFav ? 'currentColor' : 'none'} />
                   <span>{isFav ? '已收藏' : '收藏'}</span>
                 </button>
 
@@ -960,7 +960,7 @@ function AppCard({
                       color: 'var(--polaris-text)'
                     }}
                   >
-                    <Copy size={11} />
+                    <Copy size={11} strokeWidth={1.75} />
                     <span>复制</span>
                   </button>
                 )}
@@ -982,7 +982,7 @@ function AppCard({
                       color: 'var(--polaris-text)'
                     }}
                   >
-                    {isDirectPackage ? <Download size={11} /> : <ExternalLink size={11} />}
+                    {isDirectPackage ? <Download size={11} strokeWidth={1.75} /> : <ExternalLink size={11} strokeWidth={1.75} />}
                     <span>{primaryButtonLabel}</span>
                   </a>
                 )}
@@ -1051,7 +1051,7 @@ function AppCard({
                       className="inline-flex items-center justify-center px-1.5 py-1 border-l whitespace-nowrap transition-opacity hover:opacity-85"
                       style={{ borderColor: 'var(--polaris-card-cta-divider)' }}
                     >
-                      <ChevronDown size={12} />
+                      <ChevronDown size={12} strokeWidth={1.75} />
                     </button>
                   </div>
                 ) : (
@@ -1068,7 +1068,7 @@ function AppCard({
                         nested ? 'px-2.5' : 'px-3'
                       }`}
                     >
-                      {isDirectPackage ? <Download size={12} /> : <ExternalLink size={12} />}
+                      {isDirectPackage ? <Download size={12} strokeWidth={1.75} /> : <ExternalLink size={12} strokeWidth={1.75} />}
                       <span>{primaryButtonLabel}</span>
                     </a>
                   )

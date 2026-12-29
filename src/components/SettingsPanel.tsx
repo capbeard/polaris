@@ -566,7 +566,7 @@ export default function SettingsPanel() {
           style={{ borderColor: 'var(--polaris-border)' }}
         >
           <span className="inline-flex items-center gap-2.5 min-w-0">
-            <Wrench size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+            <Wrench size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
             <span className="font-medium text-sm">默认签名工具</span>
           </span>
           <span className="inline-flex items-center gap-1.5 shrink-0" style={{ color: 'var(--polaris-muted)' }}>
@@ -579,7 +579,7 @@ export default function SettingsPanel() {
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-2.5 text-sm font-medium">
-                <Gauge size={15} style={{ color: 'var(--polaris-gold)' }} className="shrink-0" />
+                <Gauge size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-gold)' }} className="shrink-0" />
                 <span>镜像下载加速</span>
               </div>
               <p className="text-[11px] polaris-num pl-[25px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
@@ -639,7 +639,7 @@ export default function SettingsPanel() {
           style={{ borderColor: 'var(--polaris-border)' }}
         >
           <span className="inline-flex items-center gap-2.5 min-w-0">
-            <Palette size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+            <Palette size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
             <span className="font-medium text-sm">外观</span>
           </span>
           <div
@@ -685,7 +685,7 @@ export default function SettingsPanel() {
           style={{ borderColor: 'var(--polaris-border)' }}
         >
           <span className="inline-flex items-center gap-2.5 min-w-0">
-            <Home size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+            <Home size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
             <span className="font-medium text-sm">默认首页</span>
           </span>
           <div
@@ -730,7 +730,7 @@ export default function SettingsPanel() {
           style={{ borderColor: 'var(--polaris-border)' }}
         >
           <span className="inline-flex items-center gap-2.5 min-w-0">
-            <Smartphone size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+            <Smartphone size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
             <span className="font-medium text-sm">应用平台</span>
           </span>
           <div
@@ -777,7 +777,7 @@ export default function SettingsPanel() {
             style={{ borderColor: 'var(--polaris-border)' }}
           >
             <span className="inline-flex items-center gap-2.5 min-w-0">
-              <Bell size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+              <Bell size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
               <span className="font-medium text-sm">通知与提醒</span>
             </span>
             <span
@@ -809,6 +809,7 @@ export default function SettingsPanel() {
           <span className="inline-flex items-center gap-2.5 min-w-0">
             <Cloud
               size={15}
+              strokeWidth={1.75}
               style={{ color: hasGistSync ? 'var(--polaris-gold)' : 'var(--polaris-muted)' }}
               className="shrink-0"
             />
@@ -836,7 +837,7 @@ export default function SettingsPanel() {
           style={{ borderColor: 'var(--polaris-border)' }}
         >
           <span className="inline-flex items-center gap-2.5 min-w-0">
-            <Download size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+            <Download size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
             <span className="font-medium text-sm">备份与恢复</span>
           </span>
           <span className="inline-flex items-center gap-1.5 shrink-0" style={{ color: 'var(--polaris-muted)' }}>
@@ -853,7 +854,7 @@ export default function SettingsPanel() {
             className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left"
           >
             <span className="inline-flex items-center gap-2.5 min-w-0">
-              <KeyRound size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+              <KeyRound size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
               <span className="font-medium text-sm">进阶</span>
             </span>
             <span className="inline-flex items-center gap-1.5 shrink-0 polaris-num" style={{ color: 'var(--polaris-muted)' }}>
@@ -1028,7 +1029,7 @@ export default function SettingsPanel() {
             style={{ borderColor: 'var(--polaris-border)' }}
           >
             <span className="inline-flex items-center gap-2.5 min-w-0">
-              <Send size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+              <Send size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
               <span className="font-medium text-sm">Telegram 交流反馈群</span>
             </span>
             <ExternalLink size={13} style={{ color: 'var(--polaris-muted)' }} />
@@ -1047,6 +1048,7 @@ export default function SettingsPanel() {
           >
             <RefreshCw
               size={15}
+              strokeWidth={1.75}
               className={checkingUpdate ? 'animate-spin shrink-0' : 'shrink-0'}
               style={{ color: hasNativeUpdate ? 'var(--polaris-amber)' : 'var(--polaris-muted)' }}
             />
@@ -1096,7 +1098,7 @@ export default function SettingsPanel() {
           style={{ borderColor: 'var(--polaris-border)' }}
         >
           <span className="inline-flex items-center gap-2.5 min-w-0">
-            <Info size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+            <Info size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
             <span className="font-medium text-sm">关于 Polaris</span>
           </span>
           <ChevronRight size={14} style={{ color: 'var(--polaris-muted)' }} />
@@ -1183,7 +1185,7 @@ export default function SettingsPanel() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-2 text-sm font-medium">
-                        <Clock size={14} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+                        <Clock size={14} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
                         <span>6 天重签提醒</span>
                       </div>
                       <p

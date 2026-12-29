@@ -505,11 +505,8 @@ export default function AppsHub() {
         </div>
       )}
 
-      {/* 吸顶顶栏（2A 极简品牌头 + 高星热门/自定义源） */}
-      <div
-        className="polaris-glass sticky top-[env(safe-area-inset-top)] z-20 -mx-4 px-4 py-2 border-b flex items-center justify-between gap-2"
-        style={{ borderColor: 'var(--polaris-glass-border)' }}
-      >
+      {/* 吸顶顶栏（顶部渐隐柔雾 + 右侧悬浮玻璃切换胶囊） */}
+      <div className="polaris-topbar-fade sticky top-[env(safe-area-inset-top)] z-20 -mx-4 px-4 pt-2 pb-3 flex items-center justify-between gap-2">
         <div className="shrink-0 flex items-center gap-2 min-w-0">
           <img
             src={resolvedTheme === 'light' ? '/icons/icon-light-192.png?v=22' : '/icons/icon-192.png?v=22'}
@@ -524,7 +521,11 @@ export default function AppsHub() {
           </h1>
         </div>
 
-        <div ref={primaryTabBarRef} className="flex items-center gap-1.5 overflow-x-auto polaris-scroll-hide">
+        <div
+          ref={primaryTabBarRef}
+          className="polaris-glass rounded-full border p-0.5 flex items-center gap-0.5 overflow-x-auto polaris-scroll-hide"
+          style={{ borderColor: 'var(--polaris-glass-border)' }}
+        >
           {tabOptions.map((tab) => {
             const selected = tab.id === activeTab;
             return (
@@ -533,7 +534,7 @@ export default function AppsHub() {
                 type="button"
                 data-active-pill={selected ? 'true' : undefined}
                 onClick={() => selectAppsTab(tab.id)}
-                className="shrink-0 px-3 py-1.5 rounded-full text-xs polaris-btn-press"
+                className="shrink-0 px-3 py-1 rounded-full text-xs polaris-btn-press"
                 style={
                   selected
                     ? {
@@ -542,7 +543,7 @@ export default function AppsHub() {
                         fontWeight: 600
                       }
                     : {
-                        backgroundColor: 'var(--polaris-pill)',
+                        backgroundColor: 'transparent',
                         color: 'var(--polaris-muted)',
                         fontWeight: 500
                       }

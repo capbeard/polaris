@@ -225,17 +225,16 @@ const navItems = [
         </div>
       </div>
 
-      <!-- 底栏底部实底防透遮罩 -->
+      <!-- 底栏底部柔雾托底（仅深色显现，浅色模式隐藏以恢复玻璃透光） -->
       <div
         aria-hidden="true"
-        class="pointer-events-none fixed bottom-0 left-1/2 -translate-x-1/2 z-20 w-full max-w-[480px] lg:max-w-[880px] h-[calc(4.9rem+env(safe-area-inset-bottom))]"
-        style="background: linear-gradient(to top, var(--polaris-bg) 52%, transparent 100%);"
+        class="polaris-dock-fade pointer-events-none fixed bottom-0 left-1/2 -translate-x-1/2 z-20 w-full max-w-[480px] lg:max-w-[880px] h-[calc(4.9rem+env(safe-area-inset-bottom))]"
       ></div>
 
-      <!-- 深色模式底部暖金微光氛围层（仅暗色显现，衬托悬浮玻璃厚度，不可交互） -->
+      <!-- 深色模式底部半弧渐变暖金满天星阵（仅暗色显现，衬托悬浮玻璃厚度，不可交互） -->
       <div
         aria-hidden="true"
-        class="polaris-dock-ambient pointer-events-none fixed bottom-0 left-1/2 -translate-x-1/2 z-20 w-full max-w-[460px] h-[calc(6.5rem+env(safe-area-inset-bottom))]"
+        class="polaris-dock-ambient pointer-events-none fixed bottom-0 left-1/2 -translate-x-1/2 z-20 w-full max-w-[480px] lg:max-w-[880px] h-[calc(136px+env(safe-area-inset-bottom))]"
       ></div>
 
       <!-- 底部左右分体液态玻璃 Dock（左 3 栏胶囊 + 右正圆形搜索按钮，21–22px Apple Hierarchical 双层透叠图标） -->

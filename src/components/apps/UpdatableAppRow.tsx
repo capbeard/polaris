@@ -541,11 +541,7 @@ export default function UpdatableAppRow({
           <div className="shrink-0 flex items-center">
             <div
               ref={splitBtnRef}
-              className="inline-flex items-stretch h-[30px] rounded-full overflow-hidden select-none shrink-0 shadow-sm polaris-btn-press"
-              style={{
-                backgroundColor: 'var(--polaris-amber)',
-                color: 'var(--polaris-gold-fg)'
-              }}
+              className="inline-flex items-stretch h-[30px] rounded-full overflow-hidden select-none shrink-0 polaris-update-cta polaris-btn-press"
             >
               {isIosIpa && signerHref ? (
                 <a
@@ -584,7 +580,7 @@ export default function UpdatableAppRow({
                   className="inline-flex items-center gap-1 pl-2.5 pr-1.5 text-[11px] font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
                 >
                   <span>发布页</span>
-                  <ExternalLink size={10} />
+                  <ExternalLink size={10} strokeWidth={1.75} />
                 </a>
               )}
               <button
@@ -596,7 +592,7 @@ export default function UpdatableAppRow({
                 className="inline-flex items-center justify-center px-1.5 border-l transition-opacity hover:opacity-85"
                 style={{ borderColor: 'var(--polaris-amber-divider)' }}
               >
-                <ChevronDown size={12} />
+                <ChevronDown size={12} strokeWidth={1.75} />
               </button>
             </div>
           </div>
@@ -645,7 +641,7 @@ export default function UpdatableAppRow({
                           color: 'var(--polaris-gold)'
                         }}
                       >
-                        <Check size={11} />
+                        <Check size={11} strokeWidth={1.75} />
                         <span>标记已更</span>
                       </button>
                       <button
@@ -1005,7 +1001,7 @@ export default function UpdatableAppRow({
                   className="w-full px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-85"
                   style={{ color: 'var(--polaris-text)' }}
                 >
-                  <Download size={13} className="shrink-0" style={{ color: 'var(--polaris-muted)' }} />
+                  <Download size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--polaris-muted)' }} />
                   <span className="truncate">
                     直接下载{sizeText ? ` (${sizeText})` : ''}
                   </span>
@@ -1049,7 +1045,7 @@ export default function UpdatableAppRow({
                   className="w-full px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-85"
                   style={{ color: 'var(--polaris-text)' }}
                 >
-                  <Copy size={13} className="shrink-0" style={{ color: 'var(--polaris-muted)' }} />
+                  <Copy size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--polaris-muted)' }} />
                   <span className="truncate">复制链接</span>
                 </button>
               )}
