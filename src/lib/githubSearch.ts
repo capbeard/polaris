@@ -5,6 +5,7 @@ import {
   extractGitHubRepoKey,
   pickBestReleaseAssetClient
 } from './githubReleases';
+import { getPrimaryEnglishIntentTerm } from './searchSynonyms';
 import { getGitHubToken } from './storage';
 import { sanitizeAvatarSrc, sanitizeHttpsUrl } from './url';
 
@@ -36,8 +37,12 @@ export type GitHubSearchResult =
   | { ok: true; items: GitHubRepoHit[]; fromCache: boolean }
   | { ok: false; rateLimited: boolean; message: string; fallbackUrl: string };
 
-const CACHE_KEY = 'polaris:gh-search-cache:v3';
-const LEGACY_CACHE_KEYS = ['polaris:gh-search-cache:v2', 'nw:gh-search-cache:v1'] as const;
+const CACHE_KEY = 'polaris:gh-search-cache:v4';
+const LEGACY_CACHE_KEYS = [
+  'polaris:gh-search-cache:v3',
+  'polaris:gh-search-cache:v2',
+  'nw:gh-search-cache:v1'
+] as const;
 const CACHE_TTL_MS = 20 * 60 * 1000;
 const GITHUB_TOKEN_INVALID_MSG = '本地 GitHub Token 已失效，请前往设置→进阶重新配置或清除';
 
@@ -76,14 +81,44 @@ const NOISE_TOPICS = new Set([
   'hosts',
   'roadmap',
   'course',
-  'ebook'
+  'ebook',
+  'chrome-extension',
+  'browser-extension'
 ]);
 
 const NON_APP_NAME_RE =
   /(?:^|\/)(?:homebrew-|cask|tap$|.*-cli$|cli-|dotfiles|awesome(?:-|_|$)|.*-awesome$)|(?:^|[-_/.])(?:tutorials?|cheatsheets?|roadmaps?|interviews?|public-apis|userscripts?|tampermonkey|rulesets?|filterlists?|wordlists?|corpus|datasets?|docs)(?:$|[-_/.])/i;
 
 const NON_APP_DESC_RE =
-  /(?:教程|学习资料|学习路线|面试|题库|电子书|词库|语料|数据集|油猴|用户脚本|规则源|分流规则|去广告规则|规则集|订阅规则|重写规则|接口集合|API\s*集合|公共\s*API|收集整理|资源列表|精选列表|\b(?:awesome\s+list|curated\s+list|cheatsheet|userscripts?|tampermonkey|greasyfork|greasemonkey|wordlists?|corpus|datasets?|public\s+apis?|api\s+collection|filter\s+lists?|adblock\s+rules?|routing\s+rules?)\b)/i;
+  /(?:教程|学习资料|学习路线|面试|题库|电子书|词库|语料|数据集|油猴|用户脚本|谷歌插件|chrome\s*插件|chrome\s*扩展|浏览器插件|浏览器扩展|规则源|分流规则|去广告规则|规则集|订阅规则|重写规则|接口集合|API\s*集合|公共\s*API|收集整理|资源列表|精选列表|\b(?:awesome\s+list|curated\s+list|cheatsheet|userscripts?|tampermonkey|greasyfork|greasemonkey|chrome\s+extensions?|browser\s+extensions?|wordlists?|corpus|datasets?|public\s+apis?|api\s+collection|filter\s+lists?|adblock\s+rules?|routing\s+rules?)\b)/i;
+
+const CJK_RE = /[\u3400-\u9fff]/;
+
+/**
+ * Build the GitHub Search API repository qualifier.
+ * - Wraps single CJK terms (no spaces or quotes) in double quotes to prevent single-character splitting.
+ * - Expands matched CJK intents with one canonical English keyword via OR.
+ * - Keeps pure English, multi-token, or quoted queries unchanged.
+ */
+export function buildGitHubSearchQualifier(
+  rawQuery: string,
+  mode: GitHubSearchMode
+): string {
+  const q = rawQuery.trim();
+  const platformFilter = mode === 'ios' ? '(ipa OR ios OR sideload)' : '(apk OR android)';
+  if (!q) return platformFilter;
+
+  if (CJK_RE.test(q) && !/\s/.test(q) && !q.includes('"')) {
+    const exactPhrase = `"${q}"`;
+    const primaryEn = getPrimaryEnglishIntentTerm(q);
+    if (primaryEn) {
+      return `(${exactPhrase} OR ${primaryEn}) ${platformFilter}`;
+    }
+    return `${exactPhrase} ${platformFilter}`;
+  }
+
+  return `${q} ${platformFilter}`;
+}
 
 /**
  * Identify clearly non-installable repositories (tutorials, docs, wordlists/corpora,
@@ -501,10 +536,7 @@ export async function searchGitHubRepos(
     return { ok: true, items: cached, fromCache: true };
   }
 
-  const qualifier =
-    mode === 'ios'
-      ? `${q} (ipa OR ios OR sideload)`
-      : `${q} (apk OR android)`;
+  const qualifier = buildGitHubSearchQualifier(q, mode);
 
   const apiUrl = `https://api.github.com/search/repositories?q=${encodeURIComponent(
     qualifier

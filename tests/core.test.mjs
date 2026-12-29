@@ -127,9 +127,11 @@ const {
 } = await import('@/lib/customSourceCache');
 const {
   expandQuerySynonyms,
+  getPrimaryEnglishIntentTerm,
   scoreLocalAppMatch
 } = await import('@/lib/searchSynonyms');
 const {
+  buildGitHubSearchQualifier,
   dedupeLocalSearchGroups,
   fetchGitHubRepoRelease,
   getAppEntityDedupKey,
@@ -1976,5 +1978,68 @@ describe('15. v0.7.0 LiveContainer 安装器与私有 GitHub Gist 双向无损�
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+});
+
+describe('16. GitHub 搜索防中文拆字、单英文主词扩展与浏览器插件噪音折叠', () => {
+  it('听歌等命中意图的中文短词使用精确双引号并扩展单个英文主词', () => {
+    assert.equal(getPrimaryEnglishIntentTerm('听歌'), 'music');
+    assert.equal(getPrimaryEnglishIntentTerm('music'), null);
+    assert.equal(getPrimaryEnglishIntentTerm('冷门无匹配词'), null);
+
+    assert.equal(
+      buildGitHubSearchQualifier('听歌', 'ios'),
+      '("听歌" OR music) (ipa OR ios OR sideload)'
+    );
+    assert.equal(
+      buildGitHubSearchQualifier('听歌', 'android'),
+      '("听歌" OR music) (apk OR android)'
+    );
+    assert.equal(
+      buildGitHubSearchQualifier('漫画', 'ios'),
+      '("漫画" OR manga) (ipa OR ios OR sideload)'
+    );
+  });
+
+  it('无同义词的纯中文短词自动加双引号防拆字，纯英文及带空格或引号查询保持原样', () => {
+    assert.equal(
+      buildGitHubSearchQualifier('冷门测试词', 'ios'),
+      '"冷门测试词" (ipa OR ios OR sideload)'
+    );
+    assert.equal(
+      buildGitHubSearchQualifier('冷门测试词', 'android'),
+      '"冷门测试词" (apk OR android)'
+    );
+    assert.equal(
+      buildGitHubSearchQualifier('SideStore', 'ios'),
+      'SideStore (ipa OR ios OR sideload)'
+    );
+    assert.equal(
+      buildGitHubSearchQualifier('听歌 播放器', 'ios'),
+      '听歌 播放器 (ipa OR ios OR sideload)'
+    );
+    assert.equal(
+      buildGitHubSearchQualifier('"听歌"', 'ios'),
+      '"听歌" (ipa OR ios OR sideload)'
+    );
+  });
+
+  it('isNoiseRepo 识别并折叠浏览器扩展与谷歌插件噪音仓库', () => {
+    assert.equal(
+      isNoiseRepo('foo/passive-listener', 'passive-listener', [], 'ios', '一款完全被动监听的谷歌插件'),
+      true
+    );
+    assert.equal(
+      isNoiseRepo('foo/demo-ext', 'demo-ext', [], 'android', '一个好用的 Chrome 扩展'),
+      true
+    );
+    assert.equal(
+      isNoiseRepo('foo/web-helper', 'web-helper', [], 'ios', 'A lightweight browser extension for web tools'),
+      true
+    );
+    assert.equal(
+      isNoiseRepo('foo/music-player', 'music-player', ['ios', 'music'], 'ios', '开源 iOS 无损音乐播放器'),
+      false
+    );
   });
 });

@@ -48,6 +48,39 @@ export const SEARCH_SYNONYM_CLUSTERS: readonly (readonly string[])[] = [
   ['商店', '应用商店', '市场', '软件源', 'store', 'market', 'repo', 'fdroid', 'f-droid', 'droid-ify', 'obtainium', 'altsource', 'polaris']
 ];
 
+const CLUSTER_PRIMARY_ENGLISH_TERMS: readonly string[] = [
+  'manga',
+  'anime',
+  'music',
+  'video',
+  'tiktok',
+  'youtube',
+  'sideload',
+  'torrent',
+  'emulator',
+  'proxy',
+  'location',
+  'cloud',
+  'password',
+  'reader',
+  'recorder',
+  'telegram',
+  'adblock',
+  'remote',
+  'ai',
+  'camera',
+  'file',
+  'keyboard',
+  'iptv',
+  'tweak',
+  'finance',
+  'translate',
+  'podcast',
+  'todo',
+  'privacy',
+  'store'
+];
+
 const CJK_RE = /[\u3400-\u9fff]/;
 const ASCII_ALNUM_RE = /^[a-z0-9][a-z0-9.+-]*$/;
 
@@ -104,6 +137,28 @@ function queryMatchesClusterTerm(q: string, qTokens: string[], term: string): bo
     if (q.length >= 4 && term.includes(q)) return true;
   }
   return false;
+}
+
+/**
+ * Return the single canonical English keyword for a matched CJK intent cluster.
+ * Returns null when the query contains no CJK characters or matches no cluster.
+ */
+export function getPrimaryEnglishIntentTerm(rawQuery: string): string | null {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query || !CJK_RE.test(query)) return null;
+  const qTokens = query.split(/\s+/).filter(Boolean);
+
+  for (let i = 0; i < SEARCH_SYNONYM_CLUSTERS.length; i += 1) {
+    const cluster = SEARCH_SYNONYM_CLUSTERS[i];
+    const primary = CLUSTER_PRIMARY_ENGLISH_TERMS[i];
+    if (!primary) continue;
+    for (const term of cluster) {
+      if (queryMatchesClusterTerm(query, qTokens, term)) {
+        return primary;
+      }
+    }
+  }
+  return null;
 }
 
 /**
