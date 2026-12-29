@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-29T01:51:50.885Z",
+  "generatedAt": "2026-12-29T05:59:22.535Z",
   "version": 3,
-  "updatedAt": "2026-12-29T01:51:50.885Z",
+  "updatedAt": "2026-12-29T05:59:22.535Z",
   "items": [
     {
       "canonicalId": "android:dev.imranr.obtainium.fdroid",
@@ -17,8 +17,11 @@
       "category": "tool",
       "featured": true,
       "isOfficial": true,
-      "stars": 23228,
-      "heatScore": 70.95,
+      "stars": 23233,
+      "heatScore": 71.26,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-18T05:01:20Z",
       "updatedAt": "2026-12-18T05:01:20Z",
       "latestVersion": "1.7.6",
@@ -33,11 +36,11 @@
           "version": "1.7.6",
           "releasedAt": "2026-12-18T05:01:20Z",
           "sizeBytes": 34351790,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 27,
+      "starsDelta7d": 32,
       "radarBadge": "rising"
     },
     {
@@ -53,8 +56,14 @@
       "category": "tool",
       "featured": true,
       "isOfficial": true,
-      "stars": 106989,
-      "heatScore": 76.71,
+      "stars": 107029,
+      "heatScore": 78.08,
+      "supportedPlatforms": [
+        "android",
+        "macos",
+        "windows",
+        "linux"
+      ],
       "versionDate": "2026-12-12T13:22:09Z",
       "updatedAt": "2026-12-12T13:22:09Z",
       "latestVersion": "1.19.1",
@@ -69,11 +78,11 @@
           "version": "1.19.1",
           "releasedAt": "2026-12-12T13:22:09Z",
           "sizeBytes": 46890169,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 47,
+      "starsDelta7d": 87,
       "radarBadge": "rising"
     },
     {
@@ -90,7 +99,10 @@
       "featured": true,
       "isOfficial": true,
       "stars": 51651,
-      "heatScore": 71.4,
+      "heatScore": 71.32,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-24T13:35:55Z",
       "updatedAt": "2026-12-24T13:35:55Z",
       "latestVersion": "2.11.39",
@@ -105,7 +117,7 @@
           "version": "2.11.39",
           "releasedAt": "2026-12-24T13:35:55Z",
           "sizeBytes": 50107935,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -124,8 +136,11 @@
       "category": "media",
       "featured": true,
       "isOfficial": true,
-      "stars": 26599,
-      "heatScore": 51.8,
+      "stars": 26606,
+      "heatScore": 53.41,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-10-25T21:53:00Z",
       "updatedAt": "2026-10-25T21:53:00Z",
       "latestVersion": "0.21.3",
@@ -140,11 +155,11 @@
           "version": "0.21.3",
           "releasedAt": "2026-10-25T21:53:00Z",
           "sizeBytes": 27755052,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 6
+      "starsDelta7d": 13
     },
     {
       "canonicalId": "android:org.jellyfin.mobile",
@@ -160,7 +175,10 @@
       "featured": true,
       "isOfficial": true,
       "stars": 2942,
-      "heatScore": 33.64,
+      "heatScore": 33.63,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-09-14T15:50:19Z",
       "updatedAt": "2026-09-14T15:50:19Z",
       "latestVersion": "2.7.3",
@@ -175,7 +193,7 @@
           "version": "2.7.3",
           "releasedAt": "2026-09-14T15:50:19Z",
           "sizeBytes": 8964986,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -208,7 +226,7 @@
           "releaseUrl": "https://github.com/libretro/RetroArch/releases/tag/v1.22.2",
           "version": "1.22.2",
           "releasedAt": "2025-11-20T03:12:17Z",
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -227,8 +245,11 @@
       "category": "media",
       "featured": true,
       "isOfficial": true,
-      "stars": 41691,
-      "heatScore": 52.86,
+      "stars": 41693,
+      "heatScore": 54.45,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-11-10T09:52:10Z",
       "updatedAt": "2026-11-10T09:52:10Z",
       "latestVersion": "0.29.3",
@@ -243,11 +264,11 @@
           "version": "0.29.3",
           "releasedAt": "2026-11-10T09:52:10Z",
           "sizeBytes": 16980865,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 1
+      "starsDelta7d": 3
     },
     {
       "canonicalId": "android:com.junkfood.seal",
@@ -262,8 +283,11 @@
       "category": "media",
       "featured": true,
       "isOfficial": true,
-      "stars": 32103,
-      "heatScore": 2.11,
+      "stars": 32114,
+      "heatScore": 2.3,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2024-10-16T17:00:00Z",
       "updatedAt": "2024-10-16T17:00:00Z",
       "latestVersion": "1.13.1",
@@ -278,11 +302,11 @@
           "version": "1.13.1",
           "releasedAt": "2024-10-16T17:00:00Z",
           "sizeBytes": 43069442,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 4
+      "starsDelta7d": 15
     },
     {
       "canonicalId": "android:org.videolan.vlc",
@@ -297,7 +321,7 @@
       "featured": false,
       "isOfficial": true,
       "stars": 4251,
-      "heatScore": 57.43,
+      "heatScore": 57.35,
       "versionDate": "2026-12-18T08:42:26Z",
       "updatedAt": "2026-12-18T08:42:26Z",
       "minOsVersion": "5.0",
@@ -309,7 +333,7 @@
           "url": "https://github.com/videolan/vlc-android/releases",
           "releaseUrl": "https://github.com/videolan/vlc-android/releases",
           "releasedAt": "2026-12-18T08:42:26Z",
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -329,7 +353,10 @@
       "featured": false,
       "isOfficial": true,
       "stars": 4339,
-      "heatScore": 49.26,
+      "heatScore": 49.19,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-11-29T16:48:58Z",
       "updatedAt": "2026-11-29T16:48:58Z",
       "latestVersion": "1.2.1",
@@ -344,7 +371,7 @@
           "version": "1.2.1",
           "releasedAt": "2026-11-29T16:48:58Z",
           "sizeBytes": 40954836,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -364,7 +391,10 @@
       "featured": false,
       "isOfficial": true,
       "stars": 7928,
-      "heatScore": 37.49,
+      "heatScore": 37.47,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-09-14T18:52:46Z",
       "updatedAt": "2026-09-14T18:52:46Z",
       "latestVersion": "0.18.2.1",
@@ -379,7 +409,7 @@
           "version": "0.18.2.1",
           "releasedAt": "2026-09-14T18:52:46Z",
           "sizeBytes": 83370215,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -410,7 +440,7 @@
           "url": "https://github.com/KotatsuApp/Kotatsu/releases",
           "releaseUrl": "https://github.com/KotatsuApp/Kotatsu/releases",
           "releasedAt": "2025-11-04T08:40:47Z",
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -430,7 +460,7 @@
       "featured": false,
       "isOfficial": true,
       "stars": 8504,
-      "heatScore": 50.36,
+      "heatScore": 50.31,
       "versionDate": "2026-11-22T14:12:43Z",
       "updatedAt": "2026-11-22T14:12:43Z",
       "latestVersion": "3.13.0",
@@ -444,7 +474,7 @@
           "releaseUrl": "https://github.com/AntennaPod/AntennaPod/releases/tag/3.13.0",
           "version": "3.13.0",
           "releasedAt": "2026-11-22T14:12:43Z",
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -464,7 +494,10 @@
       "featured": false,
       "isOfficial": true,
       "stars": 4640,
-      "heatScore": 33.1,
+      "heatScore": 33.09,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-08-04T04:07:24Z",
       "updatedAt": "2026-08-04T04:07:24Z",
       "latestVersion": "4.1.5",
@@ -479,7 +512,7 @@
           "version": "4.1.5",
           "releasedAt": "2026-08-04T04:07:24Z",
           "sizeBytes": 11149659,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -498,8 +531,11 @@
       "category": "media",
       "featured": false,
       "isOfficial": true,
-      "stars": 13250,
-      "heatScore": 38.5,
+      "stars": 13254,
+      "heatScore": 41.59,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-08-20T20:14:35Z",
       "updatedAt": "2026-08-20T20:14:35Z",
       "latestVersion": "32.1",
@@ -514,11 +550,11 @@
           "version": "32.1",
           "releasedAt": "2026-08-20T20:14:35Z",
           "sizeBytes": 9253519,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 0
+      "starsDelta7d": 4
     },
     {
       "canonicalId": "android:io.legado.app",
@@ -532,8 +568,8 @@
       "category": "media",
       "featured": false,
       "isOfficial": true,
-      "stars": 47471,
-      "heatScore": 40.07,
+      "stars": 47473,
+      "heatScore": 41.09,
       "versionDate": "2026-05-27T08:41:54Z",
       "updatedAt": "2026-05-27T08:41:54Z",
       "minOsVersion": "6.0",
@@ -545,11 +581,11 @@
           "url": "https://github.com/gedoor/legado/releases",
           "releaseUrl": "https://github.com/gedoor/legado/releases",
           "releasedAt": "2026-05-27T08:41:54Z",
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 0
+      "starsDelta7d": 2
     },
     {
       "canonicalId": "android:org.koreader.launcher",
@@ -564,8 +600,12 @@
       "category": "media",
       "featured": false,
       "isOfficial": true,
-      "stars": 32138,
-      "heatScore": 48.25,
+      "stars": 32143,
+      "heatScore": 48.87,
+      "supportedPlatforms": [
+        "android",
+        "linux"
+      ],
       "versionDate": "2026-08-01T11:10:30Z",
       "updatedAt": "2026-08-01T11:10:30Z",
       "latestVersion": "2026.07.1",
@@ -580,11 +620,12 @@
           "version": "2026.07.1",
           "releasedAt": "2026-08-01T11:10:30Z",
           "sizeBytes": 30084751,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 16
+      "starsDelta7d": 21,
+      "radarBadge": "rising"
     },
     {
       "canonicalId": "android:com.zionhuang.music",
@@ -599,8 +640,11 @@
       "category": "media",
       "featured": false,
       "isOfficial": true,
-      "stars": 6171,
+      "stars": 6170,
       "heatScore": 1.44,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2024-09-01T15:22:41Z",
       "updatedAt": "2024-09-01T15:22:41Z",
       "latestVersion": "0.5.10",
@@ -615,7 +659,7 @@
           "version": "0.5.10",
           "releasedAt": "2024-09-01T15:22:41Z",
           "sizeBytes": 25801587,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -634,8 +678,11 @@
       "category": "media",
       "featured": false,
       "isOfficial": true,
-      "stars": 11793,
-      "heatScore": 49.08,
+      "stars": 11795,
+      "heatScore": 51.33,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-11-09T12:58:06Z",
       "updatedAt": "2026-11-09T12:58:06Z",
       "latestVersion": "4.9.1",
@@ -650,11 +697,11 @@
           "version": "4.9.1",
           "releasedAt": "2026-11-09T12:58:06Z",
           "sizeBytes": 76064972,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 3
+      "starsDelta7d": 5
     },
     {
       "canonicalId": "android:com.v2ray.ang",
@@ -669,8 +716,11 @@
       "category": "proxy",
       "featured": true,
       "isOfficial": true,
-      "stars": 68723,
-      "heatScore": 75.94,
+      "stars": 68737,
+      "heatScore": 77.56,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-25T02:24:05Z",
       "updatedAt": "2026-12-25T02:24:05Z",
       "latestVersion": "2.4.9",
@@ -685,11 +735,12 @@
           "version": "2.4.9",
           "releasedAt": "2026-12-25T02:24:05Z",
           "sizeBytes": 35417281,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 12
+      "starsDelta7d": 26,
+      "radarBadge": "rising"
     },
     {
       "canonicalId": "android:moe.nb4a",
@@ -706,6 +757,9 @@
       "isOfficial": true,
       "stars": 23798,
       "heatScore": 37.31,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-02-09T03:55:00Z",
       "updatedAt": "2026-02-09T03:55:00Z",
       "latestVersion": "1.4.2",
@@ -720,7 +774,7 @@
           "version": "1.4.2",
           "releasedAt": "2026-02-09T03:55:00Z",
           "sizeBytes": 15252519,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -739,8 +793,14 @@
       "category": "proxy",
       "featured": false,
       "isOfficial": true,
-      "stars": 41399,
-      "heatScore": 75.85,
+      "stars": 41403,
+      "heatScore": 77.03,
+      "supportedPlatforms": [
+        "android",
+        "macos",
+        "windows",
+        "linux"
+      ],
       "versionDate": "2026-12-28T15:13:30Z",
       "updatedAt": "2026-12-28T15:13:30Z",
       "latestVersion": "1.14.12",
@@ -755,11 +815,11 @@
           "version": "1.14.12",
           "releasedAt": "2026-12-28T15:13:30Z",
           "sizeBytes": 37728648,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 5
+      "starsDelta7d": 9
     },
     {
       "canonicalId": "android:app.hiddify.com",
@@ -774,8 +834,15 @@
       "category": "proxy",
       "featured": false,
       "isOfficial": true,
-      "stars": 35524,
-      "heatScore": 53.13,
+      "stars": 35532,
+      "heatScore": 57.57,
+      "supportedPlatforms": [
+        "ios",
+        "android",
+        "macos",
+        "windows",
+        "linux"
+      ],
       "versionDate": "2026-11-19T07:44:59Z",
       "updatedAt": "2026-11-19T07:44:59Z",
       "latestVersion": "5.9.15",
@@ -790,11 +857,11 @@
           "version": "5.9.15",
           "releasedAt": "2026-11-19T07:44:59Z",
           "sizeBytes": 67260345,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 0
+      "starsDelta7d": 6
     },
     {
       "canonicalId": "android:com.nebula.karing",
@@ -809,8 +876,14 @@
       "category": "proxy",
       "featured": false,
       "isOfficial": true,
-      "stars": 16855,
-      "heatScore": 65.38,
+      "stars": 16859,
+      "heatScore": 69.19,
+      "supportedPlatforms": [
+        "android",
+        "macos",
+        "windows",
+        "linux"
+      ],
       "versionDate": "2026-12-24T10:20:18Z",
       "updatedAt": "2026-12-24T10:20:18Z",
       "latestVersion": "1.2.29.3212",
@@ -825,11 +898,11 @@
           "version": "1.2.29.3212",
           "releasedAt": "2026-12-24T10:20:18Z",
           "sizeBytes": 61143506,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 1
+      "starsDelta7d": 5
     },
     {
       "canonicalId": "android:com.wireguard.android",
@@ -843,8 +916,8 @@
       "category": "proxy",
       "featured": false,
       "isOfficial": true,
-      "stars": 1718,
-      "heatScore": 26.79,
+      "stars": 1719,
+      "heatScore": 27.12,
       "versionDate": "2026-06-29T18:47:36Z",
       "updatedAt": "2026-06-29T18:47:36Z",
       "minOsVersion": "5.0",
@@ -856,11 +929,11 @@
           "url": "https://github.com/WireGuard/wireguard-android/releases",
           "releaseUrl": "https://github.com/WireGuard/wireguard-android/releases",
           "releasedAt": "2026-06-29T18:47:36Z",
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 0
+      "starsDelta7d": 1
     },
     {
       "canonicalId": "android:com.tailscale.ipn",
@@ -875,8 +948,11 @@
       "category": "proxy",
       "featured": false,
       "isOfficial": true,
-      "stars": 3183,
-      "heatScore": 60.48,
+      "stars": 3184,
+      "heatScore": 60.79,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-17T14:47:04Z",
       "updatedAt": "2026-12-17T14:47:04Z",
       "latestVersion": "1.106.7-t6e0a772fa-gcadacfb78",
@@ -891,11 +967,11 @@
           "version": "1.106.7-t6e0a772fa-gcadacfb78",
           "releasedAt": "2026-12-17T14:47:04Z",
           "sizeBytes": 107919953,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 5
+      "starsDelta7d": 6
     },
     {
       "canonicalId": "android:com.celzero.bravedns",
@@ -910,8 +986,11 @@
       "category": "proxy",
       "featured": false,
       "isOfficial": true,
-      "stars": 6207,
-      "heatScore": 61.58,
+      "stars": 6208,
+      "heatScore": 61.84,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-24T21:09:36Z",
       "updatedAt": "2026-12-24T21:09:36Z",
       "latestVersion": "0.5.9",
@@ -926,11 +1005,11 @@
           "version": "0.5.9",
           "releasedAt": "2026-12-24T21:09:36Z",
           "sizeBytes": 32801623,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 0
+      "starsDelta7d": 1
     },
     {
       "canonicalId": "android:org.adaway",
@@ -945,8 +1024,11 @@
       "category": "proxy",
       "featured": false,
       "isOfficial": true,
-      "stars": 9789,
-      "heatScore": 1.73,
+      "stars": 9788,
+      "heatScore": 1.71,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2024-10-27T14:19:54Z",
       "updatedAt": "2024-10-27T14:19:54Z",
       "latestVersion": "6.1.4",
@@ -961,11 +1043,11 @@
           "version": "6.1.4",
           "releasedAt": "2024-10-27T14:19:54Z",
           "sizeBytes": 13955875,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 1
+      "starsDelta7d": 0
     },
     {
       "canonicalId": "android:com.x8bit.bitwarden",
@@ -980,8 +1062,11 @@
       "category": "tool",
       "featured": true,
       "isOfficial": true,
-      "stars": 9868,
-      "heatScore": 60.36,
+      "stars": 9869,
+      "heatScore": 61.39,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-11T13:41:33Z",
       "updatedAt": "2026-12-11T13:41:33Z",
       "latestVersion": "2026.12.0-bwpm",
@@ -996,11 +1081,11 @@
           "version": "2026.12.0-bwpm",
           "releasedAt": "2026-12-11T13:41:33Z",
           "sizeBytes": 100464191,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 3
+      "starsDelta7d": 4
     },
     {
       "canonicalId": "android:com.kunzisoft.keepass.free",
@@ -1015,8 +1100,11 @@
       "category": "tool",
       "featured": false,
       "isOfficial": true,
-      "stars": 8004,
-      "heatScore": 61.77,
+      "stars": 8005,
+      "heatScore": 62.6,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-24T16:43:13Z",
       "updatedAt": "2026-12-24T16:43:13Z",
       "latestVersion": "4.6.3",
@@ -1031,11 +1119,11 @@
           "version": "4.6.3",
           "releasedAt": "2026-12-24T16:43:13Z",
           "sizeBytes": 16381366,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 2
+      "starsDelta7d": 3
     },
     {
       "canonicalId": "android:com.beemdevelopment.aegis",
@@ -1051,7 +1139,10 @@
       "featured": false,
       "isOfficial": true,
       "stars": 13962,
-      "heatScore": 39.2,
+      "heatScore": 39.19,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-09-06T10:31:12Z",
       "updatedAt": "2026-09-06T10:31:12Z",
       "latestVersion": "3.4.3",
@@ -1066,7 +1157,7 @@
           "version": "3.4.3",
           "releasedAt": "2026-09-06T10:31:12Z",
           "sizeBytes": 6881897,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -1085,7 +1176,10 @@
       "category": "tool",
       "featured": false,
       "isOfficial": true,
-      "heatScore": 34.6,
+      "heatScore": 34.56,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-28T12:04:16Z",
       "updatedAt": "2026-12-28T12:04:16Z",
       "latestVersion": "photos-v1.3.73",
@@ -1100,7 +1194,7 @@
           "version": "photos-v1.3.73",
           "releasedAt": "2026-12-28T12:04:16Z",
           "sizeBytes": 336976712,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ]
@@ -1118,7 +1212,10 @@
       "category": "tool",
       "featured": false,
       "isOfficial": true,
-      "heatScore": 29.71,
+      "heatScore": 29.62,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-15T13:24:38Z",
       "updatedAt": "2026-12-15T13:24:38Z",
       "latestVersion": "2.2.0.2",
@@ -1133,7 +1230,7 @@
           "version": "2.2.0.2",
           "releasedAt": "2026-12-15T13:24:38Z",
           "sizeBytes": 19319025,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ]
@@ -1152,7 +1249,10 @@
       "featured": false,
       "isOfficial": true,
       "stars": 9911,
-      "heatScore": 39.25,
+      "heatScore": 39.23,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-09-20T06:28:21Z",
       "updatedAt": "2026-09-20T06:28:21Z",
       "latestVersion": "1.7.5",
@@ -1167,7 +1267,7 @@
           "version": "1.7.5",
           "releasedAt": "2026-09-20T06:28:21Z",
           "sizeBytes": 10944578,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -1186,8 +1286,11 @@
       "category": "tool",
       "featured": true,
       "isOfficial": true,
-      "stars": 68130,
-      "heatScore": 3.4,
+      "stars": 68142,
+      "heatScore": 3.48,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2025-05-22T22:47:26Z",
       "updatedAt": "2025-05-22T22:47:26Z",
       "latestVersion": "0.118.3",
@@ -1202,11 +1305,12 @@
           "version": "0.118.3",
           "releasedAt": "2025-05-22T22:47:26Z",
           "sizeBytes": 35106607,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 19
+      "starsDelta7d": 31,
+      "radarBadge": "rising"
     },
     {
       "canonicalId": "android:moe.shizuku.privileged.api",
@@ -1221,8 +1325,11 @@
       "category": "tool",
       "featured": true,
       "isOfficial": true,
-      "stars": 38166,
-      "heatScore": 3.35,
+      "stars": 38183,
+      "heatScore": 3.43,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2025-05-25T13:19:47Z",
       "updatedAt": "2025-05-25T13:19:47Z",
       "latestVersion": "13.6.0",
@@ -1237,11 +1344,11 @@
           "version": "13.6.0",
           "releasedAt": "2025-05-25T13:19:47Z",
           "sizeBytes": 2571773,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 31,
+      "starsDelta7d": 48,
       "radarBadge": "rising"
     },
     {
@@ -1257,8 +1364,11 @@
       "category": "tool",
       "featured": false,
       "isOfficial": true,
-      "stars": 10099,
-      "heatScore": 38.26,
+      "stars": 10103,
+      "heatScore": 42.2,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-09-04T11:52:33Z",
       "updatedAt": "2026-09-04T11:52:33Z",
       "latestVersion": "4.1.1",
@@ -1273,11 +1383,11 @@
           "version": "4.1.1",
           "releasedAt": "2026-09-04T11:52:33Z",
           "sizeBytes": 28270163,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 1
+      "starsDelta7d": 5
     },
     {
       "canonicalId": "android:eu.darken.sdmse",
@@ -1292,8 +1402,11 @@
       "category": "tool",
       "featured": false,
       "isOfficial": true,
-      "stars": 8873,
-      "heatScore": 58.55,
+      "stars": 8876,
+      "heatScore": 61.72,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-11T22:31:07Z",
       "updatedAt": "2026-12-11T22:31:07Z",
       "latestVersion": "2.3.0-rc0",
@@ -1308,11 +1421,11 @@
           "version": "2.3.0-rc0",
           "releasedAt": "2026-12-11T22:31:07Z",
           "sizeBytes": 18359855,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 2
+      "starsDelta7d": 5
     },
     {
       "canonicalId": "android:com.aistra.hail",
@@ -1327,8 +1440,11 @@
       "category": "tool",
       "featured": false,
       "isOfficial": true,
-      "stars": 7968,
-      "heatScore": 42.24,
+      "stars": 7970,
+      "heatScore": 42.68,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-08-26T07:23:01Z",
       "updatedAt": "2026-08-26T07:23:01Z",
       "latestVersion": "1.11.0",
@@ -1343,11 +1459,11 @@
           "version": "1.11.0",
           "releasedAt": "2026-08-26T07:23:01Z",
           "sizeBytes": 5760575,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 9
+      "starsDelta7d": 11
     },
     {
       "canonicalId": "android:org.breezyweather",
@@ -1362,8 +1478,11 @@
       "category": "tool",
       "featured": false,
       "isOfficial": true,
-      "stars": 12595,
-      "heatScore": 66.6,
+      "stars": 12598,
+      "heatScore": 67.3,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-16T13:27:25Z",
       "updatedAt": "2026-12-16T13:27:25Z",
       "latestVersion": "6.2.3",
@@ -1378,11 +1497,11 @@
           "version": "6.2.3",
           "releasedAt": "2026-12-16T13:27:25Z",
           "sizeBytes": 15850727,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 7
+      "starsDelta7d": 10
     },
     {
       "canonicalId": "android:app.organicmaps",
@@ -1397,8 +1516,11 @@
       "category": "tool",
       "featured": true,
       "isOfficial": true,
-      "stars": 16494,
-      "heatScore": 72.93,
+      "stars": 16493,
+      "heatScore": 72.58,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-26T12:13:08Z",
       "updatedAt": "2026-12-26T12:13:08Z",
       "latestVersion": "2026.12.26-2-android",
@@ -1413,11 +1535,11 @@
           "version": "2026.12.26-2-android",
           "releasedAt": "2026-12-26T12:13:08Z",
           "sizeBytes": 66138957,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 8
+      "starsDelta7d": 7
     },
     {
       "canonicalId": "android:net.osmand",
@@ -1446,7 +1568,7 @@
           "releaseUrl": "https://github.com/osmandapp/OsmAnd/releases/tag/2.0.0",
           "version": "2.0.0",
           "releasedAt": "2019-10-15T09:45:30Z",
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -1465,7 +1587,10 @@
       "category": "tool",
       "featured": false,
       "isOfficial": true,
-      "heatScore": 8.54,
+      "heatScore": 8.53,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-09-15T11:51:14Z",
       "updatedAt": "2026-09-15T11:51:14Z",
       "latestVersion": "153.0.8010.37-11507ac1061b5ea227806f5e84db5a57df6ccf6a",
@@ -1480,7 +1605,7 @@
           "version": "153.0.8010.37-11507ac1061b5ea227806f5e84db5a57df6ccf6a",
           "releasedAt": "2026-09-15T11:51:14Z",
           "sizeBytes": 323809949,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ]
@@ -1499,7 +1624,10 @@
       "featured": false,
       "isOfficial": true,
       "stars": 15126,
-      "heatScore": 54.68,
+      "heatScore": 54.61,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-11-30T17:48:42Z",
       "updatedAt": "2026-11-30T17:48:42Z",
       "latestVersion": "3.4.18-android",
@@ -1514,7 +1642,7 @@
           "version": "3.4.18-android",
           "releasedAt": "2026-11-30T17:48:42Z",
           "sizeBytes": 42754004,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -1534,7 +1662,12 @@
       "featured": false,
       "isOfficial": true,
       "stars": 57872,
-      "heatScore": 73.21,
+      "heatScore": 73.13,
+      "supportedPlatforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
       "versionDate": "2026-12-20T20:51:45Z",
       "updatedAt": "2026-12-20T20:51:45Z",
       "latestVersion": "3.7.27",
@@ -1548,7 +1681,7 @@
           "releaseUrl": "https://github.com/laurent22/joplin/releases/tag/v3.7.27",
           "version": "3.7.27",
           "releasedAt": "2026-12-20T20:51:45Z",
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -1567,8 +1700,11 @@
       "category": "tool",
       "featured": false,
       "isOfficial": true,
-      "stars": 3433,
-      "heatScore": 1.12,
+      "stars": 3435,
+      "heatScore": 1.21,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2024-01-24T09:01:27Z",
       "updatedAt": "2024-01-24T09:01:27Z",
       "latestVersion": "1.18.0",
@@ -1583,11 +1719,11 @@
           "version": "1.18.0",
           "releasedAt": "2024-01-24T09:01:27Z",
           "sizeBytes": 12688611,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 2
+      "starsDelta7d": 4
     },
     {
       "canonicalId": "android:com.looker.droidify",
@@ -1603,7 +1739,10 @@
       "featured": false,
       "isOfficial": true,
       "stars": 7984,
-      "heatScore": 68.93,
+      "heatScore": 68.87,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-26T06:19:24Z",
       "updatedAt": "2026-12-26T06:19:24Z",
       "latestVersion": "0.7.9",
@@ -1618,7 +1757,7 @@
           "version": "0.7.9",
           "releasedAt": "2026-12-26T06:19:24Z",
           "sizeBytes": 6034443,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -1637,8 +1776,11 @@
       "category": "tool",
       "featured": false,
       "isOfficial": true,
-      "stars": 5934,
-      "heatScore": 41.98,
+      "stars": 5936,
+      "heatScore": 44.22,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-10-23T00:58:55Z",
       "updatedAt": "2026-10-23T00:58:55Z",
       "latestVersion": "1.3.3",
@@ -1653,11 +1795,11 @@
           "version": "1.3.3",
           "releasedAt": "2026-10-23T00:58:55Z",
           "sizeBytes": 5971935,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 3
+      "starsDelta7d": 5
     },
     {
       "canonicalId": "android:com.limelight",
@@ -1672,8 +1814,11 @@
       "category": "game",
       "featured": false,
       "isOfficial": true,
-      "stars": 7955,
-      "heatScore": 41.69,
+      "stars": 7960,
+      "heatScore": 42.85,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-09-12T19:28:27Z",
       "updatedAt": "2026-09-12T19:28:27Z",
       "latestVersion": "12.2",
@@ -1688,11 +1833,11 @@
           "version": "12.2",
           "releasedAt": "2026-09-12T19:28:27Z",
           "sizeBytes": 11137885,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 7
+      "starsDelta7d": 12
     },
     {
       "canonicalId": "android:org.ppsspp.ppsspp",
@@ -1707,8 +1852,12 @@
       "category": "game",
       "featured": true,
       "isOfficial": true,
-      "stars": 15423,
-      "heatScore": 68.18,
+      "stars": 15425,
+      "heatScore": 68.58,
+      "supportedPlatforms": [
+        "ios",
+        "linux"
+      ],
       "versionDate": "2026-12-22T18:07:30Z",
       "updatedAt": "2026-12-22T18:07:30Z",
       "latestVersion": "2.0.2",
@@ -1722,11 +1871,11 @@
           "releaseUrl": "https://github.com/hrydgard/ppsspp/releases/tag/v2.0.2",
           "version": "2.0.2",
           "releasedAt": "2026-12-22T18:07:30Z",
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 8
+      "starsDelta7d": 10
     },
     {
       "canonicalId": "android:org.dolphinemu.dolphinemu",
@@ -1740,8 +1889,8 @@
       "category": "game",
       "featured": false,
       "isOfficial": true,
-      "stars": 16039,
-      "heatScore": 72.13,
+      "stars": 16043,
+      "heatScore": 72.97,
       "versionDate": "2026-12-28T06:09:12Z",
       "updatedAt": "2026-12-28T06:09:12Z",
       "minOsVersion": "8.0",
@@ -1753,11 +1902,11 @@
           "url": "https://github.com/dolphin-emu/dolphin/releases",
           "releaseUrl": "https://github.com/dolphin-emu/dolphin/releases",
           "releasedAt": "2026-12-28T06:09:12Z",
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 8
+      "starsDelta7d": 12
     },
     {
       "canonicalId": "android:com.swordfish.lemuroid",
@@ -1774,6 +1923,9 @@
       "isOfficial": true,
       "stars": 4645,
       "heatScore": 30,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-04-21T08:52:05Z",
       "updatedAt": "2026-04-21T08:52:05Z",
       "latestVersion": "1.17.0",
@@ -1788,7 +1940,7 @@
           "version": "1.17.0",
           "releasedAt": "2026-04-21T08:52:05Z",
           "sizeBytes": 11985230,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -1807,8 +1959,8 @@
       "category": "game",
       "featured": false,
       "isOfficial": true,
-      "stars": 30265,
-      "heatScore": 67.37,
+      "stars": 30271,
+      "heatScore": 71.91,
       "versionDate": "2026-12-21T23:21:02Z",
       "updatedAt": "2026-12-21T23:21:02Z",
       "latestVersion": "160.9",
@@ -1822,11 +1974,11 @@
           "releaseUrl": "https://github.com/Anuken/Mindustry/releases/tag/v160.9",
           "version": "160.9",
           "releasedAt": "2026-12-21T23:21:02Z",
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
-      "starsDelta7d": 0
+      "starsDelta7d": 6
     },
     {
       "canonicalId": "android:com.shatteredpixel.shatteredpixeldungeon",
@@ -1841,8 +1993,11 @@
       "category": "game",
       "featured": false,
       "isOfficial": true,
-      "stars": 7024,
-      "heatScore": 57,
+      "stars": 7026,
+      "heatScore": 56.92,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-12-17T05:00:09Z",
       "updatedAt": "2026-12-17T05:00:09Z",
       "latestVersion": "4.0.4",
@@ -1857,7 +2012,7 @@
           "version": "4.0.4",
           "releasedAt": "2026-12-17T05:00:09Z",
           "sizeBytes": 30575830,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -1877,7 +2032,7 @@
       "featured": false,
       "isOfficial": true,
       "stars": 2952,
-      "heatScore": 36.64,
+      "heatScore": 36.62,
       "versionDate": "2026-10-11T18:04:33Z",
       "updatedAt": "2026-10-11T18:04:33Z",
       "latestVersion": "2026.4.0",
@@ -1891,7 +2046,7 @@
           "releaseUrl": "https://github.com/scummvm/scummvm/releases/tag/v2026.4.0",
           "version": "2026.4.0",
           "releasedAt": "2026-10-11T18:04:33Z",
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
@@ -1912,6 +2067,9 @@
       "isOfficial": true,
       "stars": 2035,
       "heatScore": 24.92,
+      "supportedPlatforms": [
+        "android"
+      ],
       "versionDate": "2026-01-15T22:26:35Z",
       "updatedAt": "2026-01-15T22:26:35Z",
       "latestVersion": "1.5.0",
@@ -1926,7 +2084,7 @@
           "version": "1.5.0",
           "releasedAt": "2026-01-15T22:26:35Z",
           "sizeBytes": 17912484,
-          "lastCheckedAt": "2026-12-29T01:51:50.885Z",
+          "lastCheckedAt": "2026-12-29T05:59:22.535Z",
           "status": "ok"
         }
       ],
