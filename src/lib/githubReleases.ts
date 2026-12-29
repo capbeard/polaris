@@ -1,6 +1,6 @@
 import type { AppEntry, Channel, FavoriteRecord } from '@/types/contract';
 import { compareVersions } from './mirror';
-import { getGitHubToken } from './storage';
+import { getEffectiveGitHubToken } from './storage';
 import { sanitizeHttpsUrl, sanitizeSourceUrl } from './url';
 
 export const ETAG_CACHE_KEY = 'polaris:gh-etag-cache:v2';
@@ -297,7 +297,7 @@ export async function fetchGitHubHistoryReleases(
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     const headers: Record<string, string> = { Accept: 'application/vnd.github+json' };
-    const token = getGitHubToken();
+    const token = getEffectiveGitHubToken();
     if (token) headers.Authorization = `Bearer ${token}`;
     const res = await fetch(`https://api.github.com/repos/${normKey}/releases?per_page=5`, {
       signal: controller.signal,
@@ -384,7 +384,7 @@ export async function fetchLatestGitHubReleaseBody(
   const timer = setTimeout(() => controller.abort(), RELEASE_BODY_TIMEOUT_MS);
   try {
     const headers: Record<string, string> = { Accept: 'application/vnd.github+json' };
-    const token = getGitHubToken();
+    const token = getEffectiveGitHubToken();
     if (token) headers.Authorization = `Bearer ${token}`;
     const endpoint = cleanTag
       ? `https://api.github.com/repos/${normKey}/releases/tags/${encodeURIComponent(cleanTag)}`
@@ -720,7 +720,7 @@ export async function checkFavoritesLiveUpdates(
     };
   }
 
-  const token = getGitHubToken();
+  const token = getEffectiveGitHubToken();
   const nextCache: Record<string, LiveReleaseInfo> = { ...existingCache };
   let cursor = 0;
   let checkedCount = 0;

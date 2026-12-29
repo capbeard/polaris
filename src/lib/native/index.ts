@@ -21,19 +21,24 @@ export { openInLcSignWithFallback } from './lcsign';
 export {
   IOS_SIGNERS,
   buildSignerUrl,
+  formatCustomSignerShortLabel,
+  getAvailableSigners,
   getSignerById,
-  openInSignerWithFallback
+  openInSignerWithFallback,
+  sanitizeCustomSigner,
+  validateCustomSignerTemplate
 } from './signers';
-export type { IosSignerDef, OpenSignerOptions } from './signers';
+export type {
+  CustomSignerTemplateValidation,
+  IosSignerDef,
+  OpenSignerOptions
+} from './signers';
 export {
-  checkFavoriteUpdatesAndNotify,
-  getLocalNotifySummary,
   initLocalNotifications,
   recordSignerLaunchAndScheduleResignReminder,
   requestLocalNotifyPermission,
   syncResignReminderSchedule
 } from './notifications';
-export type { UpdateCheckResult } from './notifications';
 export { initOfflineBanner } from './offlineBanner';
 export {
   NETWORK_STATE_EVENT,

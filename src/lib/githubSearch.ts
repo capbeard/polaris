@@ -6,7 +6,7 @@ import {
   pickBestReleaseAssetClient
 } from './githubReleases';
 import { getPrimaryEnglishIntentTerm } from './searchSynonyms';
-import { getGitHubToken } from './storage';
+import { getEffectiveGitHubToken } from './storage';
 import { sanitizeAvatarSrc, sanitizeHttpsUrl } from './url';
 
 export type GitHubSearchMode = 'ios' | 'android';
@@ -276,7 +276,7 @@ function writeCache(cacheId: string, items: GitHubRepoHit[]): void {
 async function fetchWithTimeout(url: string, timeoutMs = 6500): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const token = getGitHubToken();
+  const token = getEffectiveGitHubToken();
   const headers: Record<string, string> = { Accept: 'application/vnd.github+json' };
   if (token) headers.Authorization = `Bearer ${token}`;
   try {

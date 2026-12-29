@@ -26,8 +26,8 @@ import {
   isPrereleaseVersion
 } from '@/lib/mirror';
 import {
-  IOS_SIGNERS,
   buildSignerUrl,
+  getAvailableSigners,
   getSignerById,
   isNativeApp,
   openInSignerWithFallback,
@@ -304,14 +304,15 @@ export default function UpdatableAppRow({
   const mirroredAction = actionBaseUrl ? applyMirrorUrl(actionBaseUrl, prefs, siteConfig) : null;
   const copyTargetUrl = mirroredAction?.url || fallbackPageUrl;
 
-  const activeSigner = getSignerById(getLastUsedSigner(prefs));
+  const availableSigners = getAvailableSigners(prefs.customSigner);
+  const activeSigner = getSignerById(getLastUsedSigner(prefs), prefs.customSigner);
   const ipaFileName =
     isIosIpa && mirroredAction
       ? extractFileNameFromUrl(mirroredAction.originalUrl, app.name, '.ipa')
       : '';
   const signerHref =
     isIosIpa && mirroredAction
-      ? buildSignerUrl(activeSigner.id, mirroredAction.url, ipaFileName)
+      ? buildSignerUrl(activeSigner.id, mirroredAction.url, ipaFileName, prefs.customSigner)
       : null;
 
   const rawVersion = app.latestVersion || primary?.version || '';
@@ -352,6 +353,7 @@ export default function UpdatableAppRow({
       signerId,
       ipaUrl: targetUrl,
       fileName: targetName,
+      customSigner: prefs.customSigner,
       onOpened: () => {
         recordSignerLaunchAndScheduleResignReminder();
         if (!customIpaUrl) handleRecordDownload(true);
@@ -371,7 +373,7 @@ export default function UpdatableAppRow({
     }
     const rect = splitBtnRef.current?.getBoundingClientRect();
     if (rect && typeof window !== 'undefined') {
-      const estHeight = isIosIpa ? 276 : 112;
+      const estHeight = isIosIpa ? availableSigners.length * 36 + 100 : 112;
       const flipUp = rect.bottom + estHeight > window.innerHeight - 88 && rect.top > estHeight;
       const right = Math.max(12, window.innerWidth - rect.right);
       const top = flipUp ? rect.top - 6 : rect.bottom + 6;
@@ -445,7 +447,7 @@ export default function UpdatableAppRow({
 
   return (
     <>
-      <div style={{ borderColor: 'var(--polaris-border)' }}>
+      <div className="polaris-updatable-item">
         {/* 紧凑默认行（约 66px）：图标 + 应用名（置顶黄钉）+ 旧版 → 新版 · 相对时间 + [更新 | ▾] */}
         <div
           aria-expanded={expanded}
@@ -953,7 +955,7 @@ export default function UpdatableAppRow({
                   >
                     选择安装器打开新版
                   </div>
-                  {IOS_SIGNERS.map((signer) => {
+                  {availableSigners.map((signer) => {
                     const isCurrent = signer.id === activeSigner.id;
                     return (
                       <button

@@ -40,7 +40,6 @@ import {
   checkNativeAppUpdate,
   formatCacheTimestamp,
   getCachedAppUpdateState,
-  getLocalNotifySummary,
   getNativeCapabilities,
   getSignerById,
   isNativeApp,
@@ -60,20 +59,29 @@ import {
   clearGitHubToken,
   disconnectGistSyncLocal,
   exportBackupJson,
+  getEffectiveGitHubToken,
   getGistSyncMeta,
   getGistSyncToken,
   getGitHubToken,
+  getGitHubTokenSource,
   getPrefs,
   importBackupJson,
   savePrefs,
   setGitHubToken,
   setLastUsedSigner,
-  type GistSyncMeta
+  type GistSyncMeta,
+  type GitHubTokenSource
 } from '@/lib/storage';
 import { formatRelativeTime } from '@/lib/time';
 import { sanitizeHttpsUrl } from '@/lib/url';
 import { APP_VERSION } from '@/lib/version';
-import type { Platform, SiteConfig, ThemeMode, UserPrefs } from '@/types/contract';
+import type {
+  CustomSignerConfig,
+  Platform,
+  SiteConfig,
+  ThemeMode,
+  UserPrefs
+} from '@/types/contract';
 import SignerPickerModal from './apps/SignerPickerModal';
 
 const ExportBackupModal = lazy(() =>
@@ -117,6 +125,7 @@ export default function SettingsPanel() {
   });
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [hasGhToken, setHasGhToken] = useState<boolean>(() => Boolean(getGitHubToken()));
+  const [tokenSource, setTokenSource] = useState<GitHubTokenSource>(() => getGitHubTokenSource());
   const [ghTokenInput, setGhTokenInput] = useState<string>(() => getGitHubToken());
   const [tokenCheckState, setTokenCheckState] = useState<
     'idle' | 'checking' | 'verified' | 'invalid' | 'unverified'
@@ -127,7 +136,6 @@ export default function SettingsPanel() {
     text: string;
   } | null>(null);
   const [hasLocalNotifyCap, setHasLocalNotifyCap] = useState(false);
-  const [lastNotifyCheckAt, setLastNotifyCheckAt] = useState<string | null>(null);
   const [hasGistSync, setHasGistSync] = useState<boolean>(() => Boolean(getGistSyncToken()));
   const [gistSyncMeta, setGistSyncMeta] = useState<GistSyncMeta | null>(() => getGistSyncMeta());
   const [gistTokenInput, setGistTokenInput] = useState('');
@@ -153,8 +161,19 @@ export default function SettingsPanel() {
 
   const syncAll = useCallback(() => {
     setPrefs(getPrefs());
-    setHasGhToken(Boolean(getGitHubToken()));
-    setHasGistSync(Boolean(getGistSyncToken()));
+    const nextHasGh = Boolean(getGitHubToken());
+    const nextHasGist = Boolean(getGistSyncToken());
+    const nextSource = getGitHubTokenSource();
+    setHasGhToken(nextHasGh);
+    setHasGistSync(nextHasGist);
+    setTokenSource((prevSource) => {
+      if (prevSource !== nextSource) {
+        setTokenCheckState('idle');
+        setTokenQuota(null);
+        setTokenFeedback(null);
+      }
+      return nextSource;
+    });
     setGistSyncMeta(getGistSyncMeta());
   }, []);
 
@@ -201,9 +220,6 @@ export default function SettingsPanel() {
 
     const caps = getNativeCapabilities();
     setHasLocalNotifyCap(caps.isNative && caps.localNotifications);
-    if (caps.isNative && caps.localNotifications) {
-      setLastNotifyCheckAt(getLocalNotifySummary().lastCheckAt);
-    }
     try {
       const sub = new URLSearchParams(window.location.search).get('submenu');
       if (sub === 'backup') {
@@ -336,6 +352,12 @@ export default function SettingsPanel() {
       if (res.ok) {
         setGistTokenInput('');
         setHasGistSync(true);
+        setTokenSource(getGitHubTokenSource());
+        if (!getGitHubToken()) {
+          setTokenCheckState('idle');
+          setTokenQuota(null);
+          setTokenFeedback(null);
+        }
         setGistSyncMeta(res.meta ?? getGistSyncMeta());
         setGistFeedback({ kind: 'ok', text: res.message });
         triggerHaptic('medium');
@@ -376,6 +398,12 @@ export default function SettingsPanel() {
   const handleDisconnectGistSync = () => {
     disconnectGistSyncLocal();
     setHasGistSync(false);
+    setTokenSource(getGitHubTokenSource());
+    if (!getGitHubToken()) {
+      setTokenCheckState('idle');
+      setTokenQuota(null);
+      setTokenFeedback(null);
+    }
     setGistSyncMeta(null);
     setGistTokenInput('');
     setGistFeedback(null);
@@ -440,6 +468,7 @@ export default function SettingsPanel() {
         if (mode === 'save') {
           clearGitHubToken();
           setHasGhToken(false);
+          setTokenSource(getGitHubTokenSource());
           setTokenCheckState('idle');
           setTokenQuota(null);
           setTokenFeedback(null);
@@ -456,6 +485,7 @@ export default function SettingsPanel() {
         if (mode === 'save') {
           setGitHubToken(trimmed);
           setHasGhToken(true);
+          setTokenSource(getGitHubTokenSource());
           triggerHaptic('medium');
         }
         setTokenCheckState('verified');
@@ -490,6 +520,7 @@ export default function SettingsPanel() {
       if (mode === 'save') {
         setGitHubToken(trimmed);
         setHasGhToken(true);
+        setTokenSource(getGitHubTokenSource());
       }
       setTokenCheckState('unverified');
       setTokenQuota(null);
@@ -509,7 +540,7 @@ export default function SettingsPanel() {
   }, [advancedOpen, hasGhToken, tokenCheckState, checkTokenQuota]);
 
   const mirrorStatusText = getMirrorRuntimeLabel(prefs, siteConfig, mirrorTesting);
-  const activeSigner = getSignerById(prefs.defaultSigner || 'lcsign');
+  const activeSigner = getSignerById(prefs.defaultSigner || 'lcsign', prefs.customSigner);
   const safeRepoUrl = sanitizeHttpsUrl(siteConfig.repoUrl || STATIC_SITE_CONFIG.repoUrl);
   const safeTelegramGroupUrl = sanitizeHttpsUrl(
     siteConfig.telegramGroupUrl || STATIC_SITE_CONFIG.telegramGroupUrl
@@ -738,30 +769,26 @@ export default function SettingsPanel() {
           </div>
         </div>
 
-        {hasLocalNotifyCap && (() => {
-          const notifyEnabledCount =
-            (prefs.localUpdateNotifyEnabled ? 1 : 0) + (prefs.resignReminderEnabled ? 1 : 0);
-          return (
-            <button
-              type="button"
-              onClick={() => setActiveSubmenu('notifications')}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left"
-              style={{ borderColor: 'var(--polaris-border)' }}
+        {hasLocalNotifyCap && (
+          <button
+            type="button"
+            onClick={() => setActiveSubmenu('notifications')}
+            className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left"
+            style={{ borderColor: 'var(--polaris-border)' }}
+          >
+            <span className="inline-flex items-center gap-2.5 min-w-0">
+              <Bell size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+              <span className="font-medium text-sm">通知与提醒</span>
+            </span>
+            <span
+              className="inline-flex items-center gap-1.5 shrink-0 polaris-num"
+              style={{ color: 'var(--polaris-muted)' }}
             >
-              <span className="inline-flex items-center gap-2.5 min-w-0">
-                <Bell size={15} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-                <span className="font-medium text-sm">通知与提醒</span>
-              </span>
-              <span
-                className="inline-flex items-center gap-1.5 shrink-0 polaris-num"
-                style={{ color: 'var(--polaris-muted)' }}
-              >
-                <span>{notifyEnabledCount > 0 ? `已开启 ${notifyEnabledCount} 项` : '未开启'}</span>
-                <ChevronRight size={14} />
-              </span>
-            </button>
-          );
-        })()}
+              <span>{prefs.resignReminderEnabled ? '已开启' : '未开启'}</span>
+              <ChevronRight size={14} />
+            </span>
+          </button>
+        )}
       </section>
 
       {/* 第 2 组（数据与进阶）：云端同步（GitHub Gist） -> 备份与恢复 -> 进阶（GitHub Token） */}
@@ -830,18 +857,24 @@ export default function SettingsPanel() {
               <span className="font-medium text-sm">进阶</span>
             </span>
             <span className="inline-flex items-center gap-1.5 shrink-0 polaris-num" style={{ color: 'var(--polaris-muted)' }}>
-              <span>
-                {!hasGhToken
+              <span
+                style={tokenSource === 'gist' && tokenCheckState !== 'invalid' ? { color: 'var(--polaris-gold)' } : undefined}
+              >
+                {tokenSource === 'none'
                   ? '60 次/时'
                   : tokenCheckState === 'checking'
                     ? '验证中…'
-                    : tokenCheckState === 'verified' && tokenQuota
-                      ? `剩余 ${tokenQuota.remaining.toLocaleString()} / ${tokenQuota.limit.toLocaleString()}`
-                      : tokenCheckState === 'invalid'
-                        ? '已失效'
-                        : tokenCheckState === 'unverified'
-                          ? '已存（待验证）'
-                          : '已配置'}
+                    : tokenCheckState === 'invalid'
+                      ? '已失效'
+                      : tokenSource === 'gist'
+                        ? tokenCheckState === 'verified' && tokenQuota
+                          ? `已复用 · 剩余 ${tokenQuota.remaining.toLocaleString()}`
+                          : '已复用同步令牌 · 5,000 次/时'
+                        : tokenCheckState === 'verified' && tokenQuota
+                          ? `剩余 ${tokenQuota.remaining.toLocaleString()} / ${tokenQuota.limit.toLocaleString()}`
+                          : tokenCheckState === 'unverified'
+                            ? '已存（待验证）'
+                            : '已配置'}
               </span>
               {advancedOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </span>
@@ -856,10 +889,20 @@ export default function SettingsPanel() {
                 <div className="font-medium" style={{ color: 'var(--polaris-text)' }}>
                   GitHub Personal Access Token（仅存当前设备本地）
                 </div>
+                {tokenSource === 'gist' && (
+                  <p
+                    className="text-[11px] leading-relaxed font-medium"
+                    style={{ color: 'var(--polaris-gold)' }}
+                  >
+                    已复用同步令牌 · 5,000 次/时
+                  </p>
+                )}
                 <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
-                  {hasGhToken && tokenCheckState === 'verified' && tokenQuota
-                    ? `当前真实剩余额度：${tokenQuota.remaining.toLocaleString()} / ${tokenQuota.limit.toLocaleString()} 次/小时（仅存当前设备本地，不随备份导出）。`
-                    : '可选配置，仅存当前设备本地（不随备份导出、不经任何服务器）。保存时将真实请求 GitHub 接口校验额度。'}
+                  {tokenSource === 'gist'
+                    ? '当前公开 API 请求已自动复用云端同步令牌（不会回填明文）；如需独立只读令牌，可在下方单独保存覆盖。'
+                    : hasGhToken && tokenCheckState === 'verified' && tokenQuota
+                      ? `当前真实剩余额度：${tokenQuota.remaining.toLocaleString()} / ${tokenQuota.limit.toLocaleString()} 次/小时（仅存当前设备本地，不随备份导出）。`
+                      : '可选配置，仅存当前设备本地（不随备份导出、不经任何服务器）。保存时将真实请求 GitHub 接口校验额度。'}
                 </p>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 text-[11px]">
                   <a
@@ -906,43 +949,49 @@ export default function SettingsPanel() {
                 >
                   {tokenCheckState === 'checking' ? '验证中' : '保存'}
                 </button>
+                {tokenSource !== 'none' && (
+                  <button
+                    type="button"
+                    disabled={tokenCheckState === 'checking'}
+                    onClick={() => void checkTokenQuota(getEffectiveGitHubToken(), 'test')}
+                    className="shrink-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium disabled:opacity-60 polaris-btn-press"
+                    style={{
+                      backgroundColor: 'var(--polaris-surface)',
+                      borderColor: 'var(--polaris-border)',
+                      color: 'var(--polaris-text)'
+                    }}
+                  >
+                    测试
+                  </button>
+                )}
                 {hasGhToken && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={tokenCheckState === 'checking'}
-                      onClick={() => void checkTokenQuota(getGitHubToken(), 'test')}
-                      className="shrink-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium disabled:opacity-60 polaris-btn-press"
-                      style={{
-                        backgroundColor: 'var(--polaris-surface)',
-                        borderColor: 'var(--polaris-border)',
-                        color: 'var(--polaris-text)'
-                      }}
-                    >
-                      测试
-                    </button>
-                    <button
-                      type="button"
-                      disabled={tokenCheckState === 'checking'}
-                      onClick={() => {
-                        clearGitHubToken();
-                        setGhTokenInput('');
-                        setHasGhToken(false);
-                        setTokenCheckState('idle');
-                        setTokenQuota(null);
-                        setTokenFeedback(null);
-                        showToast('已清除本地 GitHub Token');
-                      }}
-                      className="shrink-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium disabled:opacity-60"
-                      style={{
-                        backgroundColor: 'var(--polaris-surface)',
-                        borderColor: 'var(--polaris-border)',
-                        color: 'var(--polaris-muted)'
-                      }}
-                    >
-                      清除
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    disabled={tokenCheckState === 'checking'}
+                    onClick={() => {
+                      clearGitHubToken();
+                      const nextSource = getGitHubTokenSource();
+                      setGhTokenInput('');
+                      setHasGhToken(false);
+                      setTokenSource(nextSource);
+                      setTokenCheckState('idle');
+                      setTokenQuota(null);
+                      setTokenFeedback(null);
+                      showToast(
+                        nextSource === 'gist'
+                          ? '已清除独立 Token，当前自动复用同步令牌'
+                          : '已清除本地 GitHub Token'
+                      );
+                    }}
+                    className="shrink-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium disabled:opacity-60"
+                    style={{
+                      backgroundColor: 'var(--polaris-surface)',
+                      borderColor: 'var(--polaris-border)',
+                      color: 'var(--polaris-muted)'
+                    }}
+                  >
+                    清除
+                  </button>
                 )}
               </div>
               {tokenFeedback && (
@@ -1124,69 +1173,13 @@ export default function SettingsPanel() {
 
             {activeSubmenu === 'notifications' && (
               <div
-                className="rounded-2xl border divide-y text-xs overflow-hidden"
+                className="rounded-2xl border text-xs overflow-hidden"
                 style={{
                   backgroundColor: 'var(--polaris-surface)',
                   borderColor: 'var(--polaris-border)'
                 }}
               >
-                <div className="px-3.5 py-3.5" style={{ borderColor: 'var(--polaris-border)' }}>
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-2 text-sm font-medium">
-                        <Bell size={14} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-                        <span>应用更新提醒</span>
-                      </div>
-                      <p
-                        className="text-[11px] pl-[22px] leading-relaxed"
-                        style={{ color: 'var(--polaris-muted)' }}
-                      >
-                        {lastNotifyCheckAt
-                          ? `开启后每日检查收藏应用更新（上次 ${formatCacheTimestamp(lastNotifyCheckAt)}）`
-                          : '开启后每日检查收藏应用更新，同版本不重复打扰'}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-label="应用更新提醒"
-                      aria-checked={Boolean(prefs.localUpdateNotifyEnabled)}
-                      onClick={() => {
-                        void (async () => {
-                          const nextEnabled = !prefs.localUpdateNotifyEnabled;
-                          if (nextEnabled) {
-                            const perm = await requestLocalNotifyPermission();
-                            if (perm === 'denied') {
-                              showToast('未获得系统通知权限，可在 iOS 设置中开启');
-                            }
-                          }
-                          const next = savePrefs({ localUpdateNotifyEnabled: nextEnabled });
-                          setPrefs(next);
-                          triggerHaptic('selection');
-                          showToast(nextEnabled ? '已开启应用更新提醒' : '已关闭应用更新提醒');
-                        })();
-                      }}
-                      className="shrink-0 px-3 py-1 rounded-full border text-[11px] font-semibold transition-colors polaris-btn-press"
-                      style={
-                        prefs.localUpdateNotifyEnabled
-                          ? {
-                              backgroundColor: 'var(--polaris-primary-bg)',
-                              color: 'var(--polaris-primary-fg)',
-                              borderColor: 'var(--polaris-primary-bg)'
-                            }
-                          : {
-                              backgroundColor: 'var(--polaris-card)',
-                              color: 'var(--polaris-muted)',
-                              borderColor: 'var(--polaris-border)'
-                            }
-                      }
-                    >
-                      {prefs.localUpdateNotifyEnabled ? '已开' : '已关'}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="px-3.5 py-3.5" style={{ borderColor: 'var(--polaris-border)' }}>
+                <div className="px-3.5 py-3.5">
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-2 text-sm font-medium">
@@ -1527,12 +1520,28 @@ export default function SettingsPanel() {
         <SignerPickerModal
           mode="settings"
           activeSignerId={activeSigner.id}
+          customSigner={prefs.customSigner}
           onClose={() => setShowSignerPicker(false)}
           onSelect={(chosenId) => {
             savePrefs({ defaultSigner: chosenId });
             setLastUsedSigner(chosenId);
             setShowSignerPicker(false);
-            showToast(`默认签名工具已设为 ${getSignerById(chosenId).name}`);
+            showToast(`默认签名工具已设为 ${getSignerById(chosenId, prefs.customSigner).name}`);
+          }}
+          onSaveCustomSigner={(config: CustomSignerConfig | null) => {
+            const wasCustom = prefs.defaultSigner === 'custom';
+            const next = savePrefs({ customSigner: config });
+            setPrefs(next);
+            triggerHaptic('selection');
+            if (config) {
+              showToast(`已保存自定义安装器：${next.customSigner?.name || '自定义'}`);
+            } else {
+              showToast(
+                wasCustom
+                  ? '已清除自定义安装器，默认签名工具已回退为 LCSign'
+                  : '已清除自定义安装器'
+              );
+            }
           }}
         />
       )}

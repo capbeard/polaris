@@ -45,7 +45,7 @@ const navItems = [
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#090b10" />
+    <meta name="theme-color" content="#000000" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png?v=22" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=22" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=22" />
@@ -126,7 +126,7 @@ const navItems = [
           document.documentElement.style.colorScheme = resolved;
           var themeMeta = document.querySelector('meta[name="theme-color"]');
           if (themeMeta) {
-            themeMeta.setAttribute('content', resolved === 'light' ? '#f2f2f7' : '#090b10');
+            themeMeta.setAttribute('content', resolved === 'light' ? '#f2f2f7' : '#000000');
           }
           document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"], link[rel="apple-touch-icon-precomposed"]').forEach(function (el) {
             var sizes = el.getAttribute('sizes');
@@ -230,6 +230,12 @@ const navItems = [
         aria-hidden="true"
         class="pointer-events-none fixed bottom-0 left-1/2 -translate-x-1/2 z-20 w-full max-w-[480px] lg:max-w-[880px] h-[calc(4.9rem+env(safe-area-inset-bottom))]"
         style="background: linear-gradient(to top, var(--polaris-bg) 52%, transparent 100%);"
+      ></div>
+
+      <!-- 深色模式底部暖金微光氛围层（仅暗色显现，衬托悬浮玻璃厚度，不可交互） -->
+      <div
+        aria-hidden="true"
+        class="polaris-dock-ambient pointer-events-none fixed bottom-0 left-1/2 -translate-x-1/2 z-20 w-full max-w-[460px] h-[calc(6.5rem+env(safe-area-inset-bottom))]"
       ></div>
 
       <!-- 底部左右分体液态玻璃 Dock（左 3 栏胶囊 + 右正圆形搜索按钮，21–22px Apple Hierarchical 双层透叠图标） -->
@@ -404,7 +410,7 @@ const navItems = [
             document.documentElement.style.colorScheme = resolved;
             var themeMeta = document.querySelector('meta[name="theme-color"]');
             if (themeMeta) {
-              themeMeta.setAttribute('content', resolved === 'light' ? '#f2f2f7' : '#090b10');
+              themeMeta.setAttribute('content', resolved === 'light' ? '#f2f2f7' : '#000000');
             }
           } catch (e) {}
         }

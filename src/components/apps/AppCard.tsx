@@ -435,13 +435,13 @@ function AppCard({
   const primaryButtonLabel =
     app.platform === 'android' && !isAndroidApk ? '发布页' : isDirectPackage ? '下载' : '打开';
 
-  const activeSigner = getSignerById(getLastUsedSigner(prefs));
+  const activeSigner = getSignerById(getLastUsedSigner(prefs), prefs.customSigner);
   const ipaFileName = isIosIpa && mirroredAction
     ? extractFileNameFromUrl(mirroredAction.originalUrl, app.name, '.ipa')
     : '';
   const signerHref =
     isIosIpa && mirroredAction
-      ? buildSignerUrl(activeSigner.id, mirroredAction.url, ipaFileName)
+      ? buildSignerUrl(activeSigner.id, mirroredAction.url, ipaFileName, prefs.customSigner)
       : null;
 
   const cancelLongPress = () => {
@@ -462,6 +462,7 @@ function AppCard({
       signerId,
       ipaUrl: targetUrl,
       fileName: targetName,
+      customSigner: prefs.customSigner,
       onOpened: () => {
         recordSignerLaunchAndScheduleResignReminder();
         if (!customIpaUrl) handleRecordDownload(true);
@@ -990,11 +991,7 @@ function AppCard({
               <div className="shrink-0 flex items-center flex-nowrap">
                 {hasSplitSigner && signerHref ? (
                   <div
-                    className="inline-flex items-stretch rounded-full overflow-hidden select-none shrink-0 shadow-sm polaris-btn-press"
-                    style={{
-                      backgroundColor: 'var(--polaris-primary-bg)',
-                      color: 'var(--polaris-primary-fg)'
-                    }}
+                    className="inline-flex items-stretch rounded-full overflow-hidden select-none shrink-0 polaris-card-cta polaris-btn-press"
                   >
                     <a
                       href={signerHref}
@@ -1052,7 +1049,7 @@ function AppCard({
                         setShowSignerPicker(true);
                       }}
                       className="inline-flex items-center justify-center px-1.5 py-1 border-l whitespace-nowrap transition-opacity hover:opacity-85"
-                      style={{ borderColor: 'var(--polaris-primary-divider)' }}
+                      style={{ borderColor: 'var(--polaris-card-cta-divider)' }}
                     >
                       <ChevronDown size={12} />
                     </button>
@@ -1067,13 +1064,9 @@ function AppCard({
                         e.stopPropagation();
                         if (isDirectPackage) handleRecordDownload();
                       }}
-                      className={`inline-flex items-center gap-1 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 shadow-sm polaris-btn-press ${
+                      className={`inline-flex items-center gap-1 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 polaris-card-cta polaris-btn-press ${
                         nested ? 'px-2.5' : 'px-3'
                       }`}
-                      style={{
-                        backgroundColor: 'var(--polaris-primary-bg)',
-                        color: 'var(--polaris-primary-fg)'
-                      }}
                     >
                       {isDirectPackage ? <Download size={12} /> : <ExternalLink size={12} />}
                       <span>{primaryButtonLabel}</span>
@@ -1384,19 +1377,20 @@ function AppCard({
       <SignerPickerModal
         mode="launch"
         activeSignerId={activeSigner.id}
+        customSigner={prefs.customSigner}
         appName={app.name}
         onClose={() => setShowSignerPicker(false)}
         onSetDefault={(chosenId) => {
           savePrefs({ defaultSigner: chosenId });
           setLastUsedSigner(chosenId);
-          const chosen = getSignerById(chosenId);
+          const chosen = getSignerById(chosenId, prefs.customSigner);
           onToast?.(`已设为默认签名工具：${chosen.name}`);
         }}
         onSelect={(chosenId) => {
           savePrefs({ defaultSigner: chosenId });
           setLastUsedSigner(chosenId);
           setShowSignerPicker(false);
-          const chosen = getSignerById(chosenId);
+          const chosen = getSignerById(chosenId, prefs.customSigner);
           onToast?.(`已设为默认签名工具：${chosen.name}`);
           launchSigner(chosenId);
         }}

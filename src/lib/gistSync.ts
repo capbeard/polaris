@@ -13,6 +13,7 @@ import type {
 } from '@/types/contract';
 import { detectCustomSourceKind } from './altsource';
 import { compareVersions } from './mirror';
+import { sanitizeCustomSigner } from './native/signers';
 import {
   VALID_IOS_SIGNERS,
   applyMergedBackupPayload,
@@ -296,10 +297,13 @@ export function sanitizeSyncPrefs(raw: unknown): UserPrefs {
   const defaultHomeTab: 'apps' | 'favorites' =
     p.defaultHomeTab === 'favorites' ? 'favorites' : 'apps';
   const appIcon: AppIconTheme = p.appIcon === 'piggy' ? 'piggy' : 'pro';
-  const defaultSigner: IosSignerId =
+  const customSigner = sanitizeCustomSigner(p.customSigner);
+  const rawDefaultSigner: IosSignerId =
     typeof p.defaultSigner === 'string' && VALID_IOS_SIGNERS.has(p.defaultSigner as IosSignerId)
       ? (p.defaultSigner as IosSignerId)
       : 'lcsign';
+  const defaultSigner: IosSignerId =
+    rawDefaultSigner === 'custom' && !customSigner ? 'lcsign' : rawDefaultSigner;
   const platform: Platform =
     p.platform === 'ios' ||
     p.platform === 'android' ||
@@ -332,6 +336,7 @@ export function sanitizeSyncPrefs(raw: unknown): UserPrefs {
     defaultHomeTab,
     appIcon,
     defaultSigner,
+    ...(customSigner ? { customSigner } : {}),
     platform,
     onboarding: {
       appsIos: validOb(obRaw.appsIos),
@@ -726,6 +731,16 @@ export function mergeUserPrefs(localRaw: unknown, remoteRaw?: unknown): UserPref
     Boolean(remote.mirror.customPrefix);
 
   const mergedLastSignedAt = pickNewerIso(local.lastSignedAt, remote.lastSignedAt);
+  const mergedCustomSigner = local.customSigner || remote.customSigner || undefined;
+  const rawMergedDefaultSigner = pickField(
+    local.defaultSigner ?? 'lcsign',
+    remote.defaultSigner ?? 'lcsign',
+    defaults.defaultSigner ?? 'lcsign'
+  );
+  const mergedDefaultSigner: IosSignerId =
+    rawMergedDefaultSigner === 'custom' && !mergedCustomSigner
+      ? 'lcsign'
+      : rawMergedDefaultSigner;
 
   return {
     theme: pickField(local.theme, remote.theme, defaults.theme),
@@ -739,11 +754,8 @@ export function mergeUserPrefs(localRaw: unknown, remoteRaw?: unknown): UserPref
       remote.appIcon ?? 'pro',
       defaults.appIcon ?? 'pro'
     ),
-    defaultSigner: pickField(
-      local.defaultSigner ?? 'lcsign',
-      remote.defaultSigner ?? 'lcsign',
-      defaults.defaultSigner ?? 'lcsign'
-    ),
+    defaultSigner: mergedDefaultSigner,
+    ...(mergedCustomSigner ? { customSigner: mergedCustomSigner } : {}),
     platform: pickField(local.platform, remote.platform, defaults.platform),
     onboarding: {
       appsIos: pickOnboarding(local.onboarding.appsIos, remote.onboarding.appsIos),

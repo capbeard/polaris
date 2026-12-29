@@ -4,48 +4,54 @@
 html[data-theme="dark"] {
   color-scheme: dark;
   --polaris-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --polaris-bg: #090b10;
-  --polaris-card: #11141c;
-  --polaris-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 100%), #11141c;
-  --polaris-surface: #1a1f2d;
+  --polaris-bg: #000000;
+  --polaris-card: #111114;
+  --polaris-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.032) 0%, rgba(255, 255, 255, 0.008) 100%), #111114;
+  --polaris-surface: #18181d;
   --polaris-pill: rgba(255, 255, 255, 0.06);
   --polaris-border: rgba(255, 255, 255, 0.075);
-  --polaris-card-border: rgba(255, 255, 255, 0.07);
-  --polaris-glass-border: rgba(255, 255, 255, 0.10);
+  --polaris-card-border: rgba(255, 255, 255, 0.055);
+  --polaris-glass-border: rgba(255, 255, 255, 0.11);
   --polaris-action-bg: rgba(255, 255, 255, 0.055);
   --polaris-icon-ring: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
   --polaris-star-fg: #b8b2a6;
   --polaris-text: #f5f5f7;
-  --polaris-muted: #9ca6b8;
+  --polaris-muted: #9a9aa3;
   --polaris-gold: #f5c04f;
   --polaris-gold-soft: rgba(245, 192, 79, 0.14);
   --polaris-gold-border: rgba(245, 192, 79, 0.34);
-  --polaris-gold-fg: #090b10;
+  --polaris-gold-fg: #0a0a0c;
   --polaris-primary-bg: var(--polaris-gold);
   --polaris-primary-fg: var(--polaris-gold-fg);
-  --polaris-primary-divider: rgba(9, 11, 16, 0.2);
+  --polaris-primary-divider: rgba(0, 0, 0, 0.22);
+  --polaris-card-cta-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.015) 100%), #18181d;
+  --polaris-card-cta-fg: #f5c04f;
+  --polaris-card-cta-border: rgba(255, 255, 255, 0.11);
+  --polaris-card-cta-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), 0 2px 8px rgba(0, 0, 0, 0.36);
+  --polaris-card-cta-divider: rgba(255, 255, 255, 0.12);
   --polaris-nav-active-bg: var(--polaris-gold-soft);
   --polaris-nav-active-fg: var(--polaris-gold);
   --polaris-nav-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   --polaris-segment-track-bg: rgba(255, 255, 255, 0.08);
-  --polaris-segment-active-bg: #283044;
+  --polaris-segment-active-bg: #222228;
   --polaris-segment-active-fg: #ffffff;
   --polaris-segment-active-sub: rgba(255, 255, 255, 0.78);
-  --polaris-segment-active-shadow: 0 2px 6px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --polaris-segment-active-shadow: 0 2px 6px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --polaris-amber: #f5c04f;
-  --polaris-amber-divider: rgba(9, 11, 16, 0.2);
+  --polaris-amber-divider: rgba(0, 0, 0, 0.22);
   --polaris-amber-on-primary: #f5c04f;
   --polaris-flame: #fb923c;
   --polaris-health-ok: #22c55e;
   --polaris-health-warn: #f59e0b;
   --polaris-health-err: #ef4444;
-  --polaris-nav-bg: rgba(17, 20, 28, 0.74);
-  --polaris-glass-bg: rgba(17, 20, 28, 0.74);
-  --polaris-sheet-bg: rgba(17, 20, 28, 0.82);
-  --polaris-card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --polaris-card-shadow: 0 4px 20px rgba(0, 0, 0, 0.24);
-  --polaris-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 30px rgba(0, 0, 0, 0.45);
-  --polaris-hero: linear-gradient(135deg, #141c31 0%, #131723 56%, rgba(245, 192, 79, 0.14) 100%);
+  --polaris-nav-bg: rgba(18, 18, 22, 0.72);
+  --polaris-glass-bg: rgba(18, 18, 22, 0.72);
+  --polaris-sheet-bg: rgba(18, 18, 22, 0.78);
+  --polaris-glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.025) 36%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, 0.065) 100%);
+  --polaris-card-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.09);
+  --polaris-card-shadow: 0 4px 20px rgba(0, 0, 0, 0.42);
+  --polaris-glass-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.18), inset -1px -1px 0 rgba(255, 255, 255, 0.08), inset 0 1px 0.5px rgba(255, 255, 255, 0.14), 0 12px 32px rgba(0, 0, 0, 0.55);
+  --polaris-hero: linear-gradient(135deg, #141418 0%, #101014 56%, rgba(245, 192, 79, 0.12) 100%);
   --polaris-scrollbar: rgba(255, 255, 255, 0.18);
   --polaris-scrollbar-hover: rgba(255, 255, 255, 0.3);
   /* iOS HIG 语义化 Design Token 映射（PWA -> SwiftUI 1:1 过渡） */
@@ -68,7 +74,7 @@ html[data-theme="light"] {
   --polaris-pill: rgba(17, 19, 24, 0.055);
   --polaris-border: rgba(17, 19, 24, 0.075);
   --polaris-card-border: rgba(17, 19, 24, 0.06);
-  --polaris-glass-border: rgba(17, 19, 24, 0.08);
+  --polaris-glass-border: rgba(255, 255, 255, 0.72);
   --polaris-action-bg: rgba(17, 19, 24, 0.045);
   --polaris-icon-ring: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
   --polaris-star-fg: #6b7280;
@@ -81,6 +87,11 @@ html[data-theme="light"] {
   --polaris-primary-bg: #111318;
   --polaris-primary-fg: #ffffff;
   --polaris-primary-divider: rgba(255, 255, 255, 0.24);
+  --polaris-card-cta-bg: #111318;
+  --polaris-card-cta-fg: #ffffff;
+  --polaris-card-cta-border: transparent;
+  --polaris-card-cta-shadow: 0 1px 2px rgba(17, 19, 24, 0.12);
+  --polaris-card-cta-divider: rgba(255, 255, 255, 0.24);
   --polaris-nav-active-bg: rgba(17, 19, 24, 0.065);
   --polaris-nav-active-fg: #111318;
   --polaris-nav-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
@@ -96,12 +107,13 @@ html[data-theme="light"] {
   --polaris-health-ok: #16a34a;
   --polaris-health-warn: #d97706;
   --polaris-health-err: #dc2626;
-  --polaris-nav-bg: rgba(255, 255, 255, 0.72);
-  --polaris-glass-bg: rgba(255, 255, 255, 0.72);
+  --polaris-nav-bg: rgba(255, 255, 255, 0.78);
+  --polaris-glass-bg: rgba(255, 255, 255, 0.78);
   --polaris-sheet-bg: rgba(255, 255, 255, 0.84);
+  --polaris-glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.14) 42%, rgba(255, 255, 255, 0.04) 68%, rgba(255, 255, 255, 0.36) 100%);
   --polaris-card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
   --polaris-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 6px 18px rgba(17, 19, 24, 0.04);
-  --polaris-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 8px 28px rgba(17, 19, 24, 0.08);
+  --polaris-glass-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.94), inset -1px -1px 0 rgba(255, 255, 255, 0.56), inset 0 0 0 0.5px rgba(17, 19, 24, 0.06), 0 10px 30px rgba(17, 19, 24, 0.10), 0 2px 6px rgba(17, 19, 24, 0.04);
   --polaris-hero: linear-gradient(135deg, #eef2ff 0%, #f8fafc 56%, rgba(217, 119, 6, 0.06) 100%);
   --polaris-scrollbar: rgba(15, 23, 42, 0.18);
   --polaris-scrollbar-hover: rgba(15, 23, 42, 0.32);
@@ -142,8 +154,8 @@ body {
 
 .polaris-status-backdrop {
   background-color: var(--polaris-nav-bg);
-  backdrop-filter: saturate(180%) blur(24px);
-  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
 }
 
 .polaris-mask-fade-r {
@@ -176,18 +188,40 @@ html {
 
 .polaris-glass {
   background-color: var(--polaris-glass-bg);
+  background-image: var(--polaris-glass-sheen);
   border-color: var(--polaris-glass-border);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
   box-shadow: var(--polaris-glass-shadow);
 }
 
 .polaris-tabbar {
   background-color: var(--polaris-nav-bg);
+  background-image: var(--polaris-glass-sheen);
   border-color: var(--polaris-glass-border);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
   box-shadow: var(--polaris-glass-shadow);
+}
+
+.polaris-dock-ambient {
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+:root .polaris-dock-ambient,
+html[data-theme="dark"] .polaris-dock-ambient {
+  opacity: 1;
+  background:
+    radial-gradient(circle 1.5px at 28% 60%, rgba(245, 192, 79, 0.34), transparent 72%),
+    radial-gradient(circle 1px at 64% 56%, rgba(245, 192, 79, 0.28), transparent 72%),
+    radial-gradient(circle 1.5px at 78% 68%, rgba(255, 224, 150, 0.22), transparent 72%),
+    radial-gradient(ellipse 64% 58% at 50% 82%, rgba(245, 192, 79, 0.14) 0%, rgba(245, 192, 79, 0.045) 48%, transparent 78%);
+}
+
+html[data-theme="light"] .polaris-dock-ambient {
+  opacity: 0;
+  background: none;
 }
 
 /* 性能红线：滚动列表卡片严禁添加 backdrop-filter */
@@ -196,6 +230,49 @@ html {
   background: var(--polaris-card-bg);
   border-color: var(--polaris-card-border);
   box-shadow: var(--polaris-card-shadow), var(--polaris-card-highlight);
+}
+
+/* 常规卡片主按钮（无 backdrop-filter，保障 120Hz 滚动）：深色收敛为深炭镜面胶囊 + 暖金字，浅色保持曜石黑实心胶囊 */
+.polaris-card-cta {
+  background: var(--polaris-card-cta-bg);
+  color: var(--polaris-card-cta-fg);
+  border: 1px solid var(--polaris-card-cta-border);
+  box-shadow: var(--polaris-card-cta-shadow);
+}
+
+/* 收藏页「有新版本」响应式容器：移动端保持单列紧凑分组框，PC 宽屏（lg: 1024px+）拆分为独立双列卡片 */
+.polaris-updatable-group {
+  border-radius: 20px;
+  background: var(--polaris-card-bg);
+  border: 1px solid var(--polaris-card-border);
+  box-shadow: var(--polaris-card-shadow), var(--polaris-card-highlight);
+  overflow: hidden;
+}
+
+.polaris-updatable-group > * + * {
+  border-top: 1px solid var(--polaris-border);
+}
+
+@media (min-width: 1024px) {
+  .polaris-updatable-group {
+    border-radius: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .polaris-updatable-group > * + * {
+    border-top: 0;
+  }
+
+  .polaris-updatable-item {
+    border-radius: 20px;
+    background: var(--polaris-card-bg);
+    border: 1px solid var(--polaris-card-border);
+    box-shadow: var(--polaris-card-shadow), var(--polaris-card-highlight);
+    overflow: hidden;
+  }
 }
 
 .polaris-btn-press {
@@ -279,9 +356,10 @@ html {
   border-top-left-radius: 24px;
   border-top-right-radius: 24px;
   background-color: var(--polaris-glass-bg);
+  background-image: var(--polaris-glass-sheen);
   border-color: var(--polaris-glass-border);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(190%);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
   box-shadow: var(--polaris-glass-shadow);
 }
 

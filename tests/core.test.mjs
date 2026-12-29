@@ -155,15 +155,18 @@ const {
   STORAGE_KEYS,
   addCustomSource,
   calibrateFreshFavorites,
+  clearGitHubToken,
   disconnectGistSyncLocal,
   exportBackupJson,
   getCustomSources,
   getDefaultPrefs,
+  getEffectiveGitHubToken,
   getFavoriteTrackedVersion,
   getFavorites,
   getGistSyncMeta,
   getGistSyncToken,
   getGitHubToken,
+  getGitHubTokenSource,
   getLastUsedSigner,
   getPrefs,
   importBackupJson,
@@ -176,7 +179,15 @@ const {
   toggleFavorite,
   toggleFavoriteTrackingPaused
 } = await import('@/lib/storage');
-const { IOS_SIGNERS, buildSignerUrl, getSignerById } = await import('@/lib/native/signers');
+const {
+  IOS_SIGNERS,
+  buildSignerUrl,
+  formatCustomSignerShortLabel,
+  getAvailableSigners,
+  getSignerById,
+  sanitizeCustomSigner,
+  validateCustomSignerTemplate
+} = await import('@/lib/native/signers');
 const {
   GIST_BACKUP_FILENAME,
   connectAndSyncGist,
@@ -645,8 +656,8 @@ describe('6. 反“唯星标论”热度雷达排序算法（computeRadarScore /
   });
 });
 
-describe('7. 通知与提醒偏好默认值及老用户配置兼容', () => {
-  it('新用户默认关闭应用更新提醒与 6 天重签提醒，老用户已开启配置保持兼容', () => {
+describe('7. 通知与提醒偏好默认值及老用户字段静默兼容', () => {
+  it('默认关闭 6 天重签提醒；老备份中的 localUpdateNotifyEnabled 字段保持静默读写兼容', () => {
     const defaults = getDefaultPrefs();
     assert.equal(defaults.localUpdateNotifyEnabled, false);
     assert.equal(defaults.resignReminderEnabled, false);
@@ -655,7 +666,7 @@ describe('7. 通知与提醒偏好默认值及老用户配置兼容', () => {
     assert.equal(freshPrefs.localUpdateNotifyEnabled, false);
     assert.equal(freshPrefs.resignReminderEnabled, false);
 
-    // 模拟老用户此前已开启两项提醒，确认读写与重新读取不会丢失
+    // 老用户已有配置与旧备份字段仍可静默保留，不破坏导入与 Gist 合并
     savePrefs({ localUpdateNotifyEnabled: true, resignReminderEnabled: true });
     const legacyPrefs = getPrefs();
     assert.equal(legacyPrefs.localUpdateNotifyEnabled, true);
@@ -2040,5 +2051,168 @@ describe('16. GitHub 搜索防中文拆字、单英文主词扩展与浏览器�
       isNoiseRepo('foo/music-player', 'music-player', ['ios', 'music'], 'ios', '开源 iOS 无损音乐播放器'),
       false
     );
+  });
+});
+
+describe('17. 同步令牌自动复用与自定义 URL Scheme 安装器安全校验', () => {
+  it('getEffectiveGitHubToken / getGitHubTokenSource 自动复用、独立令牌优先覆盖、断开同步即时回退且备份零泄露', () => {
+    assert.equal(getGitHubTokenSource(), 'none');
+    assert.equal(getEffectiveGitHubToken(), '');
+
+    // 仅配置云端同步令牌：自动复用为公开 API 提额，同时严格隔离独立只读令牌存储
+    setGistSyncToken('ghp_SYNC_REUSE_SECRET');
+    assert.equal(getGitHubToken(), '');
+    assert.equal(getGitHubTokenSource(), 'gist');
+    assert.equal(getEffectiveGitHubToken(), 'ghp_SYNC_REUSE_SECRET');
+
+    // 单独保存只读 GitHub Token 时优先使用独立令牌
+    setGitHubToken('ghp_DEDICATED_OVERRIDE');
+    assert.equal(getGitHubTokenSource(), 'dedicated');
+    assert.equal(getEffectiveGitHubToken(), 'ghp_DEDICATED_OVERRIDE');
+
+    // 清除独立令牌后立即回退复用同步令牌
+    clearGitHubToken();
+    assert.equal(getGitHubTokenSource(), 'gist');
+    assert.equal(getEffectiveGitHubToken(), 'ghp_SYNC_REUSE_SECRET');
+
+    // 导出备份绝不泄露任何令牌
+    const exported = JSON.stringify(exportBackupJson());
+    assert.equal(exported.includes('ghp_SYNC_REUSE_SECRET'), false);
+    assert.equal(exported.includes('ghp_DEDICATED_OVERRIDE'), false);
+
+    // 断开云端同步后即时回退为 none
+    disconnectGistSyncLocal();
+    assert.equal(getGitHubTokenSource(), 'none');
+    assert.equal(getEffectiveGitHubToken(), '');
+  });
+
+  it('validateCustomSignerTemplate 放行合法自定义协议并严格拦截危险/非自定义协议与缺占位符模板', () => {
+    const ok1 = validateCustomSignerTemplate('gonix://install?url={url}');
+    assert.equal(ok1.valid, true);
+    assert.equal(ok1.scheme, 'gonix://');
+
+    const ok2 = validateCustomSignerTemplate('my-signer+2.0://import?raw={rawUrl}&name={name}');
+    assert.equal(ok2.valid, true);
+    assert.equal(ok2.scheme, 'my-signer+2.0://');
+
+    const invalidCases = [
+      '',
+      '   ',
+      'javascript:alert(1)',
+      'javascript://evil.example/?url={url}',
+      'https://evil.example/install?url={url}',
+      'http://127.0.0.1/install?url={url}',
+      'data://text/html,{url}',
+      'vbscript://run?u={url}',
+      'file:///tmp/{url}',
+      'blob://origin/{url}',
+      'about://blank?u={url}',
+      'gonix://install?name={name}',
+      'gonix://install?url={url} extra',
+      '123bad://install?url={url}'
+    ];
+    for (const tpl of invalidCases) {
+      assert.equal(validateCustomSignerTemplate(tpl).valid, false, `expected invalid: ${tpl}`);
+    }
+  });
+
+  it('buildSignerUrl("custom") 正确替换 {url}/{rawUrl}/{name}、shortLabel 防折行截断且清除时默认回退 lcsign', () => {
+    const ipaUrl = 'https://github.com/org/repo/releases/download/v1.0/Demo$App.ipa?a=1&b=2';
+    const fileName = 'Demo$App 1.0.ipa';
+
+    const customEncoded = { name: 'GoniX', template: 'gonix://install?url={url}&name={name}' };
+    assert.equal(
+      buildSignerUrl('custom', ipaUrl, fileName, customEncoded),
+      `gonix://install?url=${encodeURIComponent(ipaUrl)}&name=${encodeURIComponent(fileName)}`
+    );
+
+    const customRaw = { name: 'RawSign', template: 'rawsign://open/{rawUrl}?file={name}' };
+    assert.equal(
+      buildSignerUrl('custom', ipaUrl, fileName, customRaw),
+      `rawsign://open/${ipaUrl}?file=${encodeURIComponent(fileName)}`
+    );
+
+    // shortLabel 防折行截断：中文最多 4 字、英文最多 8 字符、缺省为「自定义」
+    assert.equal(formatCustomSignerShortLabel(''), '自定义');
+    assert.equal(formatCustomSignerShortLabel('   '), '自定义');
+    assert.equal(formatCustomSignerShortLabel('自签神器'), '自签神器');
+    assert.equal(formatCustomSignerShortLabel('超级无敌自定义安装器'), '超级无敌');
+    assert.equal(formatCustomSignerShortLabel('GoniXApp'), 'GoniXApp');
+    assert.equal(formatCustomSignerShortLabel('SuperCustomInstaller'), 'SuperCus');
+
+    const longCustom = { name: '超级无敌自定义安装器', template: 'gonix://install?url={url}' };
+    assert.equal(getAvailableSigners(longCustom).length, IOS_SIGNERS.length + 1);
+    const customDef = getSignerById('custom', longCustom);
+    assert.equal(customDef.id, 'custom');
+    assert.equal(customDef.shortLabel, '超级无敌');
+    assert.equal(customDef.scheme, 'gonix://');
+
+    // 保存并设为默认后，清除自定义安装器时自动回退为 lcsign
+    savePrefs({ customSigner: longCustom, defaultSigner: 'custom' });
+    setLastUsedSigner('custom');
+    assert.equal(getPrefs().defaultSigner, 'custom');
+    assert.equal(getLastUsedSigner(), 'custom');
+
+    savePrefs({ customSigner: null });
+    assert.equal(getPrefs().customSigner, undefined);
+    assert.equal(getPrefs().defaultSigner, 'lcsign');
+    assert.equal(getLastUsedSigner(), 'lcsign');
+  });
+
+  it('customSigner 在备份导入、sanitizeSyncPayload 与 mergeSyncPayloads 中强制安全校验与脏数据清洗', () => {
+    const validCustom = { name: 'GoniX', template: 'gonix://install?url={url}' };
+    savePrefs({ customSigner: validCustom, defaultSigner: 'custom' });
+    const backup = exportBackupJson();
+    assert.deepEqual(backup.prefs.customSigner, validCustom);
+
+    // 清空后导入合法备份可完整恢复
+    memLocal.clear();
+    const okImport = importBackupJson(JSON.stringify(backup));
+    assert.equal(okImport.ok, true);
+    assert.deepEqual(getPrefs().customSigner, validCustom);
+    assert.equal(getPrefs().defaultSigner, 'custom');
+
+    // 导入恶意/非法 customSigner 时自动拒绝并回退 defaultSigner -> lcsign
+    memLocal.clear();
+    const taintedBackup = {
+      ...backup,
+      prefs: {
+        ...backup.prefs,
+        defaultSigner: 'custom',
+        customSigner: { name: 'Evil', template: 'javascript://alert(1)?url={url}' }
+      }
+    };
+    const badImport = importBackupJson(JSON.stringify(taintedBackup));
+    assert.equal(badImport.ok, true);
+    assert.ok(badImport.warnings.length >= 1);
+    assert.equal(getPrefs().customSigner, undefined);
+    assert.equal(getPrefs().defaultSigner, 'lcsign');
+
+    // Gist 清洗与双向合并：非法模板被剔除并回退 lcsign，合法远端模板在本地未配置时自动合并
+    assert.equal(sanitizeCustomSigner({ name: 'Http', template: 'https://a.com/?u={url}' }), null);
+    const sanitizedTainted = sanitizeSyncPayload(taintedBackup);
+    assert.equal(sanitizedTainted.prefs.customSigner, undefined);
+    assert.equal(sanitizedTainted.prefs.defaultSigner, 'lcsign');
+
+    const localDefault = {
+      app: 'polaris',
+      version: 4,
+      exportedAt: '2026-12-29T10:00:00.000Z',
+      prefs: getDefaultPrefs(),
+      syncMeta: { provider: 'none', lastSyncedAt: null },
+      favorites: [],
+      customSources: []
+    };
+    const remoteWithCustom = {
+      ...localDefault,
+      prefs: {
+        ...getDefaultPrefs(),
+        defaultSigner: 'custom',
+        customSigner: validCustom
+      }
+    };
+    const merged = mergeSyncPayloads(localDefault, remoteWithCustom, '2026-12-29T11:00:00.000Z');
+    assert.deepEqual(merged.prefs.customSigner, validCustom);
+    assert.equal(merged.prefs.defaultSigner, 'custom');
   });
 });

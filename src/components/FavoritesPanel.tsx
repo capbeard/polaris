@@ -726,10 +726,7 @@ export default function FavoritesPanel() {
                       全部标为已装
                     </button>
                   </div>
-                  <div
-                    className="polaris-card border divide-y overflow-hidden"
-                    style={{ borderColor: 'var(--polaris-card-border)' }}
-                  >
+                  <div className="polaris-updatable-group lg:grid lg:grid-cols-2 lg:gap-3 lg:items-start">
                     {updatableSectionItems.map(renderUpdatableRow)}
                   </div>
                 </div>

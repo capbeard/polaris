@@ -1,5 +1,5 @@
 import { AppLauncher } from '@capacitor/app-launcher';
-import type { IosSignerId } from '@/types/contract';
+import type { CustomSignerConfig, IosSignerId } from '@/types/contract';
 import { getNativeCapabilities, isNativeApp } from './platform';
 
 export interface IosSignerDef {
@@ -8,6 +8,96 @@ export interface IosSignerDef {
   shortLabel: string;
   scheme: string;
   note: string;
+}
+
+export interface CustomSignerTemplateValidation {
+  valid: boolean;
+  scheme?: string;
+  reason?: string;
+}
+
+const CUSTOM_SCHEME_PREFIX_RE = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//;
+const BLOCKED_CUSTOM_SIGNER_SCHEMES = new Set([
+  'http',
+  'https',
+  'javascript',
+  'data',
+  'vbscript',
+  'file',
+  'blob',
+  'about',
+  'ftp',
+  'ws',
+  'wss',
+  'mailto',
+  'tel',
+  'sms'
+]);
+
+/**
+ * 校验用户自定义安装器 URL Scheme 模板：
+ * - 仅允许合法自定义协议头（^[a-zA-Z][a-zA-Z0-9+.-]*://）
+ * - 严格拒绝 http/https/javascript/data/vbscript/file/blob/about 等危险或非自定义协议
+ * - 必须包含 {url} 或 {rawUrl} 占位符，且不含空白或控制字符
+ */
+export function validateCustomSignerTemplate(template: string): CustomSignerTemplateValidation {
+  const trimmed = typeof template === 'string' ? template.trim() : '';
+  if (!trimmed) {
+    return { valid: false, reason: '请填写 URL Scheme 模板' };
+  }
+  if (trimmed.length > 512) {
+    return { valid: false, reason: '模板长度不能超过 512 个字符' };
+  }
+  if (/[\s\x00-\x1f\x7f]/.test(trimmed)) {
+    return { valid: false, reason: '模板不能包含空格或换行符' };
+  }
+
+  const schemeMatch = CUSTOM_SCHEME_PREFIX_RE.exec(trimmed);
+  if (!schemeMatch) {
+    return { valid: false, reason: '必须以自定义协议开头（例如 gonix://install?url={url}）' };
+  }
+
+  const schemeName = schemeMatch[1].toLowerCase();
+  if (BLOCKED_CUSTOM_SIGNER_SCHEMES.has(schemeName)) {
+    return { valid: false, reason: `不允许使用 ${schemeName}:// 协议，请填写应用自定义 URL Scheme` };
+  }
+
+  if (!trimmed.includes('{url}') && !trimmed.includes('{rawUrl}')) {
+    return { valid: false, reason: '模板必须包含 {url} 或 {rawUrl} 占位符' };
+  }
+
+  return { valid: true, scheme: `${schemeName}://` };
+}
+
+/**
+ * 卡片主按钮防折行短名截断：中文/宽字符最多 4 字，英文/ASCII 最多 8 字符，缺省为「自定义」。
+ */
+export function formatCustomSignerShortLabel(name?: string | null): string {
+  const cleaned = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : '';
+  if (!cleaned) return '自定义';
+
+  let units = 0;
+  let out = '';
+  for (const ch of Array.from(cleaned)) {
+    const cp = ch.codePointAt(0) ?? 0;
+    const width = cp > 0x2e7f ? 2 : 1;
+    if (units + width > 8) break;
+    out += ch;
+    units += width;
+  }
+  return out.trim() || '自定义';
+}
+
+export function sanitizeCustomSigner(raw: unknown): CustomSignerConfig | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const template = typeof obj.template === 'string' ? obj.template.trim() : '';
+  if (!validateCustomSignerTemplate(template).valid) return null;
+  const rawName = typeof obj.name === 'string' ? obj.name.trim().replace(/\s+/g, ' ').slice(0, 32) : '';
+  return {
+    name: rawName || '自定义',
+    template
+  };
 }
 
 /**
@@ -64,12 +154,53 @@ export const IOS_SIGNERS: readonly IosSignerDef[] = [
   }
 ] as const;
 
-export function getSignerById(id?: IosSignerId | string | null): IosSignerDef {
+function buildCustomSignerDef(customSigner?: CustomSignerConfig | null): IosSignerDef | null {
+  const clean = sanitizeCustomSigner(customSigner);
+  if (!clean) return null;
+  const check = validateCustomSignerTemplate(clean.template);
+  if (!check.valid || !check.scheme) return null;
+  return {
+    id: 'custom',
+    name: clean.name,
+    shortLabel: formatCustomSignerShortLabel(clean.name),
+    scheme: check.scheme,
+    note: clean.template
+  };
+}
+
+export function getAvailableSigners(customSigner?: CustomSignerConfig | null): IosSignerDef[] {
+  const customDef = buildCustomSignerDef(customSigner);
+  return customDef ? [...IOS_SIGNERS, customDef] : [...IOS_SIGNERS];
+}
+
+export function getSignerById(
+  id?: IosSignerId | string | null,
+  customSigner?: CustomSignerConfig | null
+): IosSignerDef {
+  if (id === 'custom') {
+    const customDef = buildCustomSignerDef(customSigner);
+    if (customDef) return customDef;
+  }
   return IOS_SIGNERS.find((s) => s.id === id) || IOS_SIGNERS[0];
 }
 
-export function buildSignerUrl(signerId: IosSignerId, ipaUrl: string, fileName: string): string {
+export function buildSignerUrl(
+  signerId: IosSignerId,
+  ipaUrl: string,
+  fileName: string,
+  customSigner?: CustomSignerConfig | null
+): string {
   switch (signerId) {
+    case 'custom': {
+      const clean = sanitizeCustomSigner(customSigner);
+      if (clean) {
+        return clean.template
+          .replace(/\{url\}/g, () => encodeURIComponent(ipaUrl))
+          .replace(/\{rawUrl\}/g, () => ipaUrl)
+          .replace(/\{name\}/g, () => encodeURIComponent(fileName));
+      }
+      return `loadcontroller://import?url=${encodeURIComponent(ipaUrl)}&name=${encodeURIComponent(fileName)}`;
+    }
     case 'feather':
       // Feather's URL+validateScheme.swift expects raw unencoded https:// right after "/install/"
       return `feather://install/${ipaUrl}`;
@@ -91,6 +222,7 @@ export interface OpenSignerOptions {
   signerId: IosSignerId;
   ipaUrl: string;
   fileName: string;
+  customSigner?: CustomSignerConfig | null;
   onOpened?: () => void;
   onFallbackCopy: (ipaUrl: string, message: string) => void;
 }
@@ -102,21 +234,25 @@ export async function openInSignerWithFallback({
   signerId,
   ipaUrl,
   fileName,
+  customSigner,
   onOpened,
   onFallbackCopy
 }: OpenSignerOptions): Promise<void> {
   if (!ipaUrl) return;
-  const signer = getSignerById(signerId);
-  const targetUrl = buildSignerUrl(signer.id, ipaUrl, fileName);
+  const signer = getSignerById(signerId, customSigner);
+  const targetUrl = buildSignerUrl(signer.id, ipaUrl, fileName, customSigner);
   const fallbackMsg = `未检测到 ${signer.name}，已复制 .ipa 直链，请在签名工具中粘贴导入`;
 
   const caps = getNativeCapabilities();
   if (isNativeApp() && caps.appLauncher) {
     try {
-      const can = await AppLauncher.canOpenUrl({ url: signer.scheme });
-      if (!can.value) {
-        onFallbackCopy(ipaUrl, fallbackMsg);
-        return;
+      // 任意自定义 Scheme 无法预写入 Info.plist，直接尝试 openUrl，失败则回退复制 .ipa 直链
+      if (signer.id !== 'custom') {
+        const can = await AppLauncher.canOpenUrl({ url: signer.scheme });
+        if (!can.value) {
+          onFallbackCopy(ipaUrl, fallbackMsg);
+          return;
+        }
       }
       const opened = await AppLauncher.openUrl({ url: targetUrl });
       if (opened.completed) {

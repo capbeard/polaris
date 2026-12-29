@@ -1,5 +1,5 @@
 import { compareVersions, isPrereleaseVersion } from '@/lib/mirror';
-import { getGitHubToken } from '@/lib/storage';
+import { getEffectiveGitHubToken } from '@/lib/storage';
 import { sanitizeHttpsUrl } from '@/lib/url';
 import { APP_VERSION } from '@/lib/version';
 import { isNativeApp } from './platform';
@@ -100,7 +100,7 @@ export async function checkNativeAppUpdate(opts?: { force?: boolean }): Promise<
     if (cached?.etag && !force) {
       headers['If-None-Match'] = cached.etag;
     }
-    const token = getGitHubToken();
+    const token = getEffectiveGitHubToken();
     if (token) {
       headers.Authorization = `Bearer ${token}`;
     }

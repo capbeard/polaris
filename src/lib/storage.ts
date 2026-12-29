@@ -15,6 +15,7 @@ import {
 import { detectCustomSourceKind } from './altsource';
 import { pruneCustomSourceCache, removeCustomSourceCacheEntry } from './customSourceCache';
 import { compareVersions } from './mirror';
+import { sanitizeCustomSigner } from './native/signers';
 import {
   isSafeHttpsUrl,
   isSafeSourceUrl,
@@ -195,7 +196,8 @@ export const VALID_IOS_SIGNERS = new Set<IosSignerId>([
   'sidestore',
   'altstore',
   'trollstore',
-  'livecontainer'
+  'livecontainer',
+  'custom'
 ]);
 
 export function getDefaultPrefs(): UserPrefs {
@@ -304,19 +306,33 @@ export function calibrateFreshFavorites(
 }
 
 /** Read device-local last actively used iOS installer, falling back to prefs.defaultSigner / 'lcsign'. */
-export function getLastUsedSigner(prefs?: Pick<UserPrefs, 'defaultSigner'>): IosSignerId {
+export function getLastUsedSigner(
+  prefs?: Pick<UserPrefs, 'defaultSigner' | 'customSigner'>
+): IosSignerId {
+  const hasValidCustom = () => {
+    const candidate =
+      prefs && 'customSigner' in prefs ? prefs.customSigner : getPrefs().customSigner;
+    return Boolean(sanitizeCustomSigner(candidate));
+  };
   if (isBrowser()) {
     try {
       const raw = (window.localStorage.getItem(STORAGE_KEYS.lastUsedSigner) || '').trim();
       if (raw && VALID_IOS_SIGNERS.has(raw as IosSignerId)) {
-        return raw as IosSignerId;
+        if (raw !== 'custom' || hasValidCustom()) {
+          return raw as IosSignerId;
+        }
       }
     } catch {
       // ignore
     }
   }
   const fallback = prefs?.defaultSigner ?? getPrefs().defaultSigner;
-  return fallback && VALID_IOS_SIGNERS.has(fallback) ? fallback : 'lcsign';
+  if (fallback && VALID_IOS_SIGNERS.has(fallback)) {
+    if (fallback !== 'custom' || hasValidCustom()) {
+      return fallback;
+    }
+  }
+  return 'lcsign';
 }
 
 /** Persist the user's most recently used iOS installer locally on this device (never exported in backups). */
@@ -914,6 +930,24 @@ export function clearGistSyncToken(): void {
   setGistSyncToken('');
 }
 
+export type GitHubTokenSource = 'dedicated' | 'gist' | 'none';
+
+/** Return which local token is currently powering public GitHub API requests. */
+export function getGitHubTokenSource(): GitHubTokenSource {
+  if (getGitHubToken()) return 'dedicated';
+  if (getGistSyncToken()) return 'gist';
+  return 'none';
+}
+
+/**
+ * Effective token for public GitHub API calls (Releases / Search / App Update):
+ * prefers dedicated read-only PAT, falls back to Gist sync token when configured.
+ * Strictly one-way: Gist sync writes must NEVER fall back to the read-only token.
+ */
+export function getEffectiveGitHubToken(): string {
+  return getGitHubToken() || getGistSyncToken();
+}
+
 /** Local-only Gist sync metadata (gistId & lastSyncedAt; never stores tokens). */
 export function getGistSyncMeta(): GistSyncMeta | null {
   if (!isBrowser()) return null;
@@ -1053,10 +1087,13 @@ export function getPrefs(): UserPrefs {
   };
 
   const appIcon: AppIconTheme = raw.appIcon === 'piggy' ? 'piggy' : 'pro';
-  const defaultSigner: IosSignerId =
+  const customSigner = sanitizeCustomSigner(raw.customSigner);
+  const rawDefaultSigner: IosSignerId =
     typeof raw.defaultSigner === 'string' && VALID_IOS_SIGNERS.has(raw.defaultSigner as IosSignerId)
       ? (raw.defaultSigner as IosSignerId)
       : 'lcsign';
+  const defaultSigner: IosSignerId =
+    rawDefaultSigner === 'custom' && !customSigner ? 'lcsign' : rawDefaultSigner;
 
   const defaultHomeTab: 'apps' | 'favorites' =
     raw.defaultHomeTab === 'favorites' ? 'favorites' : 'apps';
@@ -1066,6 +1103,7 @@ export function getPrefs(): UserPrefs {
     defaultHomeTab,
     appIcon,
     defaultSigner,
+    ...(customSigner ? { customSigner } : {}),
     platform,
     onboarding: {
       appsIos: validOb(obRaw.appsIos),
@@ -1124,6 +1162,7 @@ export function savePrefs(partial: Partial<UserPrefs>): UserPrefs {
     onboarding: partialOnboarding,
     mirror: partialMirror,
     telegramOverride: partialTelegram,
+    customSigner: partialCustomSigner,
     ...partialTop
   } = partial;
   const next: UserPrefs = {
@@ -1143,6 +1182,26 @@ export function savePrefs(partial: Partial<UserPrefs>): UserPrefs {
       ...stripUndefined(partialTelegram as Record<string, unknown> | undefined)
     }
   };
+  if (partialCustomSigner !== undefined) {
+    const cleanCustom = partialCustomSigner ? sanitizeCustomSigner(partialCustomSigner) : null;
+    if (cleanCustom) {
+      next.customSigner = cleanCustom;
+    } else {
+      delete next.customSigner;
+    }
+  }
+  if (!next.customSigner && next.defaultSigner === 'custom') {
+    next.defaultSigner = 'lcsign';
+  }
+  if (!next.customSigner && isBrowser()) {
+    try {
+      if (window.localStorage.getItem(STORAGE_KEYS.lastUsedSigner) === 'custom') {
+        window.localStorage.setItem(STORAGE_KEYS.lastUsedSigner, next.defaultSigner || 'lcsign');
+      }
+    } catch {
+      // ignore
+    }
+  }
   writeJson(STORAGE_KEYS.prefs, next);
   applyThemeToDocument(next.theme);
   return next;
@@ -1434,6 +1493,18 @@ export function importBackupJson(rawText: string): ImportResult {
         : null;
   if (rawPrefs) {
     const p = rawPrefs as Partial<UserPrefs>;
+    const hasCustomField = Object.prototype.hasOwnProperty.call(p, 'customSigner');
+    const rawCustom = (p as Record<string, unknown>).customSigner;
+    const cleanCustom = sanitizeCustomSigner(rawCustom);
+    if (hasCustomField && rawCustom !== null && rawCustom !== undefined && !cleanCustom) {
+      warnings.push('已自动忽略格式无效或不安全的自定义安装器模板');
+    }
+    const rawDefaultSigner =
+      typeof p.defaultSigner === 'string' && VALID_IOS_SIGNERS.has(p.defaultSigner as IosSignerId)
+        ? (p.defaultSigner as IosSignerId)
+        : undefined;
+    const safeDefaultSigner: IosSignerId | undefined =
+      rawDefaultSigner === 'custom' && !cleanCustom ? 'lcsign' : rawDefaultSigner;
     savePrefs({
       theme: p.theme,
       defaultHomeTab:
@@ -1441,10 +1512,8 @@ export function importBackupJson(rawText: string): ImportResult {
           ? p.defaultHomeTab
           : undefined,
       appIcon: p.appIcon === 'piggy' ? 'piggy' : p.appIcon === 'pro' ? 'pro' : undefined,
-      defaultSigner:
-        typeof p.defaultSigner === 'string' && VALID_IOS_SIGNERS.has(p.defaultSigner as IosSignerId)
-          ? (p.defaultSigner as IosSignerId)
-          : undefined,
+      defaultSigner: safeDefaultSigner,
+      customSigner: hasCustomField ? cleanCustom : undefined,
       platform: p.platform,
       onboarding: p.onboarding,
       mirror: p.mirror,

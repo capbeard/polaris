@@ -206,13 +206,20 @@ export type IosSignerId =
   | 'sidestore'
   | 'altstore'
   | 'trollstore'
-  | 'livecontainer';
+  | 'livecontainer'
+  | 'custom';
+
+export interface CustomSignerConfig {
+  name: string;
+  template: string;
+}
 
 export interface UserPrefs {
   theme: ThemeMode;
   defaultHomeTab?: 'apps' | 'favorites';
   appIcon?: AppIconTheme;
   defaultSigner?: IosSignerId;
+  customSigner?: CustomSignerConfig | null;
   platform: Platform;
   onboarding: {
     appsIos: OnboardingStatus;

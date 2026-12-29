@@ -1,76 +1,13 @@
-import { App } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { buildCustomSourceAppMap } from '@/lib/customSourceCache';
-import { fetchAndroidApps, fetchIosApps } from '@/lib/data';
-import { extractGitHubRepoKey, getCachedLiveReleases } from '@/lib/githubReleases';
-import { compareVersions, formatVersionBadge, isVersionUpdatePending } from '@/lib/mirror';
-import {
-  calibrateFreshFavorites,
-  extractNormalizedRepoKey,
-  getFavoriteTrackedVersion,
-  getFavorites,
-  getPrefs,
-  savePrefs,
-  shouldCalibrateFreshFavorite
-} from '@/lib/storage';
-import type { AppEntry } from '@/types/contract';
+import { savePrefs } from '@/lib/storage';
 import { toNativeRouteUrl } from './internalLinks';
 import { getNativeCapabilities, isNativeApp } from './platform';
 
-const NOTIFY_STATE_KEY = 'polaris:local-notify-state:v1';
-const STARTUP_CHECK_SESSION_KEY = 'polaris:startup-notify-checked:v1';
-const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const RESIGN_REMINDER_MS = 6 * 24 * 60 * 60 * 1000;
 const SUMMARY_NOTIFICATION_ID = 9001;
 const RESIGN_NOTIFICATION_ID = 9002;
 
-interface LocalNotifyState {
-  lastCheckAt?: string;
-  notifiedVersions: Record<string, string>;
-}
-
 let listenerRegistered = false;
-let isChecking = false;
-
-function readState(): LocalNotifyState {
-  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
-    return { notifiedVersions: {} };
-  }
-  try {
-    const raw = window.localStorage.getItem(NOTIFY_STATE_KEY);
-    if (!raw) return { notifiedVersions: {} };
-    const parsed = JSON.parse(raw) as Partial<LocalNotifyState>;
-    return {
-      lastCheckAt: typeof parsed.lastCheckAt === 'string' ? parsed.lastCheckAt : undefined,
-      notifiedVersions:
-        parsed.notifiedVersions && typeof parsed.notifiedVersions === 'object'
-          ? (parsed.notifiedVersions as Record<string, string>)
-          : {}
-    };
-  } catch {
-    return { notifiedVersions: {} };
-  }
-}
-
-function writeState(next: LocalNotifyState): void {
-  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
-  try {
-    window.localStorage.setItem(NOTIFY_STATE_KEY, JSON.stringify(next));
-  } catch {
-    // ignore quota errors
-  }
-}
-
-export function getLocalNotifySummary(): {
-  lastCheckAt: string | null;
-  dedupeCount: number;
-} {
-  const state = readState();
-  return {
-    lastCheckAt: state.lastCheckAt || null,
-    dedupeCount: Object.keys(state.notifiedVersions).length
-  };
-}
 
 export async function requestLocalNotifyPermission(): Promise<
   'granted' | 'denied' | 'unavailable'
@@ -87,207 +24,22 @@ export async function requestLocalNotifyPermission(): Promise<
   }
 }
 
-export interface UpdateCheckResult {
-  checked: boolean;
-  reason: 'ok' | 'unavailable' | 'disabled' | 'throttled' | 'busy' | 'no-favorites' | 'error';
-  updatableTotal: number;
-  newlyNotified: number;
-  permission?: 'granted' | 'denied' | 'unavailable';
-}
-
-/**
- * 纯本地收藏更新检查（无 APNs）：
- * - 启动检查 + 切回前台每日最多 1 次；
- * - 同版本只通知 1 次（按 canonicalId -> latestVersion 去重）；
- * - 点击通知直达 /favorites。
- */
-export async function checkFavoriteUpdatesAndNotify(
-  trigger: 'startup' | 'daily-resume' | 'manual'
-): Promise<UpdateCheckResult> {
-  const caps = getNativeCapabilities();
-  if (!caps.isNative || !caps.localNotifications) {
-    return { checked: false, reason: 'unavailable', updatableTotal: 0, newlyNotified: 0 };
-  }
-  const prefs = getPrefs();
-  if (!prefs.localUpdateNotifyEnabled) {
-    return { checked: false, reason: 'disabled', updatableTotal: 0, newlyNotified: 0 };
-  }
-  if (isChecking) {
-    return { checked: false, reason: 'busy', updatableTotal: 0, newlyNotified: 0 };
-  }
-
-  if (trigger === 'startup' && typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined') {
-    try {
-      if (window.sessionStorage.getItem(STARTUP_CHECK_SESSION_KEY) === '1') {
-        return { checked: false, reason: 'throttled', updatableTotal: 0, newlyNotified: 0 };
-      }
-      window.sessionStorage.setItem(STARTUP_CHECK_SESSION_KEY, '1');
-    } catch {
-      // Ignore sessionStorage errors
-    }
-  }
-
-  const state = readState();
-  if (trigger === 'daily-resume' && state.lastCheckAt) {
-    const elapsed = Date.now() - Date.parse(state.lastCheckAt);
-    if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < CHECK_INTERVAL_MS) {
-      return { checked: false, reason: 'throttled', updatableTotal: 0, newlyNotified: 0 };
-    }
-  }
-
-  const trackedFavs = getFavorites().filter(
-    (f) => f.type === 'app' && !f.trackingPaused && Boolean(getFavoriteTrackedVersion(f))
-  );
-  if (trackedFavs.length === 0) {
-    writeState({ ...state, lastCheckAt: new Date().toISOString() });
-    return { checked: true, reason: 'no-favorites', updatableTotal: 0, newlyNotified: 0 };
-  }
-
-  isChecking = true;
+/** 静默清理旧版残留的「本地更新通知」排队与已送达通知（id=9001），杜绝升级后延迟弹窗 */
+async function clearLegacySummaryNotification(): Promise<void> {
   try {
-    const needIos = trackedFavs.some(
-      (f) => f.type === 'app' && !f.canonicalId.startsWith('android:')
-    );
-    const needAndroid = trackedFavs.some(
-      (f) => f.type === 'app' && f.canonicalId.startsWith('android:')
-    );
+    await LocalNotifications.cancel({
+      notifications: [{ id: SUMMARY_NOTIFICATION_ID }]
+    }).catch(() => {});
 
-    const [iosRes, androidRes] = await Promise.all([
-      needIos ? fetchIosApps().catch(() => null) : Promise.resolve(null),
-      needAndroid ? fetchAndroidApps().catch(() => null) : Promise.resolve(null)
-    ]);
-
-    const latestMap = new Map<string, AppEntry>();
-    const customApps = Object.values(buildCustomSourceAppMap());
-    for (const app of [...(iosRes?.items || []), ...(androidRes?.items || []), ...customApps]) {
-      const ver = app.latestVersion || app.channels[0]?.version;
-      if (!ver) continue;
-      const prev = latestMap.get(app.canonicalId);
-      const prevVer = prev?.latestVersion || prev?.channels[0]?.version;
-      if (!prev || !prevVer || compareVersions(prevVer, ver) === 'update') {
-        latestMap.set(app.canonicalId, app);
-      }
-    }
-
-    const liveCache = getCachedLiveReleases();
-    const pendingCalibrations: Record<string, string> = {};
-    let hasPendingCalibration = false;
-    const updatable: Array<{ canonicalId: string; name: string; latestVersion: string }> = [];
-
-    for (const fav of trackedFavs) {
-      const baseApp =
-        latestMap.get(fav.canonicalId) ||
-        (fav.snapshot.targetId ? latestMap.get(fav.snapshot.targetId) : undefined);
-      let latestVersion = baseApp?.latestVersion || baseApp?.channels[0]?.version;
-      const repoKey =
-        extractGitHubRepoKey(baseApp?.repoUrl) ||
-        extractGitHubRepoKey(baseApp?.channels[0]?.url) ||
-        extractNormalizedRepoKey(fav.canonicalId, fav.snapshot.repoUrl, fav.snapshot.url);
-      const live = repoKey ? liveCache[repoKey] : undefined;
-      const isAndroidFav =
-        fav.canonicalId.startsWith('android:') ||
-        Boolean(fav.snapshot.targetId?.startsWith('android:'));
-      const hasSamePlatformAsset = Boolean(
-        live?.latestVersion && (isAndroidFav ? live.apkUrl : live.ipaUrl)
+    const delivered = await LocalNotifications.getDeliveredNotifications().catch(() => null);
+    const legacy = delivered?.notifications?.filter((n) => n.id === SUMMARY_NOTIFICATION_ID) ?? [];
+    if (legacy.length > 0) {
+      await LocalNotifications.removeDeliveredNotifications({ notifications: legacy }).catch(
+        () => {}
       );
-      if (hasSamePlatformAsset && live?.latestVersion) {
-        if (!latestVersion || compareVersions(latestVersion, live.latestVersion) === 'update') {
-          latestVersion = live.latestVersion;
-        }
-      }
-      if (!latestVersion) continue;
-
-      if (shouldCalibrateFreshFavorite(fav, latestVersion)) {
-        pendingCalibrations[fav.canonicalId] = latestVersion;
-        hasPendingCalibration = true;
-        continue;
-      }
-
-      if (isVersionUpdatePending(getFavoriteTrackedVersion(fav), latestVersion, fav.ignoredVersion)) {
-        updatable.push({
-          canonicalId: fav.canonicalId,
-          name: baseApp?.name || fav.snapshot.title,
-          latestVersion
-        });
-      }
     }
-
-    if (hasPendingCalibration) {
-      calibrateFreshFavorites(pendingCalibrations);
-    }
-
-    const freshItems = updatable.filter(
-      (item) => state.notifiedVersions[item.canonicalId] !== item.latestVersion
-    );
-
-    const nextState: LocalNotifyState = {
-      lastCheckAt: new Date().toISOString(),
-      notifiedVersions: { ...state.notifiedVersions }
-    };
-
-    if (freshItems.length === 0) {
-      writeState(nextState);
-      return {
-        checked: true,
-        reason: 'ok',
-        updatableTotal: updatable.length,
-        newlyNotified: 0
-      };
-    }
-
-    let permission: 'granted' | 'denied' | 'unavailable' = 'unavailable';
-    if (trigger === 'manual' || trigger === 'startup') {
-      permission = await requestLocalNotifyPermission();
-    } else {
-      const curr = await LocalNotifications.checkPermissions().catch(() => null);
-      permission = curr?.display === 'granted' ? 'granted' : 'denied';
-    }
-
-    if (permission !== 'granted') {
-      writeState(nextState);
-      return {
-        checked: true,
-        reason: 'ok',
-        updatableTotal: updatable.length,
-        newlyNotified: 0,
-        permission
-      };
-    }
-
-    const preview = freshItems
-      .slice(0, 3)
-      .map((x) => `${x.name} ${formatVersionBadge(x.latestVersion)}`)
-      .join('、');
-    const suffix = freshItems.length > 3 ? ` 等 ${freshItems.length} 项` : '';
-
-    await LocalNotifications.schedule({
-      notifications: [
-        {
-          id: SUMMARY_NOTIFICATION_ID,
-          title: `Polaris · 发现 ${freshItems.length} 款收藏有新版本`,
-          body: `${preview}${suffix}，点击前往待更新列表`,
-          schedule: { at: new Date(Date.now() + 800) },
-          extra: { route: '/favorites' }
-        }
-      ]
-    });
-
-    for (const item of freshItems) {
-      nextState.notifiedVersions[item.canonicalId] = item.latestVersion;
-    }
-    writeState(nextState);
-
-    return {
-      checked: true,
-      reason: 'ok',
-      updatableTotal: updatable.length,
-      newlyNotified: freshItems.length,
-      permission
-    };
   } catch {
-    return { checked: false, reason: 'error', updatableTotal: 0, newlyNotified: 0 };
-  } finally {
-    isChecking = false;
+    // Ignore cleanup errors silently
   }
 }
 
@@ -348,15 +100,5 @@ export function initLocalNotifications(): void {
     }
   }).catch(() => {});
 
-  setTimeout(() => {
-    void checkFavoriteUpdatesAndNotify('startup');
-  }, 1500);
-
-  if (caps.app) {
-    void App.addListener('appStateChange', ({ isActive }) => {
-      if (isActive) {
-        void checkFavoriteUpdatesAndNotify('daily-resume');
-      }
-    }).catch(() => {});
-  }
+  void clearLegacySummaryNotification();
 }
