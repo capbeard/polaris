@@ -24,23 +24,23 @@ AGPL-3.0 开源 · 无需登录 · 数据仅存本地 · 纯净无广告追踪
 
 ## 为什么需要 Polaris？
 
-> 已经有 LCSign、Feather、SideStore、AltStore 或 TrollStore 了，为什么还要 Polaris？  
+> 已经有 LCSign、Feather、SideStore、AltStore、TrollStore 或 LiveContainer 了，为什么还要 Polaris？  
 > **软件源只是静态仓库，签名器只管安装；Polaris 是它们之上的发现与追更雷达**——把散落在开源库、第三方源和 GitHub 上的应用聚到一处，帮你更快找到好软件、第一时间盯住新版本，再一键交给熟悉的工具安装。
 
 ## 核心特点
 
 - **开源库 + 热度雷达**：收录活跃开源项目官方 Release，按发版新鲜度、星标基线与 7 日增速综合推荐（支持切换「综合推荐 / 最近更新 / 最多星标」），不让老牌停更项目霸屏，近期蹿升的黑马自动浮现。
-- **跨源秒搜，直连 GitHub**：一处同时检索「收藏 / 软件源 / 开源库」，单组过多自动折叠不刷屏；本地没找到一键切换至 **GitHub 独立视图**直接搜索全网开源仓库。
+- **跨源秒搜，直连 GitHub**：一处同时检索「收藏 / 软件源 / 开源库」，单组过多自动折叠不刷屏，搜「漫画」「听歌」「去广告」等中文场景词也能命中对应的英文开源应用；本地没找到一键切换至 **GitHub 独立视图**直接搜索全网开源仓库。
 - **收藏即追更，有新版自动置顶**：收藏或下载自动记住当前版本并直连核对更新；待更新应用自动聚拢为紧凑更新清单置顶收藏页，点「更新」一键直装新版；支持「标记已更」「跳过此版」或「暂停追踪」彻底降噪。
-- **五大签名工具一键转签**：应用卡片采用分裂主按钮，左点直接唤起默认工具，右点 `▾` 随时切换 **LCSign / Feather / SideStore / AltStore / TrollStore**；未安装对应工具时自动回退复制直链。
-- **开放软件源兼容**：支持订阅公开的 **AltSource / Polaris JSON / TeleStore** 源及系统分享一键导入；原生 iOS 端支持局域网与 Tailscale 内网 `http://` 源，并识别合规 Telegram 来源一键直跳客户端。
-- **双端形态、纯净克制**：提供免安装的在线 PWA 与原生 iOS IPA（支持按需开启本地更新提醒与免费签 6 天重签提醒），全部配置与收藏仅存本机，支持本地 JSON 导入导出备份。
+- **六大安装工具一键转签**：应用卡片采用分裂主按钮，左点直接唤起默认工具，右点 `▾` 随时切换 **LCSign / Feather / SideStore / AltStore / TrollStore / LiveContainer**（免安装容器运行，突破免费 Apple ID 的 3 应用限制）；未安装对应工具时自动回退复制直链。
+- **开放软件源兼容**：支持订阅公开的 **AltSource / Polaris JSON / TeleStore** 源及系统分享一键导入；原生 iOS 端支持局域网与 Tailscale 内网 `http://` 源，并识别合规 Telegram 来源一键直跳客户端；自定义源带绿/黄/红健康度状态点与响应耗时提示，源站波动时保留上次缓存不白屏。
+- **双端形态、纯净克制**：提供免安装的在线 PWA 与原生 iOS IPA（支持按需开启本地更新提醒与免费签 6 天重签提醒），全部配置与收藏仅存本机，支持本地 JSON 导入导出备份，也可通过私有 GitHub Gist 一键跨设备同步（零后端，同步令牌仅存本机）。
 
 ## 快速上手
 
 ### 1. 安装或打开
 
-- **iOS 原生 IPA**：前往 [GitHub Releases](https://github.com/capbeard/polaris/releases/latest) 下载附件中的 `polaris-v*-unsigned.ipa`（纯未签名包，不含描述文件），使用 **LCSign / Feather / SideStore / AltStore / TrollStore** 安装即可。
+- **iOS 原生 IPA**：前往 [GitHub Releases](https://github.com/capbeard/polaris/releases/latest) 下载附件中的 `polaris-v*-unsigned.ipa`（纯未签名包，不含描述文件），使用 **LCSign / Feather / SideStore / AltStore / TrollStore / LiveContainer** 安装即可。
   - AltStore Classic 用户也可直接订阅官方独立源：`https://raw.githubusercontent.com/capbeard/polaris/main/altstore-source.json`
   - 默认 Bundle ID 为 `app.polaris.ios`（分享扩展为 `app.polaris.ios.ShareExtension`）；若签名证书不支持扩展，移除 `PlugIns/ShareExtension.appex` 后仅签主包即可。
 - **在线网页版（PWA）**：直接访问 [Polaris PWA](https://polaris.finn199502.workers.dev/)，在 Safari 中选择「添加到主屏幕」即可接近原生体验使用。

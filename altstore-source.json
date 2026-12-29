@@ -23,11 +23,21 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "0.6.1",
-      "versionDate": "2026-12-29T06:07:52Z",
-      "downloadURL": "https://github.com/capbeard/polaris/releases/download/ipa-v0.6.1/polaris-v0.6.1-unsigned.ipa",
-      "size": 2225356,
+      "version": "0.7.0",
+      "versionDate": "2026-12-29T11:46:06Z",
+      "downloadURL": "https://github.com/capbeard/polaris/releases/download/ipa-v0.7.0/polaris-v0.7.0-unsigned.ipa",
+      "size": 2026353,
       "versions": [
+        {
+          "version": "0.7.0",
+          "buildVersion": "25",
+          "date": "2026-12-29T11:46:06Z",
+          "downloadURL": "https://github.com/capbeard/polaris/releases/download/ipa-v0.7.0/polaris-v0.7.0-unsigned.ipa",
+          "size": 2026353,
+          "sha256": "602bffdfce2d96f763e4ce85541dc163f7bf43588db8458f8dd7f0c20faab343",
+          "minOSVersion": "16.0",
+          "localizedDescription": "- LiveContainer is now the 6th built-in installer: hand any IPA to LiveContainer and run it without installing, easing past the free Apple ID 3-app limit; cards, the update list and the default signer setting all remember your choice.\n- One-tap cross-device sync via a private GitHub Gist: zero backend, a minimal-permission token generated through GitHub, favorites, custom sources and preferences merged losslessly both ways; the token stays on your device only.\n- 100% Chinese descriptions across the iOS and Android catalogs.\n- Intent-synonym local search: Chinese scene words like comics, music or ad-blocking now match the right English open-source apps, with GitHub search refinements.\n- Custom source health dots with latency hints, cached-list fallback when a source hiccups, and interface refinements throughout."
+        },
         {
           "version": "0.6.1",
           "buildVersion": "24",
