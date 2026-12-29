@@ -128,6 +128,12 @@ async function main() {
         : typeof prev.heatScore === 'number' && prev.heatScore > 0
           ? prev.heatScore
           : undefined;
+    const supportedPlatforms =
+      Array.isArray(rel?.supportedPlatforms) && rel.supportedPlatforms.length > 0
+        ? rel.supportedPlatforms
+        : Array.isArray(prev.supportedPlatforms) && prev.supportedPlatforms.length > 0
+          ? prev.supportedPlatforms
+          : undefined;
 
     nextItems.push({
       canonicalId: spec.canonicalId,
@@ -144,6 +150,7 @@ async function main() {
       isOfficial: true,
       ...(typeof stars === 'number' ? { stars } : {}),
       ...(typeof heatScore === 'number' ? { heatScore } : {}),
+      ...(supportedPlatforms ? { supportedPlatforms } : {}),
       versionDate: updatedAt,
       updatedAt,
       ...(version ? { latestVersion: version } : {}),

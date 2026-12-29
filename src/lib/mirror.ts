@@ -333,8 +333,8 @@ export function applyMirrorUrl(
 }
 
 const PREFIXED_SEMVER_RE =
-  /^(?:[A-Za-z][A-Za-z0-9._/-]*?[-_/])?v*(\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.-]+)?)$/i;
-const SIMPLE_V_VERSION_RE = /^v+(\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?)$/i;
+  /^(?:[A-Za-z][A-Za-z0-9._/-]*?[-_/])?v*(\d+(?:\.\d+)+(?:[-+][0-9A-Za-z._+-]+)?)$/i;
+const SIMPLE_V_VERSION_RE = /^v+(\d+(?:\.\d+)*(?:[-+][0-9A-Za-z._+-]+)?)$/i;
 
 /**
  * Normalize non-standard GitHub release tags such as "ipa-v0.5.1", "vipa-v0.5.1",
@@ -344,17 +344,35 @@ export function normalizeVersionTag(version?: string): string {
   if (!version || typeof version !== 'string') return '';
   const trimmed = version.trim().replace(/(?<=\d)[-_]release$/i, '');
   if (!trimmed) return '';
-  const prefixed = trimmed.match(PREFIXED_SEMVER_RE);
-  if (prefixed?.[1]) return prefixed[1];
   const simple = trimmed.match(SIMPLE_V_VERSION_RE);
   if (simple?.[1]) return simple[1];
+  const prefixed = trimmed.match(PREFIXED_SEMVER_RE);
+  if (prefixed?.[1]) return prefixed[1];
   return trimmed;
 }
 
-/** Format a version string for UI display with a single clean leading "v" (e.g. "v0.5.1"). */
+const COMPACT_DATE_BUILD_RE = /[-_.]20\d{6}(?:[-_.]\d+)*$/;
+
+/**
+ * Format a version string for compact UI display with a single clean leading "v" (e.g. "v0.5.1").
+ * Strips SemVer build metadata (`+...`) and compacts long date build suffixes (e.g. `v0.7.0-20261027.1507` -> `v0.7.0-dev`)
+ * without affecting underlying version comparison.
+ */
 export function formatVersionBadge(version?: string): string {
-  const cleaned = normalizeVersionTag(version);
+  let cleaned = normalizeVersionTag(version);
   if (!cleaned) return '';
+
+  // Strip SemVer build metadata (+cd260851, +126-forked-engine, etc.)
+  cleaned = cleaned.replace(/\+[0-9A-Za-z._-]+$/, '');
+
+  // Compact long 8-digit date build suffixes so narrow mobile rows keep relative time visible
+  if (COMPACT_DATE_BUILD_RE.test(cleaned)) {
+    const withoutDate = cleaned.replace(COMPACT_DATE_BUILD_RE, '');
+    if (withoutDate) {
+      cleaned = isPrereleaseVersion(withoutDate) ? withoutDate : `${withoutDate}-dev`;
+    }
+  }
+
   if (/^v/i.test(cleaned)) return cleaned;
   return /^\d/.test(cleaned) ? `v${cleaned}` : cleaned;
 }
@@ -367,9 +385,9 @@ function parseSemverParts(version: string): number[] | null {
 }
 
 const PRERELEASE_MARKER_RE =
-  /(?:^|[-_.\s+])(?:nightly|alpha|beta|rc|canary|dev|pre|snapshot)(?:[-_.\s]?\d*)?(?:$|[-_.\s+])|\d+(?:alpha|beta|rc)\d*/i;
+  /(?:^|[-_.\s+])(?:nightly|alpha|beta|rc|canary|dev|pre|snapshot)(?:[-_.\s]?\d*)?(?:$|[-_.\s+])|\d+(?:alpha|beta|rc)\d*|[-_.+]20\d{6}(?:[-_.]\d+)*(?=$|[-_.+\s])/i;
 
-/** Detect pre-release tags/versions such as nightly, alpha, beta, rc, canary, dev, pre, snapshot. */
+/** Detect pre-release tags/versions including nightly, alpha, beta, rc, canary, dev, pre, snapshot, and 8-digit date builds. */
 export function isPrereleaseVersion(version?: string): boolean {
   if (!version || typeof version !== 'string') return false;
   return PRERELEASE_MARKER_RE.test(version.trim());

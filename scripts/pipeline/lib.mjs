@@ -426,6 +426,34 @@ export async function fetchGitHubMetrics(ownerRepo, wantedExt = '', currentPacka
   };
 }
 
+const SUPPORTED_PLATFORM_ORDER = ['ios', 'android', 'macos', 'windows', 'linux'];
+
+/**
+ * Extract deduplicated supported platforms in fixed order from a GitHub Release's asset list.
+ * Zero extra API calls: derives solely from existing release asset filenames/URLs.
+ */
+export function extractSupportedPlatformsFromAssets(assets) {
+  if (!Array.isArray(assets) || assets.length === 0) return [];
+  const found = new Set();
+  for (const asset of assets) {
+    const rawName = String(asset?.name || asset?.browser_download_url || '').trim().toLowerCase();
+    const cleanName = rawName.split(/[?#]/)[0];
+    if (!cleanName) continue;
+    if (cleanName.endsWith('.ipa')) found.add('ios');
+    else if (cleanName.endsWith('.apk')) found.add('android');
+    else if (cleanName.endsWith('.dmg') || cleanName.endsWith('.pkg')) found.add('macos');
+    else if (cleanName.endsWith('.exe') || cleanName.endsWith('.msi')) found.add('windows');
+    else if (
+      cleanName.endsWith('.appimage') ||
+      cleanName.endsWith('.deb') ||
+      cleanName.endsWith('.rpm')
+    ) {
+      found.add('linux');
+    }
+  }
+  return SUPPORTED_PLATFORM_ORDER.filter((p) => found.has(p));
+}
+
 export function pickBestReleaseAsset(assets, wantedExt = '') {
   if (!wantedExt || !Array.isArray(assets)) return null;
   const extLower = `.${wantedExt.toLowerCase()}`;
@@ -592,6 +620,7 @@ export async function fetchGitHubLatestReleaseOnly(
     assetUrl = matched.browser_download_url;
     assetSize = typeof matched.size === 'number' ? matched.size : undefined;
   }
+  const supportedPlatforms = extractSupportedPlatformsFromAssets(release.assets);
   return {
     latestVersion,
     rawTag,
@@ -602,6 +631,7 @@ export async function fetchGitHubLatestReleaseOnly(
     releaseUrl,
     assetUrl,
     assetSize,
+    ...(supportedPlatforms.length > 0 ? { supportedPlatforms } : {}),
     heatScore
   };
 }

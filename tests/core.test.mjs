@@ -109,9 +109,11 @@ const {
   enforceChannelVersionSafety,
   getCachedLiveReleases,
   overlayLiveReleaseOnApp,
+  parseGitHubAlertMarker,
   pickPreferredReleaseNotes,
   tokenizeInlineMarkdown
 } = await import('@/lib/githubReleases');
+const { extractSupportedPlatformsFromAssets } = await import('../scripts/pipeline/lib.mjs');
 const {
   dedupeLocalSearchGroups,
   getAppEntityDedupKey,
@@ -1139,5 +1141,45 @@ describe('11. v0.6.1 全局搜索本地去重、更新说明中文小节直取�
   it('无分类且简介仅含 Telegram IPA 的搬运游戏包回退为 other，不再误判为工具', () => {
     assert.equal(classifyAppCategory('Tacticool 2 20 10', 'Telegram IPA'), 'other');
     assert.equal(classifyAppCategory('SomeApp', 'Telegram APK'), 'other');
+  });
+
+  it('超长构建号紧凑展示且 8 位日期构建号识别为预发布版，不误催更正式版用户', () => {
+    assert.equal(formatVersionBadge('v0.7.0-20261027.1507+cd260851'), 'v0.7.0-dev');
+    assert.equal(formatVersionBadge('v0.7.0-beta.20261027.1507'), 'v0.7.0-beta');
+    assert.equal(formatVersionBadge('1.2.9+126-forked-engine'), 'v1.2.9');
+    assert.equal(isPrereleaseVersion('v0.7.0-20261027.1507'), true);
+    assert.equal(isPrereleaseVersion('v0.7.0-20261027'), true);
+    assert.equal(isPrereleaseVersion('2026.10.27'), false);
+    assert.equal(compareVersions('0.7.0', 'v0.7.0-20261027.1507'), 'current');
+    assert.equal(compareVersions('0.6.9', 'v0.7.0-20261027.1507'), 'current');
+  });
+
+  it('GitHub Alert 标记（[!TIP] 等）识别为克制的中文轻标签，不裸露源码', () => {
+    assert.deepEqual(parseGitHubAlertMarker('[!TIP]'), { kind: 'tip', label: '提示', rest: '' });
+    assert.deepEqual(parseGitHubAlertMarker('[!note] 补充说明'), {
+      kind: 'note',
+      label: '说明',
+      rest: '补充说明'
+    });
+    assert.equal(parseGitHubAlertMarker('[!IMPORTANT]')?.label, '重要');
+    assert.equal(parseGitHubAlertMarker('[!WARNING]')?.label, '注意');
+    assert.equal(parseGitHubAlertMarker('[!caution]')?.label, '警示');
+    assert.equal(parseGitHubAlertMarker('普通引用文本'), null);
+  });
+
+  it('从 Release 资产后缀按固定顺序去重提取支持平台集合', () => {
+    const platforms = extractSupportedPlatformsFromAssets([
+      { name: 'app-windows-x64.msi' },
+      { name: 'app-windows-setup.exe' },
+      { name: 'app-linux.AppImage' },
+      { name: 'app-linux.deb' },
+      { name: 'app-macos.dmg' },
+      { name: 'app-macos.pkg' },
+      { name: 'app-android-arm64.apk' },
+      { name: 'app-ios-unsigned.ipa' },
+      { name: 'SHA256SUMS.txt' }
+    ]);
+    assert.deepEqual(platforms, ['ios', 'android', 'macos', 'windows', 'linux']);
+    assert.deepEqual(extractSupportedPlatformsFromAssets([{ name: 'only.ipa' }]), ['ios']);
   });
 });

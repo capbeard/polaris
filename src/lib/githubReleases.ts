@@ -151,6 +151,33 @@ export function pickPreferredReleaseNotes(raw?: string): string {
   return text;
 }
 
+export type GitHubAlertKind = 'note' | 'tip' | 'important' | 'warning' | 'caution';
+
+export const GITHUB_ALERT_LABELS: Record<GitHubAlertKind, string> = {
+  note: '说明',
+  tip: '提示',
+  important: '重要',
+  warning: '注意',
+  caution: '警示'
+};
+
+/**
+ * Parse a GitHub Alert marker (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`)
+ * at the start of a blockquote line (case-insensitive).
+ */
+export function parseGitHubAlertMarker(
+  line: string
+): { kind: GitHubAlertKind; label: string; rest: string } | null {
+  const match = line.trim().match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s+(.*))?$/i);
+  if (!match) return null;
+  const kind = match[1].toLowerCase() as GitHubAlertKind;
+  return {
+    kind,
+    label: GITHUB_ALERT_LABELS[kind],
+    rest: (match[2] || '').trim()
+  };
+}
+
 /** Extract exact GitHub release tag from `/releases/download/<tag>/...` or `/releases/tag/<tag>`. */
 export function extractGitHubReleaseTag(rawUrl?: string): string | null {
   if (!rawUrl || typeof rawUrl !== 'string') return null;

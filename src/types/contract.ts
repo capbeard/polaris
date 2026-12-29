@@ -1,4 +1,12 @@
 export type Platform = 'ios' | 'android' | 'windows' | 'macos';
+export type SupportedPlatform = 'ios' | 'android' | 'macos' | 'windows' | 'linux';
+export const SUPPORTED_PLATFORM_LABELS: Record<SupportedPlatform, string> = {
+  ios: 'iOS',
+  android: 'Android',
+  macos: 'macOS',
+  windows: 'Windows',
+  linux: 'Linux'
+};
 export type AppCategory = 'media' | 'tool' | 'proxy' | 'game' | 'other';
 export type RadarBadge = 'rising';
 export type UseCaseId = 'media' | 'proxy' | 'ai' | 'storage' | 'smarthome' | 'ops';
@@ -114,6 +122,7 @@ export interface AppEntry {
   minOsVersion?: string;
   requiresComputer?: boolean;
   guideSlug?: string;
+  supportedPlatforms?: SupportedPlatform[];
   channels: Channel[];
 }
 

@@ -1,11 +1,41 @@
 import type { ReactNode } from 'react';
 import {
+  parseGitHubAlertMarker,
   pickPreferredReleaseNotes,
   tokenizeInlineMarkdown,
+  type GitHubAlertKind,
   type InlineMarkdownToken
 } from '@/lib/githubReleases';
 
-export { pickPreferredReleaseNotes };
+export { parseGitHubAlertMarker, pickPreferredReleaseNotes };
+
+const ALERT_ACCENT_COLORS: Record<GitHubAlertKind, { border: string; badgeBg: string; badgeFg: string }> = {
+  note: {
+    border: 'var(--polaris-border)',
+    badgeBg: 'var(--polaris-action-bg)',
+    badgeFg: 'var(--polaris-text)'
+  },
+  tip: {
+    border: 'var(--polaris-gold-border)',
+    badgeBg: 'var(--polaris-gold-soft)',
+    badgeFg: 'var(--polaris-gold)'
+  },
+  important: {
+    border: 'var(--polaris-gold-border)',
+    badgeBg: 'var(--polaris-gold-soft)',
+    badgeFg: 'var(--polaris-gold)'
+  },
+  warning: {
+    border: 'var(--polaris-gold-border)',
+    badgeBg: 'var(--polaris-gold-soft)',
+    badgeFg: 'var(--polaris-amber)'
+  },
+  caution: {
+    border: 'var(--polaris-gold-border)',
+    badgeBg: 'var(--polaris-gold-soft)',
+    badgeFg: 'var(--polaris-amber)'
+  }
+};
 
 function renderTokens(tokens: InlineMarkdownToken[], keyPrefix: string): ReactNode[] {
   return tokens.map((token, idx) => {
@@ -145,15 +175,65 @@ export default function ReleaseNotesView({ text }: Props) {
     const quoteMatch = trimmed.match(/^>\s?(.*)$/);
     if (quoteMatch) {
       flushList();
-      blocks.push(
-        <blockquote
-          key={`q-${blockKey++}`}
-          className="pl-2.5 border-l-2 leading-relaxed break-words"
-          style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
-        >
-          {renderInline(quoteMatch[1], `q-${i}`)}
-        </blockquote>
-      );
+      const quoteLines: string[] = [quoteMatch[1]];
+      let j = i + 1;
+      while (j < lines.length) {
+        const nextMatch = lines[j].trim().match(/^>\s?(.*)$/);
+        if (!nextMatch) break;
+        quoteLines.push(nextMatch[1]);
+        j += 1;
+      }
+      i = j - 1;
+
+      const firstNonEmptyIdx = quoteLines.findIndex((l) => l.trim().length > 0);
+      const alertInfo =
+        firstNonEmptyIdx !== -1 ? parseGitHubAlertMarker(quoteLines[firstNonEmptyIdx]) : null;
+
+      if (alertInfo) {
+        const accent = ALERT_ACCENT_COLORS[alertInfo.kind];
+        const bodyLines: string[] = [];
+        if (alertInfo.rest) bodyLines.push(alertInfo.rest);
+        for (let k = firstNonEmptyIdx + 1; k < quoteLines.length; k++) {
+          const content = quoteLines[k].trim();
+          if (content) bodyLines.push(content);
+        }
+        blocks.push(
+          <blockquote
+            key={`alert-${blockKey++}`}
+            className="pl-2.5 py-1 border-l-2 space-y-1 leading-relaxed break-words"
+            style={{ borderColor: accent.border, color: 'var(--polaris-muted)' }}
+          >
+            <div>
+              <span
+                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none"
+                style={{ backgroundColor: accent.badgeBg, color: accent.badgeFg }}
+              >
+                {alertInfo.label}
+              </span>
+            </div>
+            {bodyLines.map((bLine, bIdx) => (
+              <p key={`ab-${i}-${bIdx}`} className="leading-relaxed break-words">
+                {renderInline(bLine, `ab-${i}-${bIdx}`)}
+              </p>
+            ))}
+          </blockquote>
+        );
+      } else {
+        const nonEmptyQuoteLines = quoteLines.map((l) => l.trim()).filter(Boolean);
+        blocks.push(
+          <blockquote
+            key={`q-${blockKey++}`}
+            className="pl-2.5 border-l-2 space-y-1 leading-relaxed break-words"
+            style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
+          >
+            {nonEmptyQuoteLines.map((qLine, qIdx) => (
+              <p key={`ql-${i}-${qIdx}`} className="leading-relaxed break-words">
+                {renderInline(qLine, `q-${i}-${qIdx}`)}
+              </p>
+            ))}
+          </blockquote>
+        );
+      }
       continue;
     }
 

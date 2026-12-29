@@ -52,12 +52,13 @@ import {
   sanitizeSourceUrl,
   sanitizeTelegramUrl
 } from '@/lib/url';
-import type {
-  AppEntry,
-  FavoriteRecord,
-  IosSignerId,
-  SiteConfig,
-  UserPrefs
+import {
+  SUPPORTED_PLATFORM_LABELS,
+  type AppEntry,
+  type FavoriteRecord,
+  type IosSignerId,
+  type SiteConfig,
+  type UserPrefs
 } from '@/types/contract';
 import {
   CollapsibleReleaseNotes,
@@ -700,6 +701,18 @@ export default function UpdatableAppRow({
                     return <CollapsibleReleaseNotes text={cleanedNotes} />;
                   })()}
                 </div>
+
+                {Array.isArray(app.supportedPlatforms) && app.supportedPlatforms.length >= 2 && (
+                  <p
+                    className="text-[11px] leading-relaxed"
+                    style={{ color: 'var(--polaris-muted)' }}
+                  >
+                    支持平台：
+                    {app.supportedPlatforms
+                      .map((p) => SUPPORTED_PLATFORM_LABELS[p] || p)
+                      .join(' · ')}
+                  </p>
+                )}
 
                 {(stableRepoKey || resolvedRepoUrl || safeTelegramUrl) && (
                   <div

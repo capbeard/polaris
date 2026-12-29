@@ -65,6 +65,7 @@ import {
 } from '@/lib/url';
 import {
   APP_CATEGORY_META,
+  SUPPORTED_PLATFORM_LABELS,
   type AppEntry,
   type FavoriteRecord,
   type IosSignerId,
@@ -176,18 +177,20 @@ export function CollapsibleReleaseNotes({ text }: { text: string }) {
         <ReleaseNotesView text={text} />
       </div>
       {isOverflowing && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setNotesExpanded((prev) => !prev);
-          }}
-          className="inline-flex items-center gap-0.5 text-[11px] font-medium transition-opacity hover:opacity-80"
-          style={{ color: 'var(--polaris-gold)' }}
-        >
-          <span>{notesExpanded ? '收起' : '展开全文'}</span>
-          {notesExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-        </button>
+        <div className="flex justify-center pt-0.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setNotesExpanded((prev) => !prev);
+            }}
+            className="inline-flex items-center justify-center gap-1 px-3 py-1 rounded-full text-[11px] font-medium transition-opacity hover:opacity-80 polaris-btn-press"
+            style={{ color: 'var(--polaris-gold)' }}
+          >
+            <span>{notesExpanded ? '收起' : '展开全文'}</span>
+            {notesExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+          </button>
+        </div>
       )}
     </div>
   );
@@ -1160,6 +1163,18 @@ export default function AppCard({
                 }
                 return <CollapsibleReleaseNotes text={cleanedNotes} />;
               })()}
+
+              {Array.isArray(app.supportedPlatforms) && app.supportedPlatforms.length >= 2 && (
+                <p
+                  className="text-[11px] leading-relaxed"
+                  style={{ color: 'var(--polaris-muted)' }}
+                >
+                  支持平台：
+                  {app.supportedPlatforms
+                    .map((p) => SUPPORTED_PLATFORM_LABELS[p] || p)
+                    .join(' · ')}
+                </p>
+              )}
 
               {(historyRepoKey || resolvedRepoUrl || safeTelegramUrl) && (
                 <div className="pt-2 border-t space-y-2" style={{ borderColor: 'var(--polaris-border)' }}>

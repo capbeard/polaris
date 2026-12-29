@@ -335,6 +335,9 @@ async function main() {
         if (typeof rel?.heatScore === 'number' && rel.heatScore > 0) {
           rest.heatScore = rel.heatScore;
         }
+        if (Array.isArray(rel?.supportedPlatforms) && rel.supportedPlatforms.length > 0) {
+          rest.supportedPlatforms = rel.supportedPlatforms;
+        }
         const canAcceptReleaseNotes =
           Boolean(rel?.assetUrl) || !isCurrentIpa || Boolean(rel?.tagMatchedCurrent);
         if (canAcceptReleaseNotes && rel?.releaseNotes) {
