@@ -22,6 +22,18 @@ async function main() {
   if (!cfg || !Array.isArray(cfg.android)) {
     throw new Error('Invalid sources.config.json android section');
   }
+  const summariesZh =
+    (await readJsonSafe(path.join(PIPELINE_DIR, 'android-summaries-zh.json'), {})) || {};
+  const pickSummaryZh = (spec, fallbackRaw) => {
+    const cid = typeof spec?.canonicalId === 'string' ? spec.canonicalId.trim() : '';
+    const pkg = typeof spec?.bundleId === 'string' ? spec.bundleId.trim() : '';
+    const hit =
+      (cid && typeof summariesZh[cid] === 'string' ? summariesZh[cid].trim() : '') ||
+      (pkg && typeof summariesZh[`android:${pkg}`] === 'string'
+        ? summariesZh[`android:${pkg}`].trim()
+        : '');
+    return hit || stripEmoji(fallbackRaw || '');
+  };
 
   const targetPath = path.join(DATA_DIR, 'apps', 'android.json');
   const existing = await readJsonSafe(targetPath, { items: [] });
@@ -111,7 +123,7 @@ async function main() {
     const releaseNotes =
       (canAcceptRelNotes ? rel?.releaseNotes : undefined) || prev.releaseNotes || undefined;
     const cleanName = stripEmoji(spec.name);
-    const cleanSummary = stripEmoji(spec.summary);
+    const cleanSummary = pickSummaryZh(spec, spec.summary);
     const owner =
       typeof spec.githubOwnerRepo === 'string' && spec.githubOwnerRepo.includes('/')
         ? spec.githubOwnerRepo.split('/')[0].trim()
