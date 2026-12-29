@@ -486,6 +486,7 @@ function AppCard({
   const hasUpdate =
     !isTrackingPaused &&
     isVersionUpdatePending(trackedVer, rawVersion, favRecord?.ignoredVersion);
+  const isRisingBadge = !showDownloadedBanner && !hasUpdate && app.radarBadge === 'rising';
   const verStatus = compareVersions(trackedVer, rawVersion);
   const isSkippedThisVersion = Boolean(
     !isTrackingPaused &&
@@ -663,6 +664,16 @@ function AppCard({
                   </span>
                 )
               )}
+              {isRisingBadge && (
+                <span
+                  title="近期蹿升"
+                  aria-label="近期蹿升"
+                  className="inline-flex items-center shrink-0"
+                  style={{ color: 'var(--polaris-flame)' }}
+                >
+                  <Flame className="w-3.5 h-3.5 shrink-0" fill="currentColor" />
+                </span>
+              )}
               {auxBadgeLabel && (
                 <span
                   className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] border font-medium"
@@ -824,7 +835,6 @@ function AppCard({
       {/* 极简纯文字元数据行（左对齐图标左边缘，消灭胶囊汤） */}
       {(() => {
         const isPrerelease = isPrereleaseVersion(rawVersion);
-        const isRisingBadge = !showDownloadedBanner && !hasUpdate && app.radarBadge === 'rising';
         const hasPackageAsset = primary?.action === 'ipa' || primary?.action === 'apk';
         const beforeVerParts = [
           showPlatformBadge && hasPackageAsset
@@ -838,22 +848,12 @@ function AppCard({
         const afterVerParts = [sizeText].filter(Boolean);
         const coreParts = [...beforeVerParts, versionText, ...afterVerParts].filter(Boolean);
         const dateText = !staleWarning ? dateRight : '';
-        if (coreParts.length === 0 && !dateText && !staleWarning && !isRisingBadge) return null;
+        if (coreParts.length === 0 && !dateText && !staleWarning) return null;
         return (
           <div
             className="flex items-center gap-1 min-w-0 text-[12px] leading-snug polaris-num"
             style={{ color: 'var(--polaris-muted)' }}
           >
-            {isRisingBadge && (
-              <span
-                title="近期蹿升"
-                aria-label="近期蹿升"
-                className="inline-flex items-center shrink-0 mr-0.5"
-                style={{ color: 'var(--polaris-amber)' }}
-              >
-                <Flame className="w-3 h-3 shrink-0" />
-              </span>
-            )}
             {isPrerelease && versionText ? (
               <span className="min-w-0 flex items-center gap-1 truncate">
                 {beforeVerParts.length > 0 && (

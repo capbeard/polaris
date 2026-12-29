@@ -35,6 +35,7 @@ html[data-theme="dark"] {
   --polaris-amber: #f5c04f;
   --polaris-amber-divider: rgba(9, 11, 16, 0.2);
   --polaris-amber-on-primary: #f5c04f;
+  --polaris-flame: #fb923c;
   --polaris-nav-bg: rgba(17, 20, 28, 0.74);
   --polaris-glass-bg: rgba(17, 20, 28, 0.74);
   --polaris-sheet-bg: rgba(17, 20, 28, 0.82);
@@ -88,6 +89,7 @@ html[data-theme="light"] {
   --polaris-amber: #b45309;
   --polaris-amber-divider: rgba(255, 255, 255, 0.28);
   --polaris-amber-on-primary: #f5c04f;
+  --polaris-flame: #ea580c;
   --polaris-nav-bg: rgba(255, 255, 255, 0.72);
   --polaris-glass-bg: rgba(255, 255, 255, 0.72);
   --polaris-sheet-bg: rgba(255, 255, 255, 0.84);

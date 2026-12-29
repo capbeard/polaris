@@ -102,6 +102,13 @@ function getDefaultExpanded(srcId: string, filter: string, totalCount: number): 
   return filter !== 'all' ? srcId === filter : totalCount <= 1;
 }
 
+function isTelegramBackedSource(name: string, url: string, apps?: AppEntry[]): boolean {
+  if (/telestore/i.test(`${name} ${url}`)) return true;
+  if (!Array.isArray(apps) || apps.length < 2) return false;
+  const tgCount = apps.filter((a) => Boolean(a.telegramUrl)).length;
+  return tgCount / apps.length >= 0.6;
+}
+
 function buildInitialSourceStates(
   customSources: CustomSource[],
   initialFilter: string
@@ -1216,8 +1223,7 @@ export default function CustomSourcesPanel({
                         <span className="text-sm font-semibold truncate">
                           {st?.sourceName || src.name}
                         </span>
-                        {(/telestore|t\.me|telegram/i.test(`${st?.sourceName || src.name} ${src.url}`) ||
-                          (st?.apps || []).some((a) => Boolean(a.telegramUrl))) && (
+                        {isTelegramBackedSource(st?.sourceName || src.name, src.url, st?.apps) && (
                           <span
                             title="含 Telegram 源/直达"
                             aria-label="含 Telegram 源/直达"
