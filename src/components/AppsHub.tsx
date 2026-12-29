@@ -111,6 +111,7 @@ export default function AppsHub() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const loadReqIdRef = useRef(0);
   const ghReqIdRef = useRef(0);
+  const inspectingGhIdsRef = useRef<Set<string>>(new Set());
 
   const platform: 'ios' | 'android' = prefs.platform === 'android' ? 'android' : 'ios';
 
@@ -427,31 +428,39 @@ export default function AppsHub() {
 
   const handleInspectGhHit = useCallback(
     (hit: GitHubRepoHit) => {
-      if (hit.inspected) return;
-      void fetchGitHubRepoRelease(hit.fullName, platform).then((rel) => {
-        setGhState((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            items: prev.items.map((item) => {
-              if (item.id !== hit.id) return item;
-              return {
-                ...item,
-                inspected: true,
-                hasIpa: rel.hasIpa,
-                hasApk: rel.hasApk,
-                releaseUrl: rel.releaseUrl || item.releaseUrl,
-                releaseAssetUrl: rel.releaseAssetUrl || item.releaseAssetUrl,
-                assetSize: rel.assetSize ?? item.assetSize,
-                releasePublishedAt: rel.publishedAt || item.releasePublishedAt,
-                releaseNotes: rel.releaseNotes || item.releaseNotes,
-                latestVersion: rel.latestVersion || item.latestVersion,
-                assetKind: rel.matched ? (platform === 'android' ? 'apk' : 'ipa') : item.assetKind
-              };
-            })
-          };
+      const flightKey = `${platform}:${hit.id}`;
+      if (hit.inspected || inspectingGhIdsRef.current.has(flightKey)) return;
+      const reqId = ghReqIdRef.current;
+      inspectingGhIdsRef.current.add(flightKey);
+      void fetchGitHubRepoRelease(hit.fullName, platform)
+        .then((rel) => {
+          if (reqId !== ghReqIdRef.current || !rel.inspected) return;
+          setGhState((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              items: prev.items.map((item) => {
+                if (item.id !== hit.id) return item;
+                return {
+                  ...item,
+                  inspected: true,
+                  hasIpa: rel.hasIpa,
+                  hasApk: rel.hasApk,
+                  releaseUrl: rel.releaseUrl || item.releaseUrl,
+                  releaseAssetUrl: rel.releaseAssetUrl || item.releaseAssetUrl,
+                  assetSize: rel.assetSize ?? item.assetSize,
+                  releasePublishedAt: rel.publishedAt || item.releasePublishedAt,
+                  releaseNotes: rel.releaseNotes || item.releaseNotes,
+                  latestVersion: rel.latestVersion || item.latestVersion,
+                  assetKind: rel.matched ? (platform === 'android' ? 'apk' : 'ipa') : item.assetKind
+                };
+              })
+            };
+          });
+        })
+        .finally(() => {
+          inspectingGhIdsRef.current.delete(flightKey);
         });
-      });
     },
     [platform]
   );

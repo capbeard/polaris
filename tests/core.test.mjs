@@ -115,11 +115,18 @@ const {
 } = await import('@/lib/githubReleases');
 const { extractSupportedPlatformsFromAssets } = await import('../scripts/pipeline/lib.mjs');
 const {
+  buildCustomSourceAppMap,
+  readCustomSourceCache,
+  saveCustomSourceCacheEntry
+} = await import('@/lib/customSourceCache');
+const {
   dedupeLocalSearchGroups,
+  fetchGitHubRepoRelease,
   getAppEntityDedupKey,
   getGitHubHitAuxBadge,
   isNoiseRepo,
-  pickBestLocalRepoIcon
+  pickBestLocalRepoIcon,
+  searchGitHubRepos
 } = await import('@/lib/githubSearch');
 const { parseCustomSourcePayload } = await import('@/lib/altsource');
 const { classifyAppCategory } = await import('@/lib/classify');
@@ -130,12 +137,14 @@ const {
   evaluateCatalogRadar,
   updateStarsHistorySnapshot
 } = await import('@/lib/radar');
-const { sortAppsByRadar } = await import('@/lib/data');
+const { fetchIosApps, sortAppsByRadar } = await import('@/lib/data');
 const {
   FRESH_FAVORITE_CALIBRATION_WINDOW_MS,
   STORAGE_KEYS,
+  addCustomSource,
   calibrateFreshFavorites,
   exportBackupJson,
+  getCustomSources,
   getDefaultPrefs,
   getFavoriteTrackedVersion,
   getFavorites,
@@ -1181,5 +1190,279 @@ describe('11. v0.6.1 全局搜索本地去重、更新说明中文小节直取�
     ]);
     assert.deepEqual(platforms, ['ios', 'android', 'macos', 'windows', 'linux']);
     assert.deepEqual(extractSupportedPlatformsFromAssets([{ name: 'only.ipa' }]), ['ios']);
+  });
+});
+
+describe('12. v0.6.1 深度审计回归测试（P0 + P1 收口）', () => {
+  it('SemVer +YYYYMMDD 构建元数据不误判为预发布版，且非标 Tag / 日期构建不反向覆盖新版', () => {
+    assert.equal(isPrereleaseVersion('1.2.0+20261027'), false);
+    assert.equal(isPrereleaseVersion('v1.2.0+dev.12'), false);
+    assert.equal(compareVersions('1.1.0', '1.2.0+20261027'), 'update');
+    assert.equal(compareVersions('1.2.0', '1.2.0+20261027'), 'current');
+
+    // 下划线后缀与 YYYY-MM-DD / 8 位日期 Tag 有序比对
+    assert.equal(normalizeVersionTag('v1.2.3_20261027'), '1.2.3_20261027');
+    assert.equal(normalizeVersionTag('v1.2_2026.10'), '1.2_2026.10');
+    assert.equal(compareVersions('2026-01-15', '2026-10-27'), 'update');
+    assert.equal(compareVersions('2026-10-27', '2026-01-15'), 'current');
+    assert.equal(compareVersions('dev-20261020', 'dev-20261027'), 'update');
+    assert.equal(compareVersions('dev-20261027', 'dev-20261020'), 'current');
+
+    // 无法解析数值段的非标 Tag 返回 unknown，绝不双向返回 update 反向覆盖正式版
+    assert.equal(compareVersions('1.2.0', 'commit-abc123'), 'unknown');
+    assert.equal(compareVersions('commit-new', 'commit-old'), 'unknown');
+    assert.equal(isVersionUpdatePending('1.2.0', 'commit-abc123'), false);
+  });
+
+  it('enforceChannelVersionSafety 在 primary.version 缺失时回退按 URL Tag 拦截旧版直链', () => {
+    const missingChVerEntry = {
+      canonicalId: 'ios:com.example.urltag',
+      platform: 'ios',
+      name: 'UrlTagApp',
+      repoUrl: 'https://github.com/example/urltag',
+      summary: 'URL Tag safety test',
+      category: 'tool',
+      featured: false,
+      latestVersion: '2.5.0',
+      channels: [
+        {
+          kind: 'official',
+          action: 'ipa',
+          label: 'GitHub',
+          url: 'https://github.com/example/urltag/releases/download/v2.3.2/UrlTagApp.ipa',
+          sizeBytes: 12_345_678,
+          lastCheckedAt: '2026-12-29T00:00:00.000Z',
+          status: 'ok'
+        }
+      ]
+    };
+
+    const guarded = enforceChannelVersionSafety(
+      missingChVerEntry,
+      'https://github.com/example/urltag/releases/tag/v2.5.0'
+    );
+    assert.equal(guarded.channels[0].action, 'page');
+    assert.equal(guarded.channels[0].url, 'https://github.com/example/urltag/releases/tag/v2.5.0');
+    assert.equal(guarded.channels[0].sizeBytes, undefined);
+
+    const parsedFeed = parseCustomSourcePayload(
+      {
+        name: 'Safety Feed',
+        items: [
+          {
+            canonicalId: 'ios:com.example.feedapp',
+            name: 'FeedApp',
+            latestVersion: '3.0.0',
+            repoUrl: 'https://github.com/example/feedapp',
+            channels: [
+              {
+                url: 'https://github.com/example/feedapp/releases/download/v2.0.0/FeedApp.ipa'
+              }
+            ]
+          }
+        ]
+      },
+      'https://example.com/polaris.json',
+      'ios'
+    );
+    assert.equal(parsedFeed.ok, true);
+    if (parsedFeed.ok) {
+      assert.equal(parsedFeed.apps[0].channels[0].action, 'page');
+      assert.equal(parsedFeed.apps[0].channels[0].url, 'https://github.com/example/feedapp');
+    }
+  });
+
+  it('fetchPlatformApps 校验并透传 supportedPlatforms 与 telegramUrl', async () => {
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          version: 3,
+          updatedAt: '2026-12-29T00:00:00.000Z',
+          items: [
+            {
+              canonicalId: 'ios:com.demo.multi',
+              name: 'MultiPlatformApp',
+              summary: 'Cross-platform client',
+              telegramUrl: 'https://t.me/polaris_ipa_chat',
+              supportedPlatforms: ['ios', 'android', 'macos', 'windows', 'invalid_os'],
+              latestVersion: '1.4.0',
+              channels: [
+                {
+                  kind: 'official',
+                  action: 'ipa',
+                  label: 'GitHub',
+                  url: 'https://github.com/demo/multi/releases/download/v1.4.0/Multi.ipa',
+                  version: '1.4.0',
+                  lastCheckedAt: '2026-12-29T00:00:00.000Z',
+                  status: 'ok'
+                }
+              ]
+            }
+          ]
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    try {
+      const res = await fetchIosApps(true);
+      assert.equal(res.items.length, 1);
+      assert.deepEqual(res.items[0].supportedPlatforms, ['ios', 'android', 'macos', 'windows']);
+      assert.equal(res.items[0].telegramUrl, 'https://t.me/polaris_ipa_chat');
+    } finally {
+      globalThis.fetch = prevFetch;
+    }
+  });
+
+  it('GitHub 搜索遇 Core API 403/429 限流时不误标 inspected/非安装包且不写入缓存，正文先清洗 HTML 后截断', async () => {
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('/search/repositories')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 101,
+                full_name: 'demo/rate-limited-ipa',
+                name: 'rate-limited-ipa',
+                description: 'Real iOS client',
+                html_url: 'https://github.com/demo/rate-limited-ipa',
+                stargazers_count: 500,
+                updated_at: '2026-12-29T00:00:00Z',
+                topics: ['ios']
+              },
+              {
+                id: 102,
+                full_name: 'demo/no-release-repo',
+                name: 'no-release-repo',
+                description: 'Source only repo',
+                html_url: 'https://github.com/demo/no-release-repo',
+                stargazers_count: 200,
+                updated_at: '2026-12-29T00:00:00Z',
+                topics: ['swift']
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('/repos/demo/rate-limited-ipa/releases/latest')) {
+        return new Response(JSON.stringify({ message: 'API rate limit exceeded' }), { status: 403 });
+      }
+      if (url.includes('/repos/demo/no-release-repo/releases/latest')) {
+        return new Response(JSON.stringify({ message: 'Not Found' }), { status: 404 });
+      }
+      if (url.includes('/repos/demo/long-html-notes/releases/latest')) {
+        const longComment = `<!-- ${'x'.repeat(1300)} -->\n### 更新说明\n- 修复已知问题`;
+        return new Response(
+          JSON.stringify({
+            tag_name: 'v1.0.0',
+            html_url: 'https://github.com/demo/long-html-notes/releases/tag/v1.0.0',
+            body: longComment,
+            assets: [
+              {
+                name: 'App.ipa',
+                browser_download_url:
+                  'https://github.com/demo/long-html-notes/releases/download/v1.0.0/App.ipa',
+                size: 1024
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    try {
+      const searchRes = await searchGitHubRepos('rate-limited-ipa', 'ios');
+      assert.equal(searchRes.ok, true);
+      if (searchRes.ok) {
+        const limitedHit = searchRes.items.find((i) => i.id === 101);
+        const notFoundHit = searchRes.items.find((i) => i.id === 102);
+        assert.equal(limitedHit?.inspected, false);
+        assert.equal(getGitHubHitAuxBadge(limitedHit, 'ios'), undefined);
+        assert.equal(notFoundHit?.inspected, true);
+        assert.equal(getGitHubHitAuxBadge(notFoundHit, 'ios'), '非安装包');
+        assert.equal(memLocal.getItem('polaris:gh-search-cache:v3'), null);
+      }
+
+      const rel = await fetchGitHubRepoRelease('demo/long-html-notes', 'ios');
+      assert.equal(rel.inspected, true);
+      assert.equal(rel.releaseNotes?.includes('<!--'), false);
+      assert.equal(rel.releaseNotes?.includes('修复已知问题'), true);
+    } finally {
+      globalThis.fetch = prevFetch;
+    }
+  });
+
+  it('导入备份直接过滤 t.me 链接、修剪孤儿软件源缓存，且存储满配额时诚实返回失败', () => {
+    const added = addCustomSource('https://example.com/old-source.json', {
+      name: 'OldSource',
+      platform: 'ios'
+    });
+    assert.equal(added.ok, true);
+    if (added.ok) {
+      saveCustomSourceCacheEntry(added.source.id, {
+        sourceName: 'OldSource',
+        apps: [
+          {
+            canonicalId: 'ios:com.old.orphan',
+            platform: 'ios',
+            name: 'OrphanApp',
+            summary: 'Orphan',
+            category: 'tool',
+            featured: false,
+            latestVersion: '9.9.9',
+            channels: []
+          }
+        ],
+        lastRefreshedAt: Date.now()
+      });
+    }
+    assert.ok(buildCustomSourceAppMap()['ios:com.old.orphan']);
+
+    const imported = importBackupJson(
+      JSON.stringify({
+        version: 4,
+        customSources: [
+          {
+            id: 'src-valid-1',
+            name: 'ValidSource',
+            url: 'https://example.com/new-source.json',
+            kind: 'altsource',
+            platform: 'ios'
+          },
+          {
+            id: 'src-legacy-tg',
+            name: 'LegacyTG',
+            url: 'https://t.me/polaris_ipa',
+            kind: 'telegram',
+            platform: 'ios'
+          }
+        ]
+      })
+    );
+    assert.equal(imported.ok, true);
+    assert.equal(imported.sourcesCount, 1);
+    assert.equal(getCustomSources().length, 1);
+    assert.equal(getCustomSources()[0].id, 'src-valid-1');
+    assert.equal(buildCustomSourceAppMap()['ios:com.old.orphan'], undefined);
+    assert.equal(Object.keys(readCustomSourceCache()).length, 0);
+
+    const origSetItem = memLocal.setItem;
+    memLocal.setItem = () => {
+      throw new Error('QuotaExceededError');
+    };
+    try {
+      const quotaAdd = addCustomSource('https://example.com/another.json');
+      assert.equal(quotaAdd.ok, false);
+      const quotaImport = importBackupJson(
+        JSON.stringify({ version: 4, favorites: [], customSources: [] })
+      );
+      assert.equal(quotaImport.ok, false);
+    } finally {
+      memLocal.setItem = origSetItem;
+    }
   });
 });

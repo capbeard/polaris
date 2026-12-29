@@ -1,6 +1,7 @@
 import { CapacitorHttp } from '@capacitor/core';
 import type { AppEntry, Channel, CustomSourceKind } from '@/types/contract';
 import { classifyAppCategory } from './classify';
+import { enforceChannelVersionSafety } from './githubReleases';
 import { isNativeApp } from './native/platform';
 import {
   isGitHubAvatarUrl,
@@ -404,26 +405,32 @@ function parseNewWorldApps(
         ? '/icons/icon-192.png?v=22'
         : rawIconUrl;
 
-    parsed.push({
-      canonicalId,
-      platform,
-      name,
-      author,
-      repoUrl:
-        (typeof obj.repoUrl === 'string' ? sanitizeHttpsUrl(obj.repoUrl) : undefined) ||
-        deriveRepoFromUrl(channels[0]?.url),
-      ...(telegramUrl ? { telegramUrl } : {}),
-      bundleId,
-      iconUrl: resolvedIconUrl,
-      summary,
-      releaseNotes: cleanSourceNotes(obj.releaseNotes ?? obj.versionDescription),
-      category: classifyAppCategory(name, summary, obj.category),
-      featured: false,
-      isOfficial: false,
-      updatedAt: channels[0]?.releasedAt,
-      latestVersion: channels[0]?.version,
-      channels
-    });
+    const itemLatestVersion =
+      (typeof obj.latestVersion === 'string' && obj.latestVersion.trim()) ||
+      channels[0]?.version;
+
+    parsed.push(
+      enforceChannelVersionSafety({
+        canonicalId,
+        platform,
+        name,
+        author,
+        repoUrl:
+          (typeof obj.repoUrl === 'string' ? sanitizeHttpsUrl(obj.repoUrl) : undefined) ||
+          deriveRepoFromUrl(channels[0]?.url),
+        ...(telegramUrl ? { telegramUrl } : {}),
+        bundleId,
+        iconUrl: resolvedIconUrl,
+        summary,
+        releaseNotes: cleanSourceNotes(obj.releaseNotes ?? obj.versionDescription),
+        category: classifyAppCategory(name, summary, obj.category),
+        featured: false,
+        isOfficial: false,
+        updatedAt: channels[0]?.releasedAt,
+        latestVersion: itemLatestVersion,
+        channels
+      })
+    );
   }
 
   return parsed;

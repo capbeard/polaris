@@ -472,6 +472,8 @@ export default function FavoritesPanel() {
     if (updated > 0) {
       triggerHaptic('medium');
       showToast(`已将 ${updated} 款应用标为已装`);
+    } else if (updated < 0) {
+      showToast('本地存储空间不足，操作未保存');
     }
   };
 
@@ -550,8 +552,11 @@ export default function FavoritesPanel() {
             type="button"
             aria-label={`移除 ${fav.snapshot.title}`}
             onClick={() => {
-              removeFavorite(fav.type, fav.id);
-              showToast('已取消收藏');
+              if (removeFavorite(fav.type, fav.id)) {
+                showToast('已取消收藏');
+              } else {
+                showToast('本地存储空间不足，操作未保存');
+              }
             }}
             className="shrink-0 p-1.5 rounded-lg border"
             style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}

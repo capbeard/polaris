@@ -1,6 +1,10 @@
 import type { AppEntry } from '@/types/contract';
 import { classifyAppCategory } from './classify';
-import { extractGitHubRepoKey, pickBestReleaseAssetClient } from './githubReleases';
+import {
+  cleanReleaseNotesText,
+  extractGitHubRepoKey,
+  pickBestReleaseAssetClient
+} from './githubReleases';
 import { getGitHubToken } from './storage';
 import { sanitizeAvatarSrc, sanitizeHttpsUrl } from './url';
 
@@ -248,6 +252,7 @@ async function fetchWithTimeout(url: string, timeoutMs = 6500): Promise<Response
 }
 
 export interface InspectedReleaseResult {
+  inspected: boolean;
   matched: boolean;
   hasIpa: boolean;
   hasApk: boolean;
@@ -268,7 +273,12 @@ async function inspectReleaseAsset(
       `https://api.github.com/repos/${fullName}/releases/latest`,
       5500
     );
-    if (!res.ok) return { matched: false, hasIpa: false, hasApk: false };
+    if (res.status === 404) {
+      return { inspected: true, matched: false, hasIpa: false, hasApk: false };
+    }
+    if (!res.ok) {
+      return { inspected: false, matched: false, hasIpa: false, hasApk: false };
+    }
     const data = (await res.json()) as {
       tag_name?: string;
       html_url?: string;
@@ -281,7 +291,10 @@ async function inspectReleaseAsset(
     const apkAsset = pickBestReleaseAssetClient(assets, 'apk');
     const targetAsset = ext === 'ipa' ? ipaAsset : apkAsset;
     const safeRelease = sanitizeHttpsUrl(data.html_url);
+    const cleanedNotes =
+      typeof data.body === 'string' ? cleanReleaseNotesText(data.body).slice(0, 1200) : '';
     return {
+      inspected: true,
       matched: Boolean(targetAsset),
       hasIpa: Boolean(ipaAsset),
       hasApk: Boolean(apkAsset),
@@ -289,15 +302,12 @@ async function inspectReleaseAsset(
       releaseAssetUrl: targetAsset?.url,
       assetSize: targetAsset?.size,
       publishedAt: typeof data.published_at === 'string' ? data.published_at : undefined,
-      releaseNotes:
-        typeof data.body === 'string' && data.body.trim()
-          ? data.body.trim().slice(0, 1200)
-          : undefined,
+      releaseNotes: cleanedNotes || undefined,
       latestVersion:
         typeof data.tag_name === 'string' ? data.tag_name.replace(/^v/i, '') : undefined
     };
   } catch {
-    return { matched: false, hasIpa: false, hasApk: false };
+    return { inspected: false, matched: false, hasIpa: false, hasApk: false };
   }
 }
 
@@ -354,7 +364,7 @@ export async function fetchGitHubRepoByFullName(
       latestVersion: rel.latestVersion,
       hasIpa: rel.hasIpa,
       hasApk: rel.hasApk,
-      inspected: true
+      inspected: rel.inspected
     };
   } catch {
     return null;
@@ -572,6 +582,7 @@ export async function searchGitHubRepos(
     const nonNoise = mappedHits.filter((h) => !h.isLowRelevance);
     const noise = mappedHits.filter((h) => h.isLowRelevance);
 
+    let allInspectionsCompleted = true;
     if ((mode === 'ios' || mode === 'android') && nonNoise.length > 0) {
       const ext = mode === 'ios' ? 'ipa' : 'apk';
       const inspectTargets = nonNoise.slice(0, 8);
@@ -581,6 +592,11 @@ export async function searchGitHubRepos(
       checks.forEach((chk, idx) => {
         const target = inspectTargets[idx];
         if (!target) return;
+        if (!chk.inspected) {
+          allInspectionsCompleted = false;
+          target.inspected = false;
+          return;
+        }
         target.inspected = true;
         target.hasIpa = chk.hasIpa;
         target.hasApk = chk.hasApk;
@@ -613,7 +629,9 @@ export async function searchGitHubRepos(
       return b.stars - a.stars;
     });
 
-    writeCache(cacheId, baseHits);
+    if (allInspectionsCompleted) {
+      writeCache(cacheId, baseHits);
+    }
     return { ok: true, items: baseHits, fromCache: false };
   } catch {
     return {

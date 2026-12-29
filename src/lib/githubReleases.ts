@@ -781,8 +781,8 @@ export function enforceChannelVersionSafety(
     };
   }
 
-  const chVer = primary.version?.trim();
   const chUrl = sanitizeSourceUrl(primary.url);
+  const chVer = primary.version?.trim() || extractGitHubReleaseTag(chUrl || primary.url) || '';
   const isStalePackageChannel =
     Boolean(chVer && compareVersions(chVer, latestVer) === 'update') || !chUrl;
 

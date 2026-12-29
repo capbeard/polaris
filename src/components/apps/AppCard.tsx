@@ -218,7 +218,7 @@ export default function AppCard({
 }: Props) {
   const [expanded, setExpanded] = useState(initialExpanded);
   const [hasOpened, setHasOpened] = useState(initialExpanded);
-  const [lazyNotes, setLazyNotes] = useState<string | undefined>(undefined);
+  const [lazyNotesEntry, setLazyNotesEntry] = useState<{ key: string; text: string } | null>(null);
   const [notesStatus, setNotesStatus] = useState<'idle' | 'loading' | 'success' | 'empty' | 'error'>(() =>
     liveReleaseNotes || app.releaseNotes ? 'success' : 'idle'
   );
@@ -293,6 +293,8 @@ export default function AppCard({
       : null;
   const stableReleaseTag =
     extractGitHubReleaseTag(rawPrimaryUrl) || extractGitHubReleaseTag(rawReleaseUrl);
+  const notesVersionKey = `${app.canonicalId}::${app.latestVersion || ''}::${stableReleaseTag || ''}`;
+  const lazyNotes = lazyNotesEntry?.key === notesVersionKey ? lazyNotesEntry.text : undefined;
 
   const inlineNotes = liveReleaseNotes || app.releaseNotes;
   const resolvedNotes = inlineNotes || lazyNotes;
@@ -327,7 +329,7 @@ export default function AppCard({
         const idxRes = await fetchReleaseNotesWithStatus(app.platform, app.canonicalId);
         if (!active) return;
         if (idxRes.status === 'success') {
-          setLazyNotes(idxRes.text);
+          setLazyNotesEntry({ key: notesVersionKey, text: idxRes.text });
           setNotesStatus('success');
           return;
         }
@@ -338,7 +340,7 @@ export default function AppCard({
           });
           if (!active) return;
           if (ghRes.status === 'success') {
-            setLazyNotes(ghRes.text);
+            setLazyNotesEntry({ key: notesVersionKey, text: ghRes.text });
             setNotesStatus('success');
             return;
           }
@@ -368,7 +370,7 @@ export default function AppCard({
         });
         if (!active) return;
         if (ghRes.status === 'success') {
-          setLazyNotes(ghRes.text);
+          setLazyNotesEntry({ key: notesVersionKey, text: ghRes.text });
           setNotesStatus('success');
         } else if (ghRes.status === 'empty') {
           setNotesStatus('empty');
@@ -386,7 +388,7 @@ export default function AppCard({
     return () => {
       active = false;
     };
-  }, [expanded, hasInlineNotes, lazyNotes, app.hasReleaseNotes, app.platform, app.canonicalId, stableRepoKey, stableReleaseTag, notesRetryCount]);
+  }, [expanded, hasInlineNotes, lazyNotes, app.hasReleaseNotes, app.platform, app.canonicalId, stableRepoKey, stableReleaseTag, notesVersionKey, notesRetryCount]);
 
   const catMeta = APP_CATEGORY_META[app.category] || APP_CATEGORY_META.other;
   const safeIcon =
@@ -405,9 +407,11 @@ export default function AppCard({
 
   const isIosIpa =
     app.platform === 'ios' &&
+    primary?.action !== 'page' &&
     Boolean(rawPrimaryUrl && /\.ipa($|\?)/i.test(rawPrimaryUrl));
   const isAndroidApk =
     app.platform === 'android' &&
+    primary?.action !== 'page' &&
     Boolean(
       rawPrimaryUrl &&
         (/\.apk(?:$|\?|#)/i.test(rawPrimaryUrl) || primary?.action === 'apk')
@@ -441,12 +445,14 @@ export default function AppCard({
     const targetName = customFileName || ipaFileName;
     setLastUsedSigner(signerId);
     triggerHaptic('medium');
-    recordSignerLaunchAndScheduleResignReminder();
-    if (!customIpaUrl) handleRecordDownload(true);
     void openInSignerWithFallback({
       signerId,
       ipaUrl: targetUrl,
       fileName: targetName,
+      onOpened: () => {
+        recordSignerLaunchAndScheduleResignReminder();
+        if (!customIpaUrl) handleRecordDownload(true);
+      },
       onFallbackCopy: (fallbackUrl, message) => {
         onCopy(fallbackUrl, message);
       }
@@ -680,7 +686,10 @@ export default function AppCard({
               title="取消置顶"
               onClick={(e) => {
                 e.stopPropagation();
-                toggleFavoritePin(favRecord.canonicalId);
+                if (toggleFavoritePin(favRecord.canonicalId) === null) {
+                  onToast?.('本地存储空间不足，操作未保存');
+                  return;
+                }
                 triggerHaptic('light');
                 onToast?.(`已取消置顶 ${app.name}`);
               }}
@@ -741,7 +750,10 @@ export default function AppCard({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  markFavoriteInstalled(favRecord.canonicalId, rawVersion);
+                  if (!markFavoriteInstalled(favRecord.canonicalId, rawVersion)) {
+                    onToast?.('本地存储空间不足，操作未保存');
+                    return;
+                  }
                   triggerHaptic('medium');
                   onToast?.(`已标为最新 ${versionText}`);
                 }}
@@ -758,7 +770,10 @@ export default function AppCard({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  skipFavoriteVersion(favRecord.canonicalId, rawVersion);
+                  if (!skipFavoriteVersion(favRecord.canonicalId, rawVersion)) {
+                    onToast?.('本地存储空间不足，操作未保存');
+                    return;
+                  }
                   triggerHaptic('light');
                   onToast?.(`已跳过 ${versionText}，下个新版将自动提醒`);
                 }}
@@ -1075,6 +1090,10 @@ export default function AppCard({
                       onClick={(e) => {
                         e.stopPropagation();
                         const pinned = toggleFavoritePin(favRecord.canonicalId);
+                        if (pinned === null) {
+                          onToast?.('本地存储空间不足，操作未保存');
+                          return;
+                        }
                         triggerHaptic('light');
                         onToast?.(pinned ? `已置顶 ${app.name}` : `已取消置顶 ${app.name}`);
                       }}
@@ -1101,6 +1120,10 @@ export default function AppCard({
                       onClick={(e) => {
                         e.stopPropagation();
                         const paused = toggleFavoriteTrackingPaused(favRecord.canonicalId);
+                        if (paused === null) {
+                          onToast?.('本地存储空间不足，操作未保存');
+                          return;
+                        }
                         triggerHaptic('light');
                         onToast?.(paused ? '已暂停更新提醒' : '已恢复更新追踪');
                       }}
@@ -1204,7 +1227,7 @@ export default function AppCard({
                             onClick={(e) => {
                               e.stopPropagation();
                               triggerHaptic('light');
-                              if (isNativeApp()) {
+                              if (isNativeApp() && !e.defaultPrevented) {
                                 e.preventDefault();
                                 void openTelegramUrl(safeTelegramUrl);
                               }

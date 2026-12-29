@@ -1,6 +1,7 @@
 import type { AppEntry } from '@/types/contract';
 
 const CUSTOM_SOURCE_CACHE_KEY = 'polaris:custom-source-cache:v1';
+const CUSTOM_SOURCES_STORAGE_KEY = 'polaris:custom-sources:v3';
 export const CUSTOM_SOURCE_STALE_MS = 30 * 60 * 1000;
 
 export interface CachedCustomSourceData {
@@ -109,6 +110,59 @@ export function removeCustomSourceCacheEntry(sourceId: string): void {
   }
 }
 
+/** Prune orphaned custom source cache entries whose IDs are no longer in the active source list. */
+export function pruneCustomSourceCache(keepSourceIds: ReadonlySet<string>): void {
+  if (!isBrowser()) return;
+  try {
+    if (keepSourceIds.size === 0) {
+      window.localStorage.removeItem(CUSTOM_SOURCE_CACHE_KEY);
+      return;
+    }
+    const cache = readCustomSourceCache();
+    let changed = false;
+    for (const key of Object.keys(cache)) {
+      if (!keepSourceIds.has(key)) {
+        delete cache[key];
+        changed = true;
+      }
+    }
+    if (changed) {
+      window.localStorage.setItem(CUSTOM_SOURCE_CACHE_KEY, JSON.stringify(cache));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function readActiveCustomSourceIds(): Set<string> {
+  const ids = new Set<string>();
+  if (!isBrowser()) return ids;
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_SOURCES_STORAGE_KEY);
+    if (!raw) return ids;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return ids;
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      if (obj.kind === 'telegram') continue;
+      const id = typeof obj.id === 'string' ? obj.id.trim() : '';
+      const url = typeof obj.url === 'string' ? obj.url.trim() : '';
+      if (!id || !url) continue;
+      try {
+        const host = new URL(url).hostname.toLowerCase();
+        if (host === 't.me' || host === 'telegram.me' || host === 'telegram.dog') continue;
+      } catch {
+        continue;
+      }
+      ids.add(id);
+    }
+  } catch {
+    // Ignore malformed JSON
+  }
+  return ids;
+}
+
 export function isCustomSourceStale(
   entry?: CachedCustomSourceData,
   now = Date.now()
@@ -118,12 +172,16 @@ export function isCustomSourceStale(
   return now - entry.lastRefreshedAt >= CUSTOM_SOURCE_STALE_MS;
 }
 
-/** Build a lookup map of all cached custom source apps (both iOS and Android) keyed by canonicalId. */
-export function buildCustomSourceAppMap(): Record<string, AppEntry> {
+/** Build a lookup map of active cached custom source apps (both iOS and Android) keyed by canonicalId. */
+export function buildCustomSourceAppMap(
+  activeSourceIds?: ReadonlySet<string>
+): Record<string, AppEntry> {
+  const keepIds = activeSourceIds ?? readActiveCustomSourceIds();
+  if (keepIds.size === 0) return {};
   const cache = readCustomSourceCache();
   const map: Record<string, AppEntry> = {};
-  for (const entry of Object.values(cache)) {
-    if (!entry || !Array.isArray(entry.apps)) continue;
+  for (const [sourceId, entry] of Object.entries(cache)) {
+    if (!keepIds.has(sourceId) || !entry || !Array.isArray(entry.apps)) continue;
     for (const app of entry.apps) {
       if (!app?.canonicalId) continue;
       const existing = map[app.canonicalId];

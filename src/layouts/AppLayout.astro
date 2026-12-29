@@ -457,7 +457,7 @@ const navItems = [
           if (d.replace(/^v/i, '') === l.replace(/^v/i, '')) return false;
           var dp = parseVerParts(d);
           var lp = parseVerParts(l);
-          if (!dp || !lp) return d !== l;
+          if (!dp || !lp) return false;
           var len = Math.max(dp.length, lp.length);
           for (var i = 0; i < len; i++) {
             var dv = dp[i] || 0;
@@ -465,125 +465,31 @@ const navItems = [
             if (lv > dv) return true;
             if (lv < dv) return false;
           }
-          return d.replace(/^v/i, '') !== l.replace(/^v/i, '');
+          return false;
         }
 
-        var badgeCatalogCache = {};
-        function fetchBadgeCatalog(relPath, prefix) {
-          if (badgeCatalogCache[relPath]) return badgeCatalogCache[relPath];
-          var base = (document.body && document.body.getAttribute('data-data-base')) || '/data';
-          badgeCatalogCache[relPath] = fetch(base + '/' + relPath)
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (json) {
-              var map = {};
-              var items = (json && json.items) || [];
-              for (var i = 0; i < items.length; i++) {
-                var it = items[i];
-                var cid = it && (it.canonicalId || it.id);
-                var ver = it && (it.latestVersion || (it.channels && it.channels[0] && it.channels[0].version));
-                if (cid && ver) {
-                  var vStr = String(ver);
-                  map[cid] = vStr;
-                  if (prefix && String(cid).indexOf(prefix + ':') !== 0) {
-                    map[prefix + ':' + cid] = vStr;
-                  }
-                }
-              }
-              return map;
-            })
-            .catch(function () { return {}; });
-          return badgeCatalogCache[relPath];
-        }
-
-        function syncUpdatableBadge() {
+        function primeCachedUpdatableBadge() {
           try {
             var rawFav = localStorage.getItem('polaris:favorites:v3');
             var parsedFav = rawFav ? JSON.parse(rawFav) : null;
             var favList = Array.isArray(parsedFav) ? parsedFav : (parsedFav && Array.isArray(parsedFav.items) ? parsedFav.items : []);
-            var trackedFavs = favList.filter(function (f) {
+            var hasTracked = favList.some(function (f) {
               if (!f || f.type !== 'app' || f.trackingPaused) return false;
               var baseVer = f.trackedVersion || f.downloadedVersion || (f.snapshot && f.snapshot.version);
               return typeof baseVer === 'string' && baseVer.trim().length > 0;
             });
-
-            if (trackedFavs.length === 0) {
+            if (!hasTracked) {
               localStorage.setItem('polaris:updatable-count:v1', '0');
               applyFavBadgeCount(0);
               return;
             }
-
             var cachedCount = parseInt(localStorage.getItem('polaris:updatable-count:v1') || '0', 10);
             if (!isNaN(cachedCount)) applyFavBadgeCount(cachedCount);
-
-            var needIos = trackedFavs.some(function (f) {
-              var tid = f.snapshot && f.snapshot.targetId ? String(f.snapshot.targetId) : '';
-              return !String(f.canonicalId).startsWith('android:') || tid.startsWith('ios:');
-            });
-            var needAndroid = trackedFavs.some(function (f) {
-              var tid = f.snapshot && f.snapshot.targetId ? String(f.snapshot.targetId) : '';
-              return String(f.canonicalId).startsWith('android:') || tid.startsWith('android:');
-            });
-
-            Promise.all([
-              needIos ? fetchBadgeCatalog('apps/ios-index.json', 'ios') : Promise.resolve({}),
-              needAndroid ? fetchBadgeCatalog('apps/android-index.json', 'android') : Promise.resolve({})
-            ]).then(function (maps) {
-              var merged = Object.assign({}, maps[0], maps[1]);
-              try {
-                var rawCs = localStorage.getItem('polaris:custom-source-cache:v1');
-                if (rawCs) {
-                  var csCache = JSON.parse(rawCs) || {};
-                  Object.keys(csCache).forEach(function (srcId) {
-                    var csApps = csCache[srcId] && Array.isArray(csCache[srcId].apps) ? csCache[srcId].apps : [];
-                    for (var k = 0; k < csApps.length; k++) {
-                      var ca = csApps[k];
-                      if (!ca || !ca.canonicalId) continue;
-                      var cVer = ca.latestVersion || (ca.channels && ca.channels[0] && ca.channels[0].version) || '';
-                      if (cVer && (!merged[ca.canonicalId] || hasNewerVer(merged[ca.canonicalId], String(cVer)))) {
-                        merged[ca.canonicalId] = String(cVer);
-                      }
-                    }
-                  });
-                }
-              } catch (e) {}
-              var liveCache = {};
-              try {
-                var rawLive = localStorage.getItem('polaris:gh-etag-cache:v2');
-                if (rawLive) liveCache = JSON.parse(rawLive) || {};
-              } catch (e) {}
-              if (Object.keys(merged).length === 0 && Object.keys(liveCache).length === 0) return;
-              var nowMs = Date.now();
-              var count = 0;
-              for (var i = 0; i < trackedFavs.length; i++) {
-                var fav = trackedFavs[i];
-                var baseVer = fav.trackedVersion || fav.downloadedVersion || (fav.snapshot && fav.snapshot.version) || '';
-                var tid = fav.snapshot && fav.snapshot.targetId ? fav.snapshot.targetId : '';
-                var isAndroidFav = String(fav.canonicalId).indexOf('android:') === 0 || String(tid).indexOf('android:') === 0;
-                var latestVer = merged[fav.canonicalId] || (tid ? merged[tid] : '');
-                var repoUrl = (fav.snapshot && fav.snapshot.repoUrl) || '';
-                var m = String(repoUrl).match(/^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)/i);
-                if (m) {
-                  var rKey = m[1].replace(/\.git$/i, '').toLowerCase();
-                  var liveEntry = liveCache[rKey];
-                  var hasSamePlatformAsset = liveEntry && (isAndroidFav ? Boolean(liveEntry.apkUrl) : Boolean(liveEntry.ipaUrl));
-                  var liveVer = hasSamePlatformAsset && liveEntry.latestVersion ? String(liveEntry.latestVersion) : '';
-                  if (liveVer && (!latestVer || hasNewerVer(latestVer, liveVer))) latestVer = liveVer;
-                }
-                if (!latestVer) continue;
-                var savedMs = fav.savedAt ? Date.parse(fav.savedAt) : NaN;
-                var isFreshUndownloaded = !fav.downloadedVersion && !fav.trackingPaused && isFinite(savedMs) && (nowMs - savedMs) >= -60000 && (nowMs - savedMs) < 300000;
-                if (isFreshUndownloaded) continue;
-                var skipped = fav.ignoredVersion && !hasNewerVer(fav.ignoredVersion, latestVer);
-                if (!skipped && hasNewerVer(baseVer, latestVer)) count += 1;
-              }
-              localStorage.setItem('polaris:updatable-count:v1', String(count));
-              applyFavBadgeCount(count);
-            }).catch(function () {});
           } catch (e) {}
         }
 
         syncAppIconFromStorage();
-        syncUpdatableBadge();
+        primeCachedUpdatableBadge();
 
         // 桌面端轻量键盘交互：Esc 关弹窗/失焦；/ 或 Cmd/Ctrl+K 聚焦搜索框
         document.addEventListener('keydown', function (e) {
@@ -718,10 +624,8 @@ const navItems = [
 
         window.addEventListener('polaris:storage-change', syncThemeFromStorage);
         window.addEventListener('polaris:storage-change', syncAppIconFromStorage);
-        window.addEventListener('polaris:storage-change', syncUpdatableBadge);
         window.addEventListener('storage', syncThemeFromStorage);
         window.addEventListener('storage', syncAppIconFromStorage);
-        window.addEventListener('storage', syncUpdatableBadge);
         if (window.matchMedia) {
           var mqLight = window.matchMedia('(prefers-color-scheme: light)');
           var onSchemeChange = function () { syncThemeFromStorage(); syncAppIconFromStorage(); };
@@ -754,9 +658,151 @@ const navItems = [
       })();
     </script>
     <script>
+      import { buildCustomSourceAppMap } from '@/lib/customSourceCache';
+      import { extractGitHubRepoKey, getCachedLiveReleases } from '@/lib/githubReleases';
+      import { compareVersions, isVersionUpdatePending } from '@/lib/mirror';
       import { initNativeShell, initOfflineBanner } from '@/lib/native';
+      import {
+        STORAGE_CHANGE_EVENT,
+        extractNormalizedRepoKey,
+        getFavoriteTrackedVersion,
+        getFavorites,
+        shouldCalibrateFreshFavorite
+      } from '@/lib/storage';
+
       initNativeShell();
       initOfflineBanner();
+
+      interface BadgeCatalogEntry {
+        version: string;
+        repoUrl?: string;
+        channelUrl?: string;
+      }
+
+      const badgeCatalogCache = new Map<string, Promise<Record<string, BadgeCatalogEntry>>>();
+
+      function applyFavBadgeCount(count: number): void {
+        const badge = document.getElementById('polaris-fav-badge');
+        const link = document.getElementById('polaris-nav-favorites');
+        if (badge) badge.classList.toggle('hidden', count <= 0);
+        if (link) link.setAttribute('href', '/favorites');
+      }
+
+      function fetchBadgeCatalog(
+        relPath: string,
+        prefix: string
+      ): Promise<Record<string, BadgeCatalogEntry>> {
+        const hit = badgeCatalogCache.get(relPath);
+        if (hit) return hit;
+        const base = document.body?.getAttribute('data-data-base') || '/data';
+        const req = fetch(`${base}/${relPath}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((json) => {
+            const map: Record<string, BadgeCatalogEntry> = {};
+            const items = Array.isArray(json?.items) ? json.items : [];
+            for (const it of items) {
+              const cid = it && (it.canonicalId || it.id);
+              const ch0 = Array.isArray(it?.channels) ? it.channels[0] : undefined;
+              const ver = it && (it.latestVersion || ch0?.version);
+              if (cid && ver) {
+                const entry: BadgeCatalogEntry = {
+                  version: String(ver),
+                  repoUrl: typeof it.repoUrl === 'string' ? it.repoUrl : undefined,
+                  channelUrl: typeof ch0?.url === 'string' ? ch0.url : undefined
+                };
+                map[String(cid)] = entry;
+                if (prefix && !String(cid).startsWith(`${prefix}:`)) {
+                  map[`${prefix}:${cid}`] = entry;
+                }
+              }
+            }
+            return map;
+          })
+          .catch(() => ({}));
+        badgeCatalogCache.set(relPath, req);
+        return req;
+      }
+
+      function syncUpdatableBadge(): void {
+        try {
+          const trackedFavs = getFavorites().filter(
+            (f) => f.type === 'app' && !f.trackingPaused && Boolean(getFavoriteTrackedVersion(f))
+          );
+          if (trackedFavs.length === 0) {
+            localStorage.setItem('polaris:updatable-count:v1', '0');
+            applyFavBadgeCount(0);
+            return;
+          }
+
+          const needIos = trackedFavs.some(
+            (f) => !f.canonicalId.startsWith('android:') || f.snapshot.targetId?.startsWith('ios:')
+          );
+          const needAndroid = trackedFavs.some(
+            (f) => f.canonicalId.startsWith('android:') || f.snapshot.targetId?.startsWith('android:')
+          );
+
+          void Promise.all([
+            needIos ? fetchBadgeCatalog('apps/ios-index.json', 'ios') : Promise.resolve({}),
+            needAndroid ? fetchBadgeCatalog('apps/android-index.json', 'android') : Promise.resolve({})
+          ]).then(([iosMap, androidMap]) => {
+            const merged: Record<string, BadgeCatalogEntry> = { ...iosMap, ...androidMap };
+            const customMap = buildCustomSourceAppMap();
+            for (const [cid, ca] of Object.entries(customMap)) {
+              const cVer = ca.latestVersion || ca.channels?.[0]?.version || '';
+              if (!cVer) continue;
+              const prev = merged[cid];
+              if (!prev || compareVersions(prev.version, cVer) === 'update') {
+                merged[cid] = {
+                  version: cVer,
+                  repoUrl: ca.repoUrl || prev?.repoUrl,
+                  channelUrl: ca.channels?.[0]?.url || prev?.channelUrl
+                };
+              }
+            }
+
+            const liveCache = getCachedLiveReleases();
+            if (Object.keys(merged).length === 0 && Object.keys(liveCache).length === 0) return;
+
+            const nowMs = Date.now();
+            let count = 0;
+            for (const fav of trackedFavs) {
+              const tid = fav.snapshot.targetId || '';
+              const baseEntry = merged[fav.canonicalId] || (tid ? merged[tid] : undefined);
+              let latestVer = baseEntry?.version || '';
+              const isAndroidFav =
+                fav.canonicalId.startsWith('android:') || tid.startsWith('android:');
+              const repoKey =
+                extractGitHubRepoKey(baseEntry?.repoUrl) ||
+                extractGitHubRepoKey(baseEntry?.channelUrl) ||
+                extractNormalizedRepoKey(fav.canonicalId, fav.snapshot.repoUrl, fav.snapshot.url);
+              if (repoKey) {
+                const liveEntry = liveCache[repoKey];
+                const hasSamePlatformAsset = Boolean(
+                  liveEntry?.latestVersion && (isAndroidFav ? liveEntry.apkUrl : liveEntry.ipaUrl)
+                );
+                if (hasSamePlatformAsset && liveEntry?.latestVersion) {
+                  if (!latestVer || compareVersions(latestVer, liveEntry.latestVersion) === 'update') {
+                    latestVer = liveEntry.latestVersion;
+                  }
+                }
+              }
+              if (!latestVer) continue;
+              if (shouldCalibrateFreshFavorite(fav, latestVer, nowMs)) continue;
+              if (isVersionUpdatePending(getFavoriteTrackedVersion(fav), latestVer, fav.ignoredVersion)) {
+                count += 1;
+              }
+            }
+            localStorage.setItem('polaris:updatable-count:v1', String(count));
+            applyFavBadgeCount(count);
+          });
+        } catch {
+          // Ignore storage access errors
+        }
+      }
+
+      syncUpdatableBadge();
+      window.addEventListener(STORAGE_CHANGE_EVENT, syncUpdatableBadge);
+      window.addEventListener('storage', syncUpdatableBadge);
     </script>
     {cfBeaconToken && (
       <script

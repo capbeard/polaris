@@ -4,9 +4,11 @@ import type {
   Channel,
   DockerProject,
   SelfhostRoadmapResponse,
-  SiteConfig
+  SiteConfig,
+  SupportedPlatform
 } from '@/types/contract';
 import { classifyAppCategory } from './classify';
+import { enforceChannelVersionSafety } from './githubReleases';
 import { nativeFetchJson } from './native/http';
 import {
   readCachedJson,
@@ -16,8 +18,16 @@ import {
 } from './native/offlineCache';
 import { isNativeApp } from './native/platform';
 import { computeRadarScore, type RadarScoreOptions } from './radar';
-import { sanitizeHttpsUrl } from './url';
+import { sanitizeHttpsUrl, sanitizeTelegramUrl } from './url';
 import { APP_VERSION } from './version';
+
+const VALID_SUPPORTED_PLATFORMS = new Set<SupportedPlatform>([
+  'ios',
+  'android',
+  'macos',
+  'windows',
+  'linux'
+]);
 
 const DEFAULT_SITE_CONFIG: SiteConfig = {
   version: 3,
@@ -77,7 +87,7 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
 
 /** Base URL for runtime JSON datasets. */
 export function getDataBaseUrl(): string {
-  const raw = import.meta.env.PUBLIC_DATA_BASE_URL || '/data';
+  const raw = import.meta.env?.PUBLIC_DATA_BASE_URL || '/data';
   return raw.replace(/\/+$/, '');
 }
 
@@ -167,7 +177,8 @@ export function checkContractCompatibility(data: unknown, label: string): void {
       : SUPPORTED_SCHEMA_VERSION;
   const minAppVersion = typeof obj.minAppVersion === 'string' ? obj.minAppVersion.trim() : '';
   const currentAppVersion =
-    document.body?.getAttribute('data-app-version') || DEFAULT_SITE_CONFIG.appVersion;
+    (typeof document !== 'undefined' ? document.body?.getAttribute('data-app-version') : null) ||
+    DEFAULT_SITE_CONFIG.appVersion;
 
   if (remoteSchema > SUPPORTED_SCHEMA_VERSION) {
     window.dispatchEvent(
@@ -442,13 +453,26 @@ async function fetchPlatformApps(
         primary?.releasedAt ||
         primary?.lastCheckedAt;
       const radarBadge = item.radarBadge === 'rising' ? 'rising' : undefined;
+      const telegramUrl =
+        typeof item.telegramUrl === 'string' ? sanitizeTelegramUrl(item.telegramUrl) : undefined;
+      const supportedPlatforms = Array.isArray(item.supportedPlatforms)
+        ? Array.from(
+            new Set(
+              item.supportedPlatforms.filter(
+                (p): p is SupportedPlatform =>
+                  typeof p === 'string' && VALID_SUPPORTED_PLATFORMS.has(p as SupportedPlatform)
+              )
+            )
+          )
+        : undefined;
 
-      return {
+      return enforceChannelVersionSafety({
         canonicalId: normalizeCanonicalId(item.canonicalId, platform),
         platform,
         name,
         author,
         repoUrl,
+        ...(telegramUrl ? { telegramUrl } : {}),
         bundleId: typeof item.bundleId === 'string' ? item.bundleId : undefined,
         iconUrl: sanitizeHttpsUrl(typeof item.iconUrl === 'string' ? item.iconUrl : undefined),
         summary,
@@ -489,8 +513,9 @@ async function fetchPlatformApps(
             : typeof item.guideId === 'string' && item.guideId
               ? item.guideId
               : undefined,
+        ...(supportedPlatforms && supportedPlatforms.length > 0 ? { supportedPlatforms } : {}),
         channels
-      };
+      });
     });
 
   return {

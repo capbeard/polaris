@@ -333,8 +333,9 @@ export function applyMirrorUrl(
 }
 
 const PREFIXED_SEMVER_RE =
-  /^(?:[A-Za-z][A-Za-z0-9._/-]*?[-_/])?v*(\d+(?:\.\d+)+(?:[-+][0-9A-Za-z._+-]+)?)$/i;
-const SIMPLE_V_VERSION_RE = /^v+(\d+(?:\.\d+)*(?:[-+][0-9A-Za-z._+-]+)?)$/i;
+  /^(?:[A-Za-z][A-Za-z0-9._/-]*?[-_/])?v*(\d+(?:\.\d+)+(?:[-+_][0-9A-Za-z._+-]+)?)$/i;
+const SIMPLE_V_VERSION_RE = /^v+(\d+(?:\.\d+)*(?:[-+_][0-9A-Za-z._+-]+)?)$/i;
+const BUILD_METADATA_RE = /\+[0-9A-Za-z._+-]+$/;
 
 /**
  * Normalize non-standard GitHub release tags such as "ipa-v0.5.1", "vipa-v0.5.1",
@@ -363,7 +364,7 @@ export function formatVersionBadge(version?: string): string {
   if (!cleaned) return '';
 
   // Strip SemVer build metadata (+cd260851, +126-forked-engine, etc.)
-  cleaned = cleaned.replace(/\+[0-9A-Za-z._-]+$/, '');
+  cleaned = cleaned.replace(BUILD_METADATA_RE, '');
 
   // Compact long 8-digit date build suffixes so narrow mobile rows keep relative time visible
   if (COMPACT_DATE_BUILD_RE.test(cleaned)) {
@@ -377,20 +378,50 @@ export function formatVersionBadge(version?: string): string {
   return /^\d/.test(cleaned) ? `v${cleaned}` : cleaned;
 }
 
+const ISO_DATE_TAG_RE =
+  /^(?:[A-Za-z][A-Za-z0-9._/-]*?[-_/])?v*(20\d{2})[-_.](\d{1,2})[-_.](\d{1,2})(?:$|[-_.](\d+))$/i;
+const COMPACT_DATE_TAG_RE =
+  /^(?:[A-Za-z][A-Za-z0-9._/-]*?[-_/])?v*(20\d{2})(\d{2})(\d{2})(?:[-_.](\d+))?$/i;
+
 function parseSemverParts(version: string): number[] | null {
-  const normalized = normalizeVersionTag(version);
-  const cleaned = normalized.split(/[+-]/)[0];
+  const withoutBuild = normalizeVersionTag(version).replace(BUILD_METADATA_RE, '');
+  if (!withoutBuild) return null;
+
+  const isoDate = withoutBuild.match(ISO_DATE_TAG_RE);
+  if (isoDate) {
+    const parts = [
+      Number.parseInt(isoDate[1], 10),
+      Number.parseInt(isoDate[2], 10),
+      Number.parseInt(isoDate[3], 10)
+    ];
+    if (isoDate[4]) parts.push(Number.parseInt(isoDate[4], 10));
+    return parts;
+  }
+
+  const compactDate = withoutBuild.match(COMPACT_DATE_TAG_RE);
+  if (compactDate) {
+    const parts = [
+      Number.parseInt(compactDate[1], 10),
+      Number.parseInt(compactDate[2], 10),
+      Number.parseInt(compactDate[3], 10)
+    ];
+    if (compactDate[4]) parts.push(Number.parseInt(compactDate[4], 10));
+    return parts;
+  }
+
+  const cleaned = withoutBuild.split(/[-+_]/)[0];
   if (!cleaned || !/^\d+(\.\d+)*$/.test(cleaned)) return null;
   return cleaned.split('.').map((n) => Number.parseInt(n, 10));
 }
 
 const PRERELEASE_MARKER_RE =
-  /(?:^|[-_.\s+])(?:nightly|alpha|beta|rc|canary|dev|pre|snapshot)(?:[-_.\s]?\d*)?(?:$|[-_.\s+])|\d+(?:alpha|beta|rc)\d*|[-_.+]20\d{6}(?:[-_.]\d+)*(?=$|[-_.+\s])/i;
+  /(?:^|[-_.\s])(?:nightly|alpha|beta|rc|canary|dev|pre|snapshot)(?:[-_.\s]?\d*)?(?:$|[-_.\s])|\d+(?:alpha|beta|rc)\d*|[-_.]20\d{6}(?:[-_.]\d+)*(?=$|[-_.\s])/i;
 
 /** Detect pre-release tags/versions including nightly, alpha, beta, rc, canary, dev, pre, snapshot, and 8-digit date builds. */
 export function isPrereleaseVersion(version?: string): boolean {
   if (!version || typeof version !== 'string') return false;
-  return PRERELEASE_MARKER_RE.test(version.trim());
+  const withoutBuild = version.trim().replace(BUILD_METADATA_RE, '');
+  return PRERELEASE_MARKER_RE.test(withoutBuild);
 }
 
 /** Compare downloaded version against latest version for update badges. */
@@ -414,7 +445,7 @@ export function compareVersions(
   const dParts = parseSemverParts(dNorm);
   const lParts = parseSemverParts(lNorm);
   if (!dParts || !lParts) {
-    return dNorm !== lNorm ? 'update' : 'current';
+    return 'unknown';
   }
 
   const len = Math.max(dParts.length, lParts.length);

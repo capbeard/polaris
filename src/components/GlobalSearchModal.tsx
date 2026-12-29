@@ -158,6 +158,7 @@ export default function GlobalSearchModal() {
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const ghReqIdRef = useRef(0);
+  const inspectingGhIdsRef = useRef<Set<string>>(new Set());
   const loadingCatalogRef = useRef(false);
 
   const platform: 'ios' | 'android' = prefs.platform === 'android' ? 'android' : 'ios';
@@ -196,6 +197,7 @@ export default function GlobalSearchModal() {
 
   const closeModal = useCallback(() => {
     ghReqIdRef.current += 1;
+    inspectingGhIdsRef.current.clear();
     setOpen(false);
     setSearchScope('local');
     setGhState(null);
@@ -206,6 +208,7 @@ export default function GlobalSearchModal() {
   const openModalSync = useCallback(
     (opts?: { initialQuery?: string }) => {
       syncLocal();
+      inspectingGhIdsRef.current.clear();
       flushSync(() => {
         if (typeof opts?.initialQuery === 'string') {
           setQuery(opts.initialQuery);
@@ -233,6 +236,7 @@ export default function GlobalSearchModal() {
       setOpen((prev) => {
         if (!prev) return prev;
         ghReqIdRef.current += 1;
+        inspectingGhIdsRef.current.clear();
         setSearchScope('local');
         setGhState(null);
         setShowLowRelGh(false);
@@ -307,6 +311,7 @@ export default function GlobalSearchModal() {
       const q = (overrideQuery ?? query).trim();
       if (!q) return;
       const reqId = ++ghReqIdRef.current;
+      inspectingGhIdsRef.current.clear();
       setSearchScope('github');
       setShowLowRelGh(false);
       setGhState({ loading: true, query: q, items: [] });
@@ -334,31 +339,39 @@ export default function GlobalSearchModal() {
 
   const handleInspectGhHit = useCallback(
     (hit: GitHubRepoHit) => {
-      if (hit.inspected) return;
-      void fetchGitHubRepoRelease(hit.fullName, platform).then((rel) => {
-        setGhState((prev) => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            items: prev.items.map((item) => {
-              if (item.id !== hit.id) return item;
-              return {
-                ...item,
-                inspected: true,
-                hasIpa: rel.hasIpa,
-                hasApk: rel.hasApk,
-                releaseUrl: rel.releaseUrl || item.releaseUrl,
-                releaseAssetUrl: rel.releaseAssetUrl || item.releaseAssetUrl,
-                assetSize: rel.assetSize ?? item.assetSize,
-                releasePublishedAt: rel.publishedAt || item.releasePublishedAt,
-                releaseNotes: rel.releaseNotes || item.releaseNotes,
-                latestVersion: rel.latestVersion || item.latestVersion,
-                assetKind: rel.matched ? (platform === 'android' ? 'apk' : 'ipa') : item.assetKind
-              };
-            })
-          };
+      const flightKey = `${platform}:${hit.id}`;
+      if (hit.inspected || inspectingGhIdsRef.current.has(flightKey)) return;
+      const reqId = ghReqIdRef.current;
+      inspectingGhIdsRef.current.add(flightKey);
+      void fetchGitHubRepoRelease(hit.fullName, platform)
+        .then((rel) => {
+          if (reqId !== ghReqIdRef.current || !rel.inspected) return;
+          setGhState((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              items: prev.items.map((item) => {
+                if (item.id !== hit.id) return item;
+                return {
+                  ...item,
+                  inspected: true,
+                  hasIpa: rel.hasIpa,
+                  hasApk: rel.hasApk,
+                  releaseUrl: rel.releaseUrl || item.releaseUrl,
+                  releaseAssetUrl: rel.releaseAssetUrl || item.releaseAssetUrl,
+                  assetSize: rel.assetSize ?? item.assetSize,
+                  releasePublishedAt: rel.publishedAt || item.releasePublishedAt,
+                  releaseNotes: rel.releaseNotes || item.releaseNotes,
+                  latestVersion: rel.latestVersion || item.latestVersion,
+                  assetKind: rel.matched ? (platform === 'android' ? 'apk' : 'ipa') : item.assetKind
+                };
+              })
+            };
+          });
+        })
+        .finally(() => {
+          inspectingGhIdsRef.current.delete(flightKey);
         });
-      });
     },
     [platform]
   );
@@ -374,7 +387,8 @@ export default function GlobalSearchModal() {
 
   const customAppMap = useMemo(() => {
     const map: Record<string, AppEntry> = {};
-    for (const entry of Object.values(sourceCache)) {
+    for (const src of customSources) {
+      const entry = sourceCache[src.id];
       if (!entry || !Array.isArray(entry.apps)) continue;
       for (const app of entry.apps) {
         if (app?.canonicalId && !map[app.canonicalId]) {
@@ -383,7 +397,7 @@ export default function GlobalSearchModal() {
       }
     }
     return map;
-  }, [sourceCache]);
+  }, [customSources, sourceCache]);
 
   const localRepoMetaMap = useMemo(() => {
     const map = new Map<
@@ -439,7 +453,8 @@ export default function GlobalSearchModal() {
       });
     }
 
-    for (const entry of Object.values(sourceCache)) {
+    for (const src of customSources) {
+      const entry = sourceCache[src.id];
       for (const app of entry?.apps || []) {
         const rk =
           extractGitHubRepoKey(app.repoUrl) ||
@@ -488,7 +503,7 @@ export default function GlobalSearchModal() {
       });
     }
     return resolved;
-  }, [iosApps, androidApps, sourceCache, favorites, platform]);
+  }, [iosApps, androidApps, customSources, sourceCache, favorites, platform]);
 
   const rawFavoriteMatches = useMemo(() => {
     if (!trimmedQuery) return [];
@@ -660,6 +675,7 @@ export default function GlobalSearchModal() {
                     resetLocalExpansion();
                     if (!next.trim()) {
                       ghReqIdRef.current += 1;
+                      inspectingGhIdsRef.current.clear();
                       setSearchScope('local');
                       setGhState(null);
                       setShowLowRelGh(false);
@@ -679,6 +695,7 @@ export default function GlobalSearchModal() {
                     aria-label="清空搜索"
                     onClick={() => {
                       ghReqIdRef.current += 1;
+                      inspectingGhIdsRef.current.clear();
                       setQuery('');
                       setSearchScope('local');
                       setGhState(null);

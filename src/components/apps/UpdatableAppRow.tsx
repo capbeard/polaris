@@ -90,7 +90,9 @@ export default function UpdatableAppRow({
 }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
-  const [lazyNotes, setLazyNotes] = useState<string | undefined>(undefined);
+  const [lazyNotesEntry, setLazyNotesEntry] = useState<{ key: string; text: string } | null>(
+    null
+  );
   const [notesStatus, setNotesStatus] = useState<'idle' | 'loading' | 'success' | 'empty' | 'error'>(
     () => (liveReleaseNotes || app.releaseNotes ? 'success' : 'idle')
   );
@@ -160,6 +162,8 @@ export default function UpdatableAppRow({
       : null;
   const stableReleaseTag =
     extractGitHubReleaseTag(rawPrimaryUrl) || extractGitHubReleaseTag(rawReleaseUrl);
+  const notesVersionKey = `${app.canonicalId}::${app.latestVersion || ''}::${stableReleaseTag || ''}`;
+  const lazyNotes = lazyNotesEntry?.key === notesVersionKey ? lazyNotesEntry.text : undefined;
 
   const inlineNotes = liveReleaseNotes || app.releaseNotes;
   const resolvedNotes = inlineNotes || lazyNotes;
@@ -190,7 +194,7 @@ export default function UpdatableAppRow({
         const idxRes = await fetchReleaseNotesWithStatus(app.platform, app.canonicalId);
         if (!active) return;
         if (idxRes.status === 'success') {
-          setLazyNotes(idxRes.text);
+          setLazyNotesEntry({ key: notesVersionKey, text: idxRes.text });
           setNotesStatus('success');
           return;
         }
@@ -201,7 +205,7 @@ export default function UpdatableAppRow({
           });
           if (!active) return;
           if (ghRes.status === 'success') {
-            setLazyNotes(ghRes.text);
+            setLazyNotesEntry({ key: notesVersionKey, text: ghRes.text });
             setNotesStatus('success');
             return;
           }
@@ -231,7 +235,7 @@ export default function UpdatableAppRow({
         });
         if (!active) return;
         if (ghRes.status === 'success') {
-          setLazyNotes(ghRes.text);
+          setLazyNotesEntry({ key: notesVersionKey, text: ghRes.text });
           setNotesStatus('success');
         } else if (ghRes.status === 'empty') {
           setNotesStatus('empty');
@@ -258,6 +262,7 @@ export default function UpdatableAppRow({
     app.canonicalId,
     stableRepoKey,
     stableReleaseTag,
+    notesVersionKey,
     notesRetryCount
   ]);
 
@@ -330,12 +335,14 @@ export default function UpdatableAppRow({
     const targetName = customFileName || ipaFileName;
     setLastUsedSigner(signerId);
     triggerHaptic('medium');
-    recordSignerLaunchAndScheduleResignReminder();
-    if (!customIpaUrl) handleRecordDownload(true);
     void openInSignerWithFallback({
       signerId,
       ipaUrl: targetUrl,
       fileName: targetName,
+      onOpened: () => {
+        recordSignerLaunchAndScheduleResignReminder();
+        if (!customIpaUrl) handleRecordDownload(true);
+      },
       onFallbackCopy: (fallbackUrl, message) => {
         onCopy(fallbackUrl, message);
       }
@@ -599,7 +606,10 @@ export default function UpdatableAppRow({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          markFavoriteInstalled(favRecord.canonicalId, rawVersion);
+                          if (!markFavoriteInstalled(favRecord.canonicalId, rawVersion)) {
+                            onToast?.('本地存储空间不足，操作未保存');
+                            return;
+                          }
                           triggerHaptic('medium');
                           onToast?.(`已标为最新 ${versionText}`);
                         }}
@@ -617,7 +627,10 @@ export default function UpdatableAppRow({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          skipFavoriteVersion(favRecord.canonicalId, rawVersion);
+                          if (!skipFavoriteVersion(favRecord.canonicalId, rawVersion)) {
+                            onToast?.('本地存储空间不足，操作未保存');
+                            return;
+                          }
                           triggerHaptic('light');
                           onToast?.(`已跳过 ${versionText}，下个新版将自动提醒`);
                         }}
@@ -747,7 +760,7 @@ export default function UpdatableAppRow({
                               onClick={(e) => {
                                 e.stopPropagation();
                                 triggerHaptic('light');
-                                if (isNativeApp()) {
+                                if (isNativeApp() && !e.defaultPrevented) {
                                   e.preventDefault();
                                   void openTelegramUrl(safeTelegramUrl);
                                 }

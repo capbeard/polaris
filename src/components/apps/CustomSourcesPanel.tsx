@@ -274,6 +274,8 @@ export default function CustomSourcesPanel({
     duplicate?: boolean;
   } | null>(null);
   const autoLoadedIdsRef = useRef<Set<string>>(new Set());
+  const previewReqIdRef = useRef(0);
+  const altSearchReqIdRef = useRef(0);
 
   useEffect(() => {
     if (customSources.length === 0) {
@@ -482,10 +484,11 @@ export default function CustomSourcesPanel({
     }
 
     let cancelled = false;
+    const reqId = ++previewReqIdRef.current;
     const isDup = existingSourceUrls.has(rawUrl);
     setImportPreview({ loading: true, url: rawUrl, duplicate: isDup });
     void fetchAndParseAltSource(rawUrl, platform).then((parsed) => {
-      if (cancelled) return;
+      if (cancelled || reqId !== previewReqIdRef.current) return;
       if (parsed.ok) {
         setImportPreview({
           loading: false,
@@ -511,6 +514,7 @@ export default function CustomSourcesPanel({
   }, [pendingImport, platform, existingSourceUrls]);
 
   const closeImportPreview = useCallback(() => {
+    previewReqIdRef.current += 1;
     setImportPreview(null);
     onClearPendingImport?.();
   }, [onClearPendingImport]);
@@ -599,8 +603,12 @@ export default function CustomSourcesPanel({
       )
     );
     setAddingPresets(false);
-    if (addedCount > 0) setSubCardOpen(false);
-    onToast(`已添加 ${addedCount} 个推荐公开软件源`);
+    if (addedCount > 0) {
+      setSubCardOpen(false);
+      onToast(`已添加 ${addedCount} 个推荐公开软件源`);
+    } else {
+      onToast('本地存储空间不足，可清理部分软件源后重试');
+    }
   };
 
   const handleAddSourceSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
@@ -649,9 +657,11 @@ export default function CustomSourcesPanel({
       }
       setSourceInput(trimmed);
       setSourceError(null);
+      const reqId = ++previewReqIdRef.current;
       const isDup = existingSourceUrls.has(trimmed);
       setImportPreview({ loading: true, url: trimmed, duplicate: isDup });
       void fetchAndParseAltSource(trimmed, platform).then((parsed) => {
+        if (reqId !== previewReqIdRef.current) return;
         if (parsed.ok) {
           setImportPreview({
             loading: false,
@@ -696,8 +706,10 @@ export default function CustomSourcesPanel({
   const handleSearchAltSources = async () => {
     const q = sourceInput.trim();
     if (!q) return;
+    const reqId = ++altSearchReqIdRef.current;
     setAltSourceSearch({ loading: true, query: q, items: [] });
     const res = await searchGitHubAltSources(q);
+    if (reqId !== altSearchReqIdRef.current) return;
     if (res.ok) {
       setAltSourceSearch({ loading: false, query: q, items: res.items });
     } else {
@@ -1005,7 +1017,10 @@ export default function CustomSourcesPanel({
                     onChange={(e) => {
                       setSourceInput(e.target.value);
                       if (sourceError) setSourceError(null);
-                      if (!e.target.value.trim()) setAltSourceSearch(null);
+                      if (!e.target.value.trim()) {
+                        altSearchReqIdRef.current += 1;
+                        setAltSourceSearch(null);
+                      }
                     }}
                     placeholder="https://example.com/apps.json 或搜索关键词"
                     className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border text-[16px] lg:text-xs outline-none"
@@ -1082,7 +1097,10 @@ export default function CustomSourcesPanel({
                     <button
                       type="button"
                       aria-label="关闭检索结果"
-                      onClick={() => setAltSourceSearch(null)}
+                      onClick={() => {
+                        altSearchReqIdRef.current += 1;
+                        setAltSourceSearch(null);
+                      }}
                       style={{ color: 'var(--polaris-muted)' }}
                     >
                       <X size={12} />
@@ -1255,8 +1273,11 @@ export default function CustomSourcesPanel({
                       onClick={(e) => {
                         e.stopPropagation();
                         removeCustomSourceCacheEntry(src.id);
-                        removeCustomSource(src.id);
-                        onToast('已删除该软件源');
+                        if (removeCustomSource(src.id)) {
+                          onToast('已删除该软件源');
+                        } else {
+                          onToast('本地存储写入失败，请稍后重试');
+                        }
                       }}
                       className="p-1.5 rounded-lg border"
                       style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}

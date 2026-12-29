@@ -13,6 +13,7 @@ import {
   type UserPrefs
 } from '@/types/contract';
 import { detectCustomSourceKind } from './altsource';
+import { pruneCustomSourceCache, removeCustomSourceCacheEntry } from './customSourceCache';
 import { compareVersions } from './mirror';
 import {
   isSafeHttpsUrl,
@@ -679,12 +680,12 @@ export function toggleFavorite(record: {
   return ok ? true : null;
 }
 
-export function removeFavorite(type: FavoriteType, id: string): void {
+export function removeFavorite(type: FavoriteType, id: string): boolean {
   const canonical = normalizeCanonical(type, id);
   const next = getFavorites().filter(
     (item) => !matchesFavoriteItem(item, { type, id, canonicalId: canonical })
   );
-  writeJson(STORAGE_KEYS.favorites, next);
+  return writeJson(STORAGE_KEYS.favorites, next);
 }
 
 /** Auto-favorite an item on download and track downloadedVersion + downloadedAt in the same store. */
@@ -766,12 +767,11 @@ export function markFavoriteInstalled(canonicalId: string, latestVersion: string
     downloadedAt: now,
     ignoredVersion: undefined
   };
-  writeJson(STORAGE_KEYS.favorites, current);
-  return true;
+  return writeJson(STORAGE_KEYS.favorites, current);
 }
 
 /** Toggle pin state for frequently watched favorites. */
-export function toggleFavoritePin(canonicalId: string): boolean {
+export function toggleFavoritePin(canonicalId: string): boolean | null {
   if (!canonicalId) return false;
   const current = getFavorites();
   const idx = current.findIndex((item) => item.canonicalId === canonicalId);
@@ -782,12 +782,11 @@ export function toggleFavoritePin(canonicalId: string): boolean {
     pinned: nextPinned,
     pinnedAt: nextPinned ? new Date().toISOString() : undefined
   };
-  writeJson(STORAGE_KEYS.favorites, current);
-  return nextPinned;
+  return writeJson(STORAGE_KEYS.favorites, current) ? nextPinned : null;
 }
 
 /** Toggle tracking-paused state for a favorited app; paused items stay silent across badges & notifications. */
-export function toggleFavoriteTrackingPaused(canonicalId: string): boolean {
+export function toggleFavoriteTrackingPaused(canonicalId: string): boolean | null {
   if (!canonicalId) return false;
   const current = getFavorites();
   const idx = current.findIndex((item) => item.canonicalId === canonicalId);
@@ -797,8 +796,7 @@ export function toggleFavoriteTrackingPaused(canonicalId: string): boolean {
     ...current[idx],
     trackingPaused: nextPaused ? true : undefined
   };
-  writeJson(STORAGE_KEYS.favorites, current);
-  return nextPaused;
+  return writeJson(STORAGE_KEYS.favorites, current) ? nextPaused : null;
 }
 
 /** Skip update alerts for a specific version; newer versions will automatically alert again. */
@@ -812,8 +810,7 @@ export function skipFavoriteVersion(canonicalId: string, versionToSkip: string):
     ...current[idx],
     ignoredVersion: ver
   };
-  writeJson(STORAGE_KEYS.favorites, current);
-  return true;
+  return writeJson(STORAGE_KEYS.favorites, current);
 }
 
 /** Batch mark multiple favorited apps as installed at their latest versions. */
@@ -843,9 +840,9 @@ export function markAllFavoritesInstalled(
     };
   });
   if (updatedCount > 0) {
-    writeJson(STORAGE_KEYS.favorites, next);
+    return writeJson(STORAGE_KEYS.favorites, next) ? updatedCount : -1;
   }
-  return updatedCount;
+  return 0;
 }
 
 /** Local-only optional GitHub Personal Access Token (never exported in backups). */
@@ -1017,11 +1014,21 @@ export function savePrefs(partial: Partial<UserPrefs>): UserPrefs {
   return next;
 }
 
+function isTelegramUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === 't.me' || host === 'telegram.me' || host === 'telegram.dog';
+  } catch {
+    return false;
+  }
+}
+
 function normalizeCustomSource(raw: unknown): CustomSource | null {
   if (!raw || typeof raw !== 'object') return null;
   const s = raw as Record<string, unknown>;
+  if (s.kind === 'telegram') return null;
   const url = typeof s.url === 'string' ? s.url.trim() : '';
-  if (!isSafeSourceUrl(url)) return null;
+  if (!isSafeSourceUrl(url) || isTelegramUrl(url)) return null;
 
   const detected = detectCustomSourceKind(url);
   const kind: CustomSourceKind =
@@ -1051,15 +1058,6 @@ function normalizeCustomSource(raw: unknown): CustomSource | null {
     ...(safeIcon ? { iconUrl: safeIcon } : {}),
     ...(safeTint ? { tintColor: safeTint } : {})
   };
-}
-
-function isTelegramUrl(rawUrl: string): boolean {
-  try {
-    const host = new URL(rawUrl).hostname.toLowerCase();
-    return host === 't.me' || host === 'telegram.me' || host === 'telegram.dog';
-  } catch {
-    return false;
-  }
 }
 
 export function getCustomSources(): CustomSource[] {
@@ -1123,7 +1121,9 @@ export function addCustomSource(
     platform: opts?.platform || 'ios',
     addedAt: new Date().toISOString()
   };
-  writeJson(STORAGE_KEYS.customSources, [source, ...current]);
+  if (!writeJson(STORAGE_KEYS.customSources, [source, ...current])) {
+    return { ok: false, error: '本地存储空间不足，可清理部分软件源后重试' };
+  }
   return { ok: true, source };
 }
 
@@ -1190,9 +1190,10 @@ export function setSavedAppsTab(tab: 'trending' | 'sources'): void {
   }
 }
 
-export function removeCustomSource(id: string): void {
+export function removeCustomSource(id: string): boolean {
+  removeCustomSourceCacheEntry(id);
   const next = getCustomSources().filter((s) => s.id !== id);
-  writeJson(STORAGE_KEYS.customSources, next);
+  return writeJson(STORAGE_KEYS.customSources, next);
 }
 
 export function exportBackupJson(): ExportPayloadV4 {
@@ -1330,11 +1331,25 @@ export function importBackupJson(rawText: string): ImportResult {
     });
   }
 
-  if (hasFavoritesField) {
-    writeJson(STORAGE_KEYS.favorites, nextFavorites);
-  }
   if (hasSourcesField) {
-    writeJson(STORAGE_KEYS.customSources, nextSources);
+    pruneCustomSourceCache(new Set(nextSources.map((s) => s.id)));
+  }
+
+  let writeFailed = false;
+  if (hasFavoritesField && !writeJson(STORAGE_KEYS.favorites, nextFavorites)) {
+    writeFailed = true;
+  }
+  if (hasSourcesField && !writeJson(STORAGE_KEYS.customSources, nextSources)) {
+    writeFailed = true;
+  }
+  if (writeFailed) {
+    return {
+      ok: false,
+      message: '本地存储空间不足，备份未能完整写入，请清理部分缓存后重试',
+      warnings,
+      favoritesCount: 0,
+      sourcesCount: 0
+    };
   }
 
   const restoredParts: string[] = [];

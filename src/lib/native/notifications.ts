@@ -2,8 +2,18 @@ import { App } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { buildCustomSourceAppMap } from '@/lib/customSourceCache';
 import { fetchAndroidApps, fetchIosApps } from '@/lib/data';
+import { extractGitHubRepoKey, getCachedLiveReleases } from '@/lib/githubReleases';
 import { compareVersions, formatVersionBadge, isVersionUpdatePending } from '@/lib/mirror';
-import { getFavoriteTrackedVersion, getFavorites, getPrefs, savePrefs } from '@/lib/storage';
+import {
+  calibrateFreshFavorites,
+  extractNormalizedRepoKey,
+  getFavoriteTrackedVersion,
+  getFavorites,
+  getPrefs,
+  savePrefs,
+  shouldCalibrateFreshFavorite
+} from '@/lib/storage';
+import type { AppEntry } from '@/types/contract';
 import { toNativeRouteUrl } from './internalLinks';
 import { getNativeCapabilities, isNativeApp } from './platform';
 
@@ -147,30 +157,63 @@ export async function checkFavoriteUpdatesAndNotify(
       needAndroid ? fetchAndroidApps().catch(() => null) : Promise.resolve(null)
     ]);
 
-    const latestMap = new Map<string, { name: string; version: string }>();
+    const latestMap = new Map<string, AppEntry>();
     const customApps = Object.values(buildCustomSourceAppMap());
     for (const app of [...(iosRes?.items || []), ...(androidRes?.items || []), ...customApps]) {
       const ver = app.latestVersion || app.channels[0]?.version;
       if (!ver) continue;
       const prev = latestMap.get(app.canonicalId);
-      if (!prev || compareVersions(prev.version, ver) === 'update') {
-        latestMap.set(app.canonicalId, { name: app.name, version: ver });
+      const prevVer = prev?.latestVersion || prev?.channels[0]?.version;
+      if (!prev || !prevVer || compareVersions(prevVer, ver) === 'update') {
+        latestMap.set(app.canonicalId, app);
       }
     }
 
+    const liveCache = getCachedLiveReleases();
+    const pendingCalibrations: Record<string, string> = {};
+    let hasPendingCalibration = false;
     const updatable: Array<{ canonicalId: string; name: string; latestVersion: string }> = [];
+
     for (const fav of trackedFavs) {
-      const latest =
+      const baseApp =
         latestMap.get(fav.canonicalId) ||
         (fav.snapshot.targetId ? latestMap.get(fav.snapshot.targetId) : undefined);
-      if (!latest) continue;
-      if (isVersionUpdatePending(getFavoriteTrackedVersion(fav), latest.version, fav.ignoredVersion)) {
+      let latestVersion = baseApp?.latestVersion || baseApp?.channels[0]?.version;
+      const repoKey =
+        extractGitHubRepoKey(baseApp?.repoUrl) ||
+        extractGitHubRepoKey(baseApp?.channels[0]?.url) ||
+        extractNormalizedRepoKey(fav.canonicalId, fav.snapshot.repoUrl, fav.snapshot.url);
+      const live = repoKey ? liveCache[repoKey] : undefined;
+      const isAndroidFav =
+        fav.canonicalId.startsWith('android:') ||
+        Boolean(fav.snapshot.targetId?.startsWith('android:'));
+      const hasSamePlatformAsset = Boolean(
+        live?.latestVersion && (isAndroidFav ? live.apkUrl : live.ipaUrl)
+      );
+      if (hasSamePlatformAsset && live?.latestVersion) {
+        if (!latestVersion || compareVersions(latestVersion, live.latestVersion) === 'update') {
+          latestVersion = live.latestVersion;
+        }
+      }
+      if (!latestVersion) continue;
+
+      if (shouldCalibrateFreshFavorite(fav, latestVersion)) {
+        pendingCalibrations[fav.canonicalId] = latestVersion;
+        hasPendingCalibration = true;
+        continue;
+      }
+
+      if (isVersionUpdatePending(getFavoriteTrackedVersion(fav), latestVersion, fav.ignoredVersion)) {
         updatable.push({
           canonicalId: fav.canonicalId,
-          name: latest.name || fav.snapshot.title,
-          latestVersion: latest.version
+          name: baseApp?.name || fav.snapshot.title,
+          latestVersion
         });
       }
+    }
+
+    if (hasPendingCalibration) {
+      calibrateFreshFavorites(pendingCalibrations);
     }
 
     const freshItems = updatable.filter(

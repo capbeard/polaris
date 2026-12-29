@@ -83,7 +83,6 @@ export function installExternalLinkInterceptor(): void {
       const tgUrl = sanitizeTelegramUrl(rawHref);
       if (tgUrl) {
         event.preventDefault();
-        event.stopPropagation();
         void openTelegramUrl(tgUrl);
         return;
       }
@@ -92,7 +91,6 @@ export function installExternalLinkInterceptor(): void {
       if (!externalUrl) return;
 
       event.preventDefault();
-      event.stopPropagation();
       void openExternalUrl(externalUrl);
     },
     true
