@@ -1,7 +1,8 @@
 /** Format ISO 8601 UTC timestamp into concise Simplified Chinese relative time. */
-export function formatRelativeTime(iso: string): string {
+export function formatRelativeTime(iso?: string): string {
+  if (!iso || typeof iso !== 'string') return '';
   const ts = Date.parse(iso);
-  if (Number.isNaN(ts)) return '刚刚';
+  if (Number.isNaN(ts)) return '';
 
   const diffMs = Date.now() - ts;
   if (diffMs < 0) return '刚刚';
@@ -20,5 +21,8 @@ export function formatRelativeTime(iso: string): string {
   const d = new Date(ts);
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
+  if (d.getFullYear() !== new Date().getFullYear()) {
+    return `${d.getFullYear()}-${mm}-${dd}`;
+  }
   return `${mm}-${dd}`;
 }

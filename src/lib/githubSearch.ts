@@ -8,7 +8,7 @@ import {
 import { getGitHubToken } from './storage';
 import { sanitizeAvatarSrc, sanitizeHttpsUrl } from './url';
 
-export type GitHubSearchMode = 'ios' | 'android' | 'docker';
+export type GitHubSearchMode = 'ios' | 'android';
 
 export interface GitHubRepoHit {
   id: number;
@@ -19,7 +19,7 @@ export interface GitHubRepoHit {
   stars: number;
   updatedAt: string;
   topics: string[];
-  assetKind: 'ipa' | 'apk' | 'docker' | 'none';
+  assetKind: 'ipa' | 'apk' | 'none';
   releaseUrl?: string;
   releaseAssetUrl?: string;
   assetSize?: number;
@@ -504,9 +504,7 @@ export async function searchGitHubRepos(
   const qualifier =
     mode === 'ios'
       ? `${q} (ipa OR ios OR sideload)`
-      : mode === 'android'
-        ? `${q} (apk OR android)`
-        : `${q} (docker OR compose OR self-hosted)`;
+      : `${q} (apk OR android)`;
 
   const apiUrl = `https://api.github.com/search/repositories?q=${encodeURIComponent(
     qualifier
@@ -560,10 +558,6 @@ export async function searchGitHubRepos(
         const topics = Array.isArray(item.topics) ? item.topics : [];
         const name = item.name || item.full_name;
         const desc = typeof item.description === 'string' ? item.description : '';
-        const textBlob = `${name} ${desc} ${topics.join(' ')}`.toLowerCase();
-        const isDocker =
-          mode === 'docker' &&
-          /(docker|compose|container|self-hosted|homelab|nas)/.test(textBlob);
         return {
           id: item.id,
           fullName: item.full_name,
@@ -573,7 +567,7 @@ export async function searchGitHubRepos(
           stars: typeof item.stargazers_count === 'number' ? item.stargazers_count : 0,
           updatedAt: typeof item.updated_at === 'string' ? item.updated_at : '',
           topics: topics.slice(0, 4),
-          assetKind: isDocker ? 'docker' : 'none',
+          assetKind: 'none',
           isLowRelevance: isNoiseRepo(item.full_name, name, topics, mode, desc)
         };
       })

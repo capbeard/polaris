@@ -5,3 +5,11 @@ export function formatGitHubStars(num?: number): string | null {
   }
   return String(Math.round(num));
 }
+
+/** Extract the first Unicode code point (Emoji-safe) uppercased, falling back to '?'. */
+export function getAvatarInitial(name?: string, fallback = '?'): string {
+  const trimmed = typeof name === 'string' ? name.trim() : '';
+  if (!trimmed) return fallback;
+  const first = Array.from(trimmed)[0];
+  return first ? first.toUpperCase() : fallback;
+}

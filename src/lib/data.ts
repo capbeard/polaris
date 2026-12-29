@@ -2,8 +2,6 @@ import type {
   AppEntry,
   AppsResponse,
   Channel,
-  DockerProject,
-  SelfhostRoadmapResponse,
   SiteConfig,
   SupportedPlatform
 } from '@/types/contract';
@@ -49,10 +47,8 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
     { id: 'bgithub', name: 'GitHub 镜像站', prefix: 'https://ghproxy.net/' }
   ],
   onboardingRecs: {
-    iosCert: [],
-    selfhostServer: []
+    iosCert: []
   },
-  curatedServices: [],
   presetSources: [
     {
       id: 'preset-altgallery',
@@ -256,7 +252,7 @@ export async function fetchSiteConfig(): Promise<SiteConfig> {
   }
 }
 
-function normalizeCanonicalId(rawId: unknown, kind: 'ios' | 'android' | 'docker'): string {
+function normalizeCanonicalId(rawId: unknown, kind: 'ios' | 'android'): string {
   const s = String(rawId ?? '').trim();
   if (!s) return '';
   if (s.includes(':')) return s;
@@ -319,7 +315,7 @@ export function deriveGitHubOwner(rawUrl?: string): string | undefined {
   return match?.[1];
 }
 
-type NotesScope = 'ios' | 'android' | 'docker';
+type NotesScope = 'ios' | 'android';
 const releaseNotesCache: Partial<Record<NotesScope, Record<string, string>>> = {};
 const releaseNotesInflight: Partial<Record<NotesScope, Promise<Record<string, string>>>> = {};
 
@@ -341,7 +337,7 @@ export async function fetchReleaseNotesWithStatus(
 ): Promise<ReleaseNotesFetchResult> {
   if (!canonicalId) return { status: 'empty' };
   const lookupNote = (dict: Record<string, string>): string | undefined =>
-    dict[canonicalId] || dict[canonicalId.replace(/^(ios|android|docker):/, '')];
+    dict[canonicalId] || dict[canonicalId.replace(/^(ios|android):/, '')];
 
   const cached = releaseNotesCache[scope];
   if (cached) {
@@ -574,64 +570,4 @@ export function sortAppsByUpdatedAt(apps: AppEntry[]): AppEntry[] {
     const tB = b.versionDate || b.updatedAt || '';
     return tB.localeCompare(tA);
   });
-}
-
-/** Sort containers strictly by Docker Hub pulls descending; projects without pulls sink to bottom. */
-export function sortDockerByPulls(projects: DockerProject[]): DockerProject[] {
-  return [...projects].sort((a, b) => {
-    const aHas = typeof a.dockerPulls === 'number' && a.dockerPulls > 0;
-    const bHas = typeof b.dockerPulls === 'number' && b.dockerPulls > 0;
-    if (aHas && !bHas) return -1;
-    if (!aHas && bHas) return 1;
-    if (aHas && bHas) {
-      const diff = (b.dockerPulls as number) - (a.dockerPulls as number);
-      if (diff !== 0) return diff;
-    }
-    const starDiff = (b.githubStars ?? 0) - (a.githubStars ?? 0);
-    if (starDiff !== 0) return starDiff;
-    return a.name.localeCompare(b.name);
-  });
-}
-
-export function deriveDockerHubUrl(dockerImage?: string): string | undefined {
-  if (typeof dockerImage !== 'string') return undefined;
-  let img = dockerImage.trim().split(':')[0].trim();
-  if (!img) return undefined;
-  if (/^lscr\.io\//i.test(img)) {
-    img = img.replace(/^lscr\.io\//i, '');
-  } else if (/^(?:ghcr\.io|quay\.io|gcr\.io|registry\.|mcr\.microsoft\.com)/i.test(img)) {
-    return undefined;
-  }
-  const parts = img.split('/').filter(Boolean);
-  if (parts.length === 1 && /^[a-z0-9_.-]+$/i.test(parts[0])) {
-    return `https://hub.docker.com/_/${parts[0]}`;
-  }
-  if (parts.length === 2 && parts[0] === 'library' && /^[a-z0-9_.-]+$/i.test(parts[1])) {
-    return `https://hub.docker.com/_/${parts[1]}`;
-  }
-  if (parts.length === 2 && /^[a-z0-9_.-]+$/i.test(parts[0]) && /^[a-z0-9_.-]+$/i.test(parts[1])) {
-    return `https://hub.docker.com/r/${parts[0]}/${parts[1]}`;
-  }
-  return undefined;
-}
-
-export async function fetchSelfhostRoadmap(
-  bypassCache = false
-): Promise<SelfhostRoadmapResponse | null> {
-  try {
-    const raw = await fetchJsonWithTimeout<Partial<SelfhostRoadmapResponse>>(
-      'selfhost/roadmap.json',
-      { bypassCache }
-    );
-    if (!raw || !Array.isArray(raw.steps)) return null;
-    return {
-      version: typeof raw.version === 'number' ? raw.version : 1,
-      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
-      title: typeof raw.title === 'string' ? raw.title : '私服入门路线',
-      subtitle: typeof raw.subtitle === 'string' ? raw.subtitle : '',
-      steps: raw.steps
-    };
-  } catch {
-    return null;
-  }
 }

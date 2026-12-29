@@ -11,6 +11,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Send,
   Star,
   Trash2,
   X
@@ -22,7 +23,7 @@ import {
   removeCustomSourceCacheEntry,
   saveCustomSourceCacheEntry
 } from '@/lib/customSourceCache';
-import { formatGitHubStars } from '@/lib/format';
+import { formatGitHubStars, getAvatarInitial } from '@/lib/format';
 import { searchGitHubAltSources } from '@/lib/githubSearch';
 import { formatVersionBadge } from '@/lib/mirror';
 import { triggerHaptic, type ShareImportPayload } from '@/lib/native';
@@ -167,6 +168,9 @@ function SourceIconBadge({
         alt={name}
         loading="lazy"
         referrerPolicy="no-referrer"
+        onLoad={(e) => {
+          if (e.currentTarget.naturalWidth === 0) setFailed(true);
+        }}
         onError={() => setFailed(true)}
         className={`${sizeClass} object-cover shrink-0 border`}
         style={{
@@ -188,7 +192,7 @@ function SourceIconBadge({
       style={{ backgroundColor: validTint }}
       aria-hidden="true"
     >
-      {(name || 'S').trim().slice(0, 1).toUpperCase()}
+      {getAvatarInitial(name, 'S')}
     </div>
   );
 }
@@ -877,29 +881,14 @@ export default function CustomSourcesPanel({
       {/* 软件源订阅卡片（无订阅源时默认展开；有订阅源时默认收起） */}
       {(customSources.length === 0 || subCardOpen) && (
       <section className="polaris-card border p-4 space-y-3">
-        <button
-          type="button"
-          aria-expanded={subCardOpen}
-          onClick={() => setSubCardOpen((prev) => !prev)}
-          className="w-full flex items-center justify-between gap-2 text-left"
-        >
-          <div className="min-w-0 space-y-0.5">
-            <h3 className="text-sm font-semibold">软件源订阅</h3>
-            <p className="text-xs" style={{ color: 'var(--polaris-muted)' }}>
-              {customSources.length > 0
-                ? subCardOpen
-                  ? `已添加 ${customSources.length} 个源 · 收起添加面板`
-                  : `已添加 ${customSources.length} 个源 · 展开添加源`
-                : `勾选推荐公开源或粘贴自定义 JSON 源`}
-            </p>
-          </div>
-          <span
-            className="shrink-0 p-1.5 rounded-full"
-            style={{ backgroundColor: 'var(--polaris-pill)', color: 'var(--polaris-muted)' }}
-          >
-            {subCardOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-          </span>
-        </button>
+        <div className="min-w-0 space-y-0.5">
+          <h3 className="text-sm font-semibold">软件源订阅</h3>
+          <p className="text-xs" style={{ color: 'var(--polaris-muted)' }}>
+            {customSources.length > 0
+              ? `已添加 ${customSources.length} 个源 · 勾选推荐源或粘贴自定义 JSON 源`
+              : `勾选推荐公开源或粘贴自定义 JSON 源`}
+          </p>
+        </div>
 
         {subCardOpen && (
           <div className="pt-3 border-t space-y-3.5" style={{ borderColor: 'var(--polaris-border)' }}>
@@ -953,7 +942,7 @@ export default function CustomSourcesPanel({
                                 }
                             : {
                                 backgroundColor: 'var(--polaris-bg)',
-                                borderColor: 'var(--polaris-border)'
+                                borderColor: 'color-mix(in srgb, var(--polaris-muted) 55%, transparent)'
                               }
                         }
                       >
@@ -971,29 +960,39 @@ export default function CustomSourcesPanel({
                     </label>
                   );
                 })}
-                {presetList.some((p) => !existingSourceUrls.has(p.url)) && (
-                  <button
-                    type="button"
-                    disabled={
-                      addingPresets ||
-                      !presetList.some((p) => selectedPresets[p.id] && !existingSourceUrls.has(p.url))
-                    }
-                    onClick={() => void handleAddCheckedPresets()}
-                    className="w-full py-2 rounded-xl text-xs font-semibold disabled:opacity-50 polaris-btn-press"
-                    style={{
-                      backgroundColor: 'var(--polaris-primary-bg)',
-                      color: 'var(--polaris-primary-fg)'
-                    }}
-                  >
-                    {addingPresets
-                      ? '正在添加并解析...'
-                      : `添加已勾选推荐源（${
-                          presetList.filter(
-                            (p) => selectedPresets[p.id] && !existingSourceUrls.has(p.url)
-                          ).length
-                        }）`}
-                  </button>
-                )}
+                {presetList.some((p) => !existingSourceUrls.has(p.url)) && (() => {
+                  const selectedPresetCount = presetList.filter(
+                    (p) => selectedPresets[p.id] && !existingSourceUrls.has(p.url)
+                  ).length;
+                  const canAddPresets = !addingPresets && selectedPresetCount > 0;
+                  return (
+                    <button
+                      type="button"
+                      disabled={!canAddPresets}
+                      onClick={() => void handleAddCheckedPresets()}
+                      className={`w-full py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                        canAddPresets ? 'polaris-btn-press' : 'cursor-not-allowed'
+                      }`}
+                      style={
+                        canAddPresets
+                          ? {
+                              backgroundColor: 'var(--polaris-primary-bg)',
+                              borderColor: 'transparent',
+                              color: 'var(--polaris-primary-fg)'
+                            }
+                          : {
+                              backgroundColor: 'var(--polaris-surface)',
+                              borderColor: 'var(--polaris-border)',
+                              color: 'var(--polaris-muted)'
+                            }
+                      }
+                    >
+                      {addingPresets
+                        ? '正在添加并解析...'
+                        : `添加已勾选推荐源（${selectedPresetCount}）`}
+                    </button>
+                  );
+                })()}
               </div>
             )}
 
@@ -1217,6 +1216,17 @@ export default function CustomSourcesPanel({
                         <span className="text-sm font-semibold truncate">
                           {st?.sourceName || src.name}
                         </span>
+                        {(/telestore|t\.me|telegram/i.test(`${st?.sourceName || src.name} ${src.url}`) ||
+                          (st?.apps || []).some((a) => Boolean(a.telegramUrl))) && (
+                          <span
+                            title="含 Telegram 源/直达"
+                            aria-label="含 Telegram 源/直达"
+                            className="inline-flex items-center shrink-0"
+                            style={{ color: 'var(--polaris-muted)' }}
+                          >
+                            <Send className="w-3.5 h-3.5 shrink-0" />
+                          </span>
+                        )}
                         <span
                           className="px-2 py-0.5 rounded-full text-[10px] border"
                           style={{
@@ -1302,9 +1312,12 @@ export default function CustomSourcesPanel({
                           ? `${st.apps.length} 款应用${
                               st.refreshing
                                 ? ' · 刷新中…'
-                                : st.lastRefreshedAt
-                                  ? ` · ${formatRelativeTime(new Date(st.lastRefreshedAt).toISOString())}`
-                                  : ''
+                                : (() => {
+                                    const rel = st.lastRefreshedAt
+                                      ? formatRelativeTime(new Date(st.lastRefreshedAt).toISOString())
+                                      : '';
+                                    return rel ? ` · ${rel}` : '';
+                                  })()
                             }`
                           : st?.errorMsg
                             ? '解析异常 · 点击查看详情'

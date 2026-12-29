@@ -11,8 +11,10 @@ import {
   fetchSiteConfig
 } from '@/lib/data';
 import {
+  buildRepoIndexMap,
   checkFavoritesLiveUpdates,
   extractGitHubRepoKey,
+  findCatalogEntryForFavorite,
   getCachedLiveReleases,
   getLastLiveCheckAt,
   overlayLiveReleaseOnApp,
@@ -287,14 +289,13 @@ export default function FavoritesPanel() {
     return () => window.removeEventListener('polaris:tab-refresh', onTabRefresh);
   }, [runLiveCheck]);
 
+  const appCatalogRepoMap = useMemo(() => buildRepoIndexMap(appCatalog), [appCatalog]);
+  const customCatalogRepoMap = useMemo(() => buildRepoIndexMap(customCatalog), [customCatalog]);
+
   const resolveAppEntryWithLive = useCallback(
     (fav: FavoriteRecord): AppEntry => {
-      const catalogEntry =
-        appCatalog[fav.canonicalId] ||
-        (fav.snapshot.targetId ? appCatalog[fav.snapshot.targetId] : undefined);
-      const customEntry =
-        customCatalog[fav.canonicalId] ||
-        (fav.snapshot.targetId ? customCatalog[fav.snapshot.targetId] : undefined);
+      const catalogEntry = findCatalogEntryForFavorite(fav, appCatalog, appCatalogRepoMap);
+      const customEntry = findCatalogEntryForFavorite(fav, customCatalog, customCatalogRepoMap);
 
       let base: AppEntry;
       if (catalogEntry && customEntry) {
@@ -319,11 +320,12 @@ export default function FavoritesPanel() {
         extractGitHubRepoKey(base.repoUrl) ||
         extractGitHubRepoKey(base.channels[0]?.url) ||
         extractGitHubRepoKey(fav.snapshot.repoUrl) ||
-        extractGitHubRepoKey(fav.snapshot.url);
+        extractGitHubRepoKey(fav.snapshot.url) ||
+        extractGitHubRepoKey(fav.canonicalId);
       const live = repoKey ? liveReleases[repoKey] : undefined;
       return overlayLiveReleaseOnApp(base, live);
     },
-    [appCatalog, customCatalog, liveReleases]
+    [appCatalog, appCatalogRepoMap, customCatalog, customCatalogRepoMap, liveReleases]
   );
 
   const resolveLatestVersion = useCallback(

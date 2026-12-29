@@ -1,4 +1,4 @@
-import type { AppEntry, Channel } from '@/types/contract';
+import type { AppEntry, Channel, FavoriteRecord } from '@/types/contract';
 import { compareVersions } from './mirror';
 import { getGitHubToken } from './storage';
 import { sanitizeHttpsUrl, sanitizeSourceUrl } from './url';
@@ -490,18 +490,63 @@ function isBrowser(): boolean {
   return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
 }
 
-/** Extract normalized `owner/repo` from a GitHub HTTPS URL. */
+/** Extract normalized `owner/repo` from a GitHub HTTPS URL or `ios:gh:`/`android:gh:` canonicalId. */
 export function extractGitHubRepoKey(rawUrl?: string): string | null {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
-  const match = rawUrl
-    .trim()
-    .match(/^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:\/|$|\?|#)/i);
+  const trimmed = rawUrl.trim();
+  const ghIdMatch = trimmed.match(/^(?:ios|android):gh:([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/i);
+  if (ghIdMatch) {
+    const owner = ghIdMatch[1];
+    const repo = ghIdMatch[2].replace(/\.git$/i, '');
+    if (owner && repo) return `${owner}/${repo}`.toLowerCase();
+  }
+  const match = trimmed.match(
+    /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:\/|$|\?|#)/i
+  );
   if (!match) return null;
   const owner = match[1];
   const repo = match[2].replace(/\.git$/i, '');
   if (!owner || !repo) return null;
   if (repo.toLowerCase() === 'search' || owner.toLowerCase() === 'topics') return null;
   return `${owner}/${repo}`.toLowerCase();
+}
+
+/** Build a lowercase `owner/repo` (plus platform-scoped) lookup index for an AppEntry catalog. */
+export function buildRepoIndexMap(catalog: Record<string, AppEntry>): Map<string, AppEntry> {
+  const map = new Map<string, AppEntry>();
+  for (const entry of Object.values(catalog)) {
+    const repoKey =
+      extractGitHubRepoKey(entry.repoUrl) || extractGitHubRepoKey(entry.channels?.[0]?.url);
+    if (!repoKey) continue;
+    const platKey = `${entry.platform}:${repoKey}`;
+    if (!map.has(platKey)) map.set(platKey, entry);
+    if (!map.has(repoKey)) map.set(repoKey, entry);
+  }
+  return map;
+}
+
+/** Resolve a catalog AppEntry for a favorite: exact canonicalId/targetId first, then same-platform owner/repo fallback. */
+export function findCatalogEntryForFavorite(
+  fav: Pick<FavoriteRecord, 'canonicalId' | 'snapshot'>,
+  catalog: Record<string, AppEntry>,
+  repoIndex: Map<string, AppEntry>
+): AppEntry | undefined {
+  const direct =
+    catalog[fav.canonicalId] ||
+    (fav.snapshot.targetId ? catalog[fav.snapshot.targetId] : undefined);
+  if (direct) return direct;
+
+  const repoKey =
+    extractGitHubRepoKey(fav.snapshot.repoUrl) ||
+    extractGitHubRepoKey(fav.snapshot.url) ||
+    extractGitHubRepoKey(fav.canonicalId);
+  if (!repoKey) return undefined;
+
+  const favPlatform: 'ios' | 'android' = fav.canonicalId.startsWith('android:') ? 'android' : 'ios';
+  const platHit = repoIndex.get(`${favPlatform}:${repoKey}`);
+  if (platHit) return platHit;
+  const plainHit = repoIndex.get(repoKey);
+  return plainHit && plainHit.platform === favPlatform ? plainHit : undefined;
 }
 
 export function getCachedLiveReleases(): Record<string, LiveReleaseInfo> {

@@ -19,6 +19,7 @@ import {
   fetchLatestGitHubReleaseBody,
   type HistoryReleaseItem
 } from '@/lib/githubReleases';
+import { getAvatarInitial } from '@/lib/format';
 import {
   applyMirrorUrl,
   formatVersionBadge,
@@ -103,6 +104,8 @@ export default function UpdatableAppRow({
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyItems, setHistoryItems] = useState<HistoryReleaseItem[] | null>(null);
   const [iconFailed, setIconFailed] = useState(false);
+  const [iconLoaded, setIconLoaded] = useState(false);
+  const iconImgRef = useRef<HTMLImageElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; right: number; flipUp: boolean } | null>(
     null
@@ -274,6 +277,16 @@ export default function UpdatableAppRow({
       : sanitizeAvatarSrc(app.iconUrl);
   const showIcon = Boolean(safeIcon && !iconFailed);
 
+  useEffect(() => {
+    setIconFailed(false);
+    setIconLoaded(false);
+    const img = iconImgRef.current;
+    if (img && img.complete) {
+      if (img.naturalWidth === 0) setIconFailed(true);
+      else setIconLoaded(true);
+    }
+  }, [safeIcon]);
+
   const isIosIpa =
     app.platform === 'ios' &&
     primary?.action !== 'page' &&
@@ -385,21 +398,31 @@ export default function UpdatableAppRow({
       .finally(() => setHistoryLoading(false));
   };
 
+  const iconInitial = getAvatarInitial(app.name);
   const iconEl = showIcon ? (
     <div
-      className="relative w-10 h-10 rounded-[22.5%] overflow-hidden shrink-0"
+      className="relative w-10 h-10 rounded-[22.5%] overflow-hidden shrink-0 flex items-center justify-center text-sm font-bold"
       style={{
         backgroundColor: 'var(--polaris-surface)',
+        color: 'var(--polaris-text)',
         boxShadow: '0 2px 6px rgba(0, 0, 0, 0.08)'
       }}
     >
+      {!iconLoaded && <span aria-hidden="true">{iconInitial}</span>}
       <img
+        ref={iconImgRef}
         src={safeIcon}
         alt={app.name}
         loading="lazy"
         referrerPolicy="no-referrer"
+        onLoad={(e) => {
+          if (e.currentTarget.naturalWidth === 0) setIconFailed(true);
+          else setIconLoaded(true);
+        }}
         onError={() => setIconFailed(true)}
-        className="w-full h-full object-cover"
+        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-150 ${
+          iconLoaded ? 'opacity-100' : 'opacity-0'
+        }`}
       />
       <span
         aria-hidden="true"
@@ -416,7 +439,7 @@ export default function UpdatableAppRow({
         boxShadow: 'var(--polaris-icon-ring), 0 2px 6px rgba(0, 0, 0, 0.08)'
       }}
     >
-      {app.name.slice(0, 1).toUpperCase()}
+      {iconInitial}
     </div>
   );
 

@@ -104,15 +104,19 @@ const {
 } = await import('@/lib/mirror');
 const {
   ETAG_CACHE_KEY,
+  buildRepoIndexMap,
   checkFavoritesLiveUpdates,
   cleanReleaseNotesText,
   enforceChannelVersionSafety,
+  findCatalogEntryForFavorite,
   getCachedLiveReleases,
   overlayLiveReleaseOnApp,
   parseGitHubAlertMarker,
   pickPreferredReleaseNotes,
   tokenizeInlineMarkdown
 } = await import('@/lib/githubReleases');
+const { getAvatarInitial } = await import('@/lib/format');
+const { formatRelativeTime } = await import('@/lib/time');
 const { extractSupportedPlatformsFromAssets } = await import('../scripts/pipeline/lib.mjs');
 const {
   buildCustomSourceAppMap,
@@ -1464,5 +1468,111 @@ describe('12. v0.6.1 深度审计回归测试（P0 + P1 收口）', () => {
     } finally {
       memLocal.setItem = origSetItem;
     }
+  });
+});
+
+describe('13. v0.7.0 P2 技术债清仓（owner/repo 兜底、预发布递增、时间防护与 Emoji 首字）', () => {
+  it('FavoritesPanel 跨 ID 通过 owner/repo 兜底命中同平台目录条目，且不跨平台误匹配', () => {
+    const appCatalog = {
+      'ios:com.sidestore.SideStore': {
+        canonicalId: 'ios:com.sidestore.SideStore',
+        platform: 'ios',
+        name: 'SideStore',
+        repoUrl: 'https://github.com/SideStore/SideStore',
+        summary: 'iOS Sideload',
+        category: 'tool',
+        featured: false,
+        latestVersion: '0.6.0',
+        channels: [
+          {
+            kind: 'official',
+            action: 'ipa',
+            label: 'GitHub',
+            url: 'https://github.com/SideStore/SideStore/releases/download/0.6.0/SideStore.ipa',
+            version: '0.6.0',
+            lastCheckedAt: '2026-12-29T00:00:00Z',
+            status: 'ok'
+          }
+        ]
+      },
+      'android:com.sidestore.android': {
+        canonicalId: 'android:com.sidestore.android',
+        platform: 'android',
+        name: 'SideStore Android',
+        repoUrl: 'https://github.com/SideStore/SideStore',
+        summary: 'Android companion',
+        category: 'tool',
+        featured: false,
+        latestVersion: '0.9.0',
+        channels: []
+      }
+    };
+    const repoMap = buildRepoIndexMap(appCatalog);
+
+    // 1. 仅凭 canonicalId (ios:gh:owner/repo) 兜底命中 iOS 官方目录条目，不误中 Android
+    const hitByGhId = findCatalogEntryForFavorite(
+      {
+        canonicalId: 'ios:gh:sidestore/sidestore',
+        snapshot: { title: 'SideStore', summary: '', category: 'tool' }
+      },
+      appCatalog,
+      repoMap
+    );
+    assert.equal(hitByGhId?.canonicalId, 'ios:com.sidestore.SideStore');
+
+    // 2. 通过 snapshot.url 兜底命中同平台条目
+    const hitByUrl = findCatalogEntryForFavorite(
+      {
+        canonicalId: 'android:custom:alt:0',
+        snapshot: {
+          title: 'SideStore Android',
+          summary: '',
+          category: 'tool',
+          url: 'https://github.com/SideStore/SideStore/releases/download/0.8.0/app.apk'
+        }
+      },
+      appCatalog,
+      repoMap
+    );
+    assert.equal(hitByUrl?.canonicalId, 'android:com.sidestore.android');
+  });
+
+  it('同主版本预发布递增比对（rc/beta/alpha/日期构建）准确，且正式版屏蔽测试版', () => {
+    assert.equal(compareVersions('1.0.0-rc.1', '1.0.0-rc.2'), 'update');
+    assert.equal(compareVersions('1.0.0-rc.2', '1.0.0-rc.1'), 'current');
+    assert.equal(compareVersions('1.0.0-beta.2', '1.0.0-beta.10'), 'update');
+    assert.equal(compareVersions('1.0.0-beta.10', '1.0.0-beta.2'), 'current');
+    assert.equal(compareVersions('1.0.0-alpha.1', '1.0.0-beta.1'), 'update');
+    assert.equal(compareVersions('1.0.0-beta.1', '1.0.0-rc.1'), 'update');
+    assert.equal(compareVersions('1.0.0-rc.1', '1.0.0-beta.9'), 'current');
+    assert.equal(compareVersions('0.7.0-20261027.1507', '0.7.0-20261027.1600'), 'update');
+    assert.equal(compareVersions('0.7.0-20261027.1600', '0.7.0-20261027.1507'), 'current');
+    // 正式版绝不提醒更新到测试版；测试版升同号正式版正常提醒
+    assert.equal(compareVersions('1.0.0', '1.0.0-rc.1'), 'current');
+    assert.equal(compareVersions('1.0.0-rc.1', '1.0.0'), 'update');
+    // 不可安全判定的自定义预发布段保守返回 current
+    assert.equal(compareVersions('1.0.0-alpha.foo', '1.0.0-alpha.bar'), 'current');
+  });
+
+  it('formatRelativeTime 防护 NaN/空串/跨年年份，getAvatarInitial 完整保留 Emoji 首码点', () => {
+    assert.equal(formatRelativeTime(''), '');
+    assert.equal(formatRelativeTime('not-a-date'), '');
+    assert.equal(formatRelativeTime(undefined), '');
+    assert.equal(formatRelativeTime('2024-05-12T08:00:00.000Z'), '2024-05-12');
+
+    const now = new Date();
+    const fortyDaysAgo = new Date(now.getTime() - 40 * 24 * 60 * 60 * 1000);
+    const formatted = formatRelativeTime(fortyDaysAgo.toISOString());
+    const mm = String(fortyDaysAgo.getMonth() + 1).padStart(2, '0');
+    const dd = String(fortyDaysAgo.getDate()).padStart(2, '0');
+    if (fortyDaysAgo.getFullYear() === now.getFullYear()) {
+      assert.equal(formatted, `${mm}-${dd}`);
+    } else {
+      assert.equal(formatted, `${fortyDaysAgo.getFullYear()}-${mm}-${dd}`);
+    }
+
+    assert.equal(getAvatarInitial('🚀 Rocket'), '🚀');
+    assert.equal(getAvatarInitial('  polaris'), 'P');
+    assert.equal(getAvatarInitial('   '), '?');
   });
 });

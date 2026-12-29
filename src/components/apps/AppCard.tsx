@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import {
   Bell,
   BellOff,
@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Flame,
   Pin,
   Send,
   ShieldCheck,
@@ -53,7 +54,7 @@ import {
   toggleFavoritePin,
   toggleFavoriteTrackingPaused
 } from '@/lib/storage';
-import { formatGitHubStars } from '@/lib/format';
+import { formatGitHubStars, getAvatarInitial } from '@/lib/format';
 import { formatRelativeTime } from '@/lib/time';
 import {
   isGitHubAvatarUrl,
@@ -196,7 +197,7 @@ export function CollapsibleReleaseNotes({ text }: { text: string }) {
   );
 }
 
-export default function AppCard({
+function AppCard({
   app,
   prefs,
   siteConfig,
@@ -229,6 +230,8 @@ export default function AppCard({
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyItems, setHistoryItems] = useState<HistoryReleaseItem[] | null>(null);
   const [iconFailed, setIconFailed] = useState(false);
+  const [iconLoaded, setIconLoaded] = useState(false);
+  const iconImgRef = useRef<HTMLImageElement | null>(null);
   const [showSignerPicker, setShowSignerPicker] = useState(false);
   const expandInspectCalledRef = useRef(false);
   const isPolarisSelf = isPolarisSelfApp(app);
@@ -399,6 +402,16 @@ export default function AppCard({
       : sanitizeAvatarSrc(app.iconUrl);
   const showIcon = Boolean(safeIcon && !iconFailed);
 
+  useEffect(() => {
+    setIconFailed(false);
+    setIconLoaded(false);
+    const img = iconImgRef.current;
+    if (img && img.complete) {
+      if (img.naturalWidth === 0) setIconFailed(true);
+      else setIconLoaded(true);
+    }
+  }, [safeIcon]);
+
   const actionBaseUrl = rawPrimaryUrl || rawReleaseUrl;
   const mirroredAction = actionBaseUrl
     ? applyMirrorUrl(actionBaseUrl, prefs, siteConfig)
@@ -540,21 +553,31 @@ export default function AppCard({
     }
   };
 
+  const iconInitial = getAvatarInitial(app.name);
   const iconEl = showIcon ? (
     <div
-      className="relative w-10 h-10 rounded-[22.5%] overflow-hidden shrink-0"
+      className="relative w-10 h-10 rounded-[22.5%] overflow-hidden shrink-0 flex items-center justify-center text-sm font-bold"
       style={{
         backgroundColor: 'var(--polaris-surface)',
+        color: 'var(--polaris-text)',
         boxShadow: '0 2px 6px rgba(0, 0, 0, 0.08)'
       }}
     >
+      {!iconLoaded && <span aria-hidden="true">{iconInitial}</span>}
       <img
+        ref={iconImgRef}
         src={safeIcon}
         alt={app.name}
         loading="lazy"
         referrerPolicy="no-referrer"
+        onLoad={(e) => {
+          if (e.currentTarget.naturalWidth === 0) setIconFailed(true);
+          else setIconLoaded(true);
+        }}
         onError={() => setIconFailed(true)}
-        className="w-full h-full object-cover"
+        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-150 ${
+          iconLoaded ? 'opacity-100' : 'opacity-0'
+        }`}
       />
       <span
         aria-hidden="true"
@@ -571,7 +594,7 @@ export default function AppCard({
         boxShadow: 'var(--polaris-icon-ring), 0 2px 6px rgba(0, 0, 0, 0.08)'
       }}
     >
-      {app.name.slice(0, 1).toUpperCase()}
+      {iconInitial}
     </div>
   );
 
@@ -619,19 +642,26 @@ export default function AppCard({
           <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-1.5 flex-wrap">
               <h2 className="text-sm font-semibold leading-snug">{app.name}</h2>
-              {app.isOfficial && (
+              {app.isOfficial ? (
                 <span
-                  title="直连原作者官方 GitHub Release"
-                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] border"
-                  style={{
-                    backgroundColor: 'var(--polaris-surface)',
-                    borderColor: 'var(--polaris-border)',
-                    color: 'var(--polaris-muted)'
-                  }}
+                  title="开发者官方源"
+                  aria-label="开发者官方源"
+                  className="inline-flex items-center shrink-0"
+                  style={{ color: 'var(--polaris-muted)' }}
                 >
-                  <ShieldCheck size={10} />
-                  <span>官方源</span>
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                 </span>
+              ) : (
+                safeTelegramUrl && (
+                  <span
+                    title="含 Telegram 源/直达"
+                    aria-label="含 Telegram 源/直达"
+                    className="inline-flex items-center shrink-0"
+                    style={{ color: 'var(--polaris-muted)' }}
+                  >
+                    <Send className="w-3.5 h-3.5 shrink-0" />
+                  </span>
+                )
               )}
               {auxBadgeLabel && (
                 <span
@@ -816,13 +846,12 @@ export default function AppCard({
           >
             {isRisingBadge && (
               <span
-                className="shrink-0 px-1.5 py-[0.5px] rounded text-[10px] font-medium leading-tight mr-0.5"
-                style={{
-                  backgroundColor: 'var(--polaris-gold-soft)',
-                  color: 'var(--polaris-gold)'
-                }}
+                title="近期蹿升"
+                aria-label="近期蹿升"
+                className="inline-flex items-center shrink-0 mr-0.5"
+                style={{ color: 'var(--polaris-amber)' }}
               >
-                近期蹿升
+                <Flame className="w-3 h-3 shrink-0" />
               </span>
             )}
             {isPrerelease && versionText ? (
@@ -896,7 +925,7 @@ export default function AppCard({
                     isFav
                       ? {
                           backgroundColor: 'var(--polaris-gold-soft)',
-                          color: 'var(--polaris-gold)'
+                          color: 'var(--polaris-amber)'
                         }
                       : {
                           backgroundColor: 'var(--polaris-action-bg)',
@@ -1376,3 +1405,5 @@ export default function AppCard({
     </>
   );
 }
+
+export default memo(AppCard);

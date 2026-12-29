@@ -44,7 +44,6 @@ import {
 } from '@/lib/storage';
 import { formatRelativeTime } from '@/lib/time';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
-import { useSwipeNavigation } from '@/lib/useSwipeTabs';
 import {
   APP_CATEGORY_META,
   type AppCategory,
@@ -84,6 +83,13 @@ export default function AppsHub() {
     setActiveTab(next);
     setSavedAppsTab(next);
     triggerHaptic('selection');
+    if (typeof window !== 'undefined') {
+      try {
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      } catch {
+        window.scrollTo(0, 0);
+      }
+    }
   }, []);
   const [selectedCategory, setSelectedCategory] = useState<'all' | AppCategory>('all');
   const [catalogSort, setCatalogSort] = useState<CatalogSort>('heat');
@@ -473,29 +479,6 @@ export default function AppsHub() {
   const primaryTabBarRef = useRef<HTMLDivElement | null>(null);
   const categoryBarRef = useRef<HTMLDivElement | null>(null);
 
-  const swipeHandlers = useSwipeNavigation({
-    onSwipeLeft: () => {
-      if (activeTab === 'trending') {
-        const idx = availableCategories.indexOf(selectedCategory);
-        if (idx !== -1 && idx < availableCategories.length - 1) {
-          setSelectedCategory(availableCategories[idx + 1]);
-        } else {
-          selectAppsTab('sources');
-        }
-      }
-    },
-    onSwipeRight: () => {
-      if (activeTab === 'sources') {
-        selectAppsTab('trending');
-      } else if (activeTab === 'trending') {
-        const idx = availableCategories.indexOf(selectedCategory);
-        if (idx > 0) {
-          setSelectedCategory(availableCategories[idx - 1]);
-        }
-      }
-    }
-  });
-
   useEffect(() => {
     primaryTabBarRef.current
       ?.querySelector<HTMLElement>('[data-active-pill="true"]')
@@ -506,7 +489,7 @@ export default function AppsHub() {
   }, [activeTab, selectedCategory]);
 
   return (
-    <div className="space-y-3" {...swipeHandlers}>
+    <div className="space-y-3">
       {(pullDistance > 0 || refreshing) && (
         <div
           className="flex items-center justify-center gap-1.5 text-[11px] overflow-hidden transition-[height] duration-150"
@@ -707,7 +690,10 @@ export default function AppsHub() {
 
       {/* 二级分类快速筛选 */}
       {activeTab === 'trending' && (
-        <div ref={categoryBarRef} className="flex items-center gap-1.5 overflow-x-auto polaris-scroll-hide">
+        <div
+          ref={categoryBarRef}
+          className="grid grid-cols-6 gap-1.5 lg:flex lg:items-center lg:overflow-x-auto polaris-scroll-hide"
+        >
           {availableCategories.map((cat) => {
             const active = selectedCategory === cat;
             const label = cat === 'all' ? '全部' : APP_CATEGORY_META[cat].label;
@@ -717,7 +703,7 @@ export default function AppsHub() {
                 type="button"
                 data-active-pill={active ? 'true' : undefined}
                 onClick={() => setSelectedCategory(cat)}
-                className="shrink-0 px-2.5 py-1 rounded-full border text-xs transition-colors"
+                className="min-h-[34px] py-1.5 px-1 lg:px-3 lg:shrink-0 rounded-full border text-[13px] lg:text-xs inline-flex items-center justify-center whitespace-nowrap transition-colors"
                 style={
                   active
                     ? {
@@ -787,7 +773,10 @@ export default function AppsHub() {
           <div className="flex items-center justify-between gap-2 text-xs" style={{ color: 'var(--polaris-muted)' }}>
             <span className="polaris-num min-w-0 truncate">
               {platform === 'android' ? '安卓 · ' : ''}共 {trendingApps.length} 款
-              {catalogUpdatedAt ? ` · ${formatRelativeTime(catalogUpdatedAt)}同步` : ''}
+              {(() => {
+                const rel = catalogUpdatedAt ? formatRelativeTime(catalogUpdatedAt) : '';
+                return rel ? ` · ${rel}同步` : '';
+              })()}
             </span>
 
             <div className="shrink-0 flex items-center gap-1.5">
@@ -817,8 +806,12 @@ export default function AppsHub() {
                   <div
                     role="menu"
                     aria-label="排序方式"
-                    className="absolute right-0 top-full mt-1.5 z-40 min-w-[120px] rounded-xl border p-1 shadow-lg polaris-glass"
-                    style={{ borderColor: 'var(--polaris-border)' }}
+                    className="absolute right-0 top-full mt-1.5 z-40 min-w-[124px] rounded-xl border p-1 shadow-xl"
+                    style={{
+                      backgroundColor: 'var(--polaris-card)',
+                      borderColor: 'var(--polaris-glass-border)',
+                      boxShadow: '0 10px 28px rgba(0, 0, 0, 0.36)'
+                    }}
                   >
                     {SORT_OPTIONS.map((opt) => {
                       const active = catalogSort === opt.id;

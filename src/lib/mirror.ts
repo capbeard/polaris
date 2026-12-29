@@ -424,6 +424,74 @@ export function isPrereleaseVersion(version?: string): boolean {
   return PRERELEASE_MARKER_RE.test(withoutBuild);
 }
 
+const PRERELEASE_STAGE_RANK: Record<string, number> = {
+  nightly: 0,
+  snapshot: 0,
+  dev: 1,
+  canary: 1,
+  pre: 1,
+  alpha: 2,
+  beta: 3,
+  rc: 4
+};
+
+function extractPrereleaseTokens(version: string): string[] | null {
+  const withoutBuild = normalizeVersionTag(version).replace(BUILD_METADATA_RE, '');
+  if (!withoutBuild) return null;
+  // Match suffix after main dotted numeric prefix: 1.0.0-rc.1, 1.0.0_beta2, 1.0.0rc1, 0.7.0-20261027.1507
+  const suffixMatch = withoutBuild.match(/^\d+(?:\.\d+)*(?:[-_](.+)|((?:alpha|beta|rc)\d*.*))$/i);
+  const rawSuffix = (suffixMatch?.[1] || suffixMatch?.[2] || '').trim();
+  if (!rawSuffix) return null;
+
+  const rawParts = rawSuffix.split(/[-_.]+/).filter(Boolean);
+  const tokens: string[] = [];
+  for (const part of rawParts) {
+    const splitMatch = part.match(/^([A-Za-z]+)(\d+)$/);
+    if (splitMatch) {
+      tokens.push(splitMatch[1].toLowerCase(), splitMatch[2]);
+    } else {
+      tokens.push(part.toLowerCase());
+    }
+  }
+  return tokens.length > 0 ? tokens : null;
+}
+
+function comparePrereleaseSuffixes(downloaded: string, latest: string): 'update' | 'current' {
+  const dTokens = extractPrereleaseTokens(downloaded);
+  const lTokens = extractPrereleaseTokens(latest);
+  if (!dTokens || !lTokens) return 'current';
+
+  const minLen = Math.min(dTokens.length, lTokens.length);
+  for (let i = 0; i < minLen; i++) {
+    const dt = dTokens[i];
+    const lt = lTokens[i];
+    if (dt === lt) continue;
+
+    const dIsNum = /^\d+$/.test(dt);
+    const lIsNum = /^\d+$/.test(lt);
+    if (dIsNum && lIsNum) {
+      const dn = Number.parseInt(dt, 10);
+      const ln = Number.parseInt(lt, 10);
+      if (ln > dn) return 'update';
+      if (ln < dn) return 'current';
+      continue;
+    }
+
+    const dRank = PRERELEASE_STAGE_RANK[dt];
+    const lRank = PRERELEASE_STAGE_RANK[lt];
+    if (dRank !== undefined && lRank !== undefined) {
+      if (lRank > dRank) return 'update';
+      if (lRank < dRank) return 'current';
+      continue;
+    }
+
+    // Incomparable or unknown prerelease tokens: stay conservative to prevent false alerts
+    return 'current';
+  }
+
+  return lTokens.length > dTokens.length ? 'update' : 'current';
+}
+
 /** Compare downloaded version against latest version for update badges. */
 export function compareVersions(
   downloaded?: string,
@@ -455,7 +523,9 @@ export function compareVersions(
     if (lv > dv) return 'update';
     if (lv < dv) return 'current';
   }
-  return dPre && !lPre ? 'update' : 'current';
+  if (dPre && !lPre) return 'update';
+  if (dPre && lPre) return comparePrereleaseSuffixes(dNorm, lNorm);
+  return 'current';
 }
 
 /**

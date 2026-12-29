@@ -9,7 +9,6 @@ export const SUPPORTED_PLATFORM_LABELS: Record<SupportedPlatform, string> = {
 };
 export type AppCategory = 'media' | 'tool' | 'proxy' | 'game' | 'other';
 export type RadarBadge = 'rising';
-export type UseCaseId = 'media' | 'proxy' | 'ai' | 'storage' | 'smarthome' | 'ops';
 export type EnhancementKind = 'checkin' | 'adblock' | 'network';
 
 export interface MirrorSource {
@@ -21,19 +20,6 @@ export interface MirrorSource {
 export interface OnboardingRecItem {
   id: string;
   title: string;
-  badge: string;
-  priceHint: string;
-  riskNote: string;
-  summary: string;
-  guideSlug?: string;
-  url?: string;
-}
-
-export interface CuratedServiceItem {
-  id: string;
-  placement: 'apps' | 'enhancements' | 'selfhost';
-  category: 'proxy' | 'ai' | 'cert' | 'server';
-  name: string;
   badge: string;
   priceHint: string;
   riskNote: string;
@@ -70,9 +56,7 @@ export interface SiteConfig {
   mirrors: MirrorSource[];
   onboardingRecs?: {
     iosCert: OnboardingRecItem[];
-    selfhostServer: OnboardingRecItem[];
   };
-  curatedServices?: CuratedServiceItem[];
   presetSources?: PresetSourceItem[];
   cfBeaconToken?: string;
   analytics?: {
@@ -157,44 +141,6 @@ export interface EnhancementsResponse {
   version: number;
   updatedAt: string;
   items: EnhancementEntry[];
-}
-
-export interface DockerProject {
-  canonicalId: string;
-  id: string;
-  name: string;
-  author?: string;
-  summary: string;
-  useCases: UseCaseId[];
-  difficulty: 1 | 2 | 3;
-  featured?: boolean;
-  githubRepo?: string;
-  repoUrl?: string;
-  githubStars?: number;
-  dockerImage?: string;
-  dockerHubUrl?: string;
-  dockerPulls?: number;
-  imageSizeBytes?: number;
-  isOfficialImage?: boolean;
-  latestVersion?: string;
-  releaseNotes?: string;
-  hasReleaseNotes?: boolean;
-  releasePublishedAt?: string;
-  hardware?: string;
-  compose?: string;
-  aiPrompt: string;
-  pitfalls?: string[];
-  guideSlugs?: string[];
-  updatedAt?: string;
-}
-
-export interface DockerProjectsResponse {
-  schemaVersion?: number;
-  generatedAt?: string;
-  minAppVersion?: string;
-  version: number;
-  updatedAt: string;
-  items: DockerProject[];
 }
 
 export type FavoriteType = 'feed' | 'app' | 'guide' | 'docker' | 'enhancement';
@@ -362,48 +308,6 @@ export const APP_CATEGORY_META: Record<
   }
 };
 
-export const USE_CASE_META: Record<
-  UseCaseId,
-  { label: string; bg: string; fg: string; border: string }
-> = {
-  media: {
-    label: '娱乐媒体',
-    bg: 'rgba(168, 85, 247, 0.16)',
-    fg: '#c084fc',
-    border: 'rgba(168, 85, 247, 0.34)'
-  },
-  proxy: {
-    label: '网络与代理',
-    bg: 'rgba(6, 182, 212, 0.16)',
-    fg: '#22d3ee',
-    border: 'rgba(6, 182, 212, 0.34)'
-  },
-  ai: {
-    label: 'AI 工具',
-    bg: 'rgba(99, 102, 241, 0.16)',
-    fg: '#818cf8',
-    border: 'rgba(99, 102, 241, 0.34)'
-  },
-  storage: {
-    label: '存储与同步',
-    bg: 'rgba(59, 130, 246, 0.16)',
-    fg: '#60a5fa',
-    border: 'rgba(59, 130, 246, 0.34)'
-  },
-  smarthome: {
-    label: '智能家居',
-    bg: 'rgba(34, 197, 94, 0.16)',
-    fg: '#4ade80',
-    border: 'rgba(34, 197, 94, 0.34)'
-  },
-  ops: {
-    label: '系统运维',
-    bg: 'rgba(249, 115, 22, 0.16)',
-    fg: '#fb923c',
-    border: 'rgba(249, 115, 22, 0.34)'
-  }
-};
-
 export const ENHANCEMENT_KIND_LABELS: Record<EnhancementKind, string> = {
   checkin: '签到自动化',
   adblock: '去广告规则',
@@ -420,41 +324,3 @@ export const DIFFICULTY_LABELS: Record<1 | 2 | 3, string> = {
   2: '进阶',
   3: '硬核'
 };
-
-export interface RoadmapExternalDoc {
-  title: string;
-  summary: string;
-  sourceName: string;
-  publishedDate: string;
-  url: string;
-}
-
-export interface RoadmapStep {
-  id: string;
-  order: number;
-  title: string;
-  subtitle: string;
-  summary: string;
-  checklist: string[];
-  flagshipGuides?: Array<{
-    slug: string;
-    title: string;
-    originLabel: string;
-    updatedAt: string;
-  }>;
-  aggregatedDocs?: RoadmapExternalDoc[];
-  aiPrompt?: string;
-  ctaLabel?: string;
-  ctaAction?: 'dual' | 'onboarding';
-}
-
-export interface SelfhostRoadmapResponse {
-  schemaVersion?: number;
-  generatedAt?: string;
-  minAppVersion?: string;
-  version: number;
-  updatedAt: string;
-  title: string;
-  subtitle: string;
-  steps: RoadmapStep[];
-}
