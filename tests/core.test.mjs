@@ -120,6 +120,7 @@ const {
   pickBestLocalRepoIcon
 } = await import('@/lib/githubSearch');
 const { parseCustomSourcePayload } = await import('@/lib/altsource');
+const { classifyAppCategory } = await import('@/lib/classify');
 const { sanitizeTelegramUrl } = await import('@/lib/url');
 const {
   computeRadarScore,
@@ -1133,5 +1134,10 @@ describe('11. v0.6.1 全局搜索本地去重、更新说明中文小节直取�
     // 确保不误伤真正的预发布版
     assert.equal(isPrereleaseVersion('v1.0.38-beta.1'), true);
     assert.equal(normalizeVersionTag('v1.0.38-rc.1'), '1.0.38-rc.1');
+  });
+
+  it('无分类且简介仅含 Telegram IPA 的搬运游戏包回退为 other，不再误判为工具', () => {
+    assert.equal(classifyAppCategory('Tacticool 2 20 10', 'Telegram IPA'), 'other');
+    assert.equal(classifyAppCategory('SomeApp', 'Telegram APK'), 'other');
   });
 });

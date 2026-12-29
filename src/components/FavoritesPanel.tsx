@@ -617,7 +617,6 @@ export default function FavoritesPanel() {
         siteConfig={siteConfig}
         showPlatformBadge={hasMixedPlatforms}
         liveReleaseNotes={matchedLiveNotes}
-        onToggleFavorite={handleToggleAppFav}
         onCopy={(text, msg) => void copyText(text, msg)}
         onToast={showToast}
       />

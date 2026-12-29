@@ -42,9 +42,7 @@ import {
   markFavoriteInstalled,
   recordDownloadFavorite,
   setLastUsedSigner,
-  skipFavoriteVersion,
-  toggleFavoritePin,
-  toggleFavoriteTrackingPaused
+  skipFavoriteVersion
 } from '@/lib/storage';
 import {
   isGitHubAvatarUrl,
@@ -75,7 +73,6 @@ interface Props {
   siteConfig: SiteConfig | null;
   showPlatformBadge?: boolean;
   liveReleaseNotes?: string;
-  onToggleFavorite: (e: React.MouseEvent, app: AppEntry) => void;
   onCopy: (text: string, msg: string) => void;
   onToast?: (msg: string) => void;
 }
@@ -87,7 +84,6 @@ export default function UpdatableAppRow({
   siteConfig,
   showPlatformBadge = false,
   liveReleaseNotes,
-  onToggleFavorite,
   onCopy,
   onToast
 }: Props) {
@@ -308,7 +304,6 @@ export default function UpdatableAppRow({
   const releaseDateSource =
     app.versionDate || app.updatedAt || primary?.releasedAt || primary?.lastCheckedAt;
   const relTime = formatShortDate(releaseDateSource);
-  const isTrackingPaused = Boolean(favRecord.trackingPaused);
 
   const handleRecordDownload = useCallback(
     (skipHaptic = false) => {
@@ -585,151 +580,56 @@ export default function UpdatableAppRow({
                   backgroundColor: 'var(--polaris-surface)'
                 }}
               >
+                {/* 单行清爽顶栏：左侧已追踪基线与体积，右侧仅保留「标记已更 / 跳过」更新决策按钮 */}
                 <div
-                  className="space-y-2 pb-2.5 border-b"
+                  className="flex items-center justify-between gap-2 pb-2.5 border-b"
                   style={{ borderColor: 'var(--polaris-border)' }}
                 >
-                  {/* 顶部轻量基线与无框文字管理操作（消除双排 7 胶囊拥挤感与冗余「已收藏」徽章） */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] polaris-num">
-                    <span className="min-w-0 truncate" style={{ color: 'var(--polaris-muted)' }}>
-                      {trackedVerText ? `已追踪 ${trackedVerText}` : '追踪中'}
-                      {sizeText ? ` · ${sizeText}` : ''}
-                    </span>
-                    <div
-                      className="shrink-0 flex items-center gap-3 text-[11px]"
-                      style={{ color: 'var(--polaris-muted)' }}
-                    >
+                  <span
+                    className="min-w-0 truncate text-[11px] polaris-num"
+                    style={{ color: 'var(--polaris-muted)' }}
+                  >
+                    {trackedVerText ? `已追踪 ${trackedVerText}` : '追踪中'}
+                    {sizeText ? ` · ${sizeText}` : ''}
+                  </span>
+                  {rawVersion && (
+                    <div className="shrink-0 flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          const pinned = toggleFavoritePin(favRecord.canonicalId);
-                          triggerHaptic('light');
-                          onToast?.(pinned ? `已置顶 ${app.name}` : `已取消置顶 ${app.name}`);
+                          markFavoriteInstalled(favRecord.canonicalId, rawVersion);
+                          triggerHaptic('medium');
+                          onToast?.(`已标为最新 ${versionText}`);
                         }}
-                        className="font-medium whitespace-nowrap transition-opacity hover:opacity-80"
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap polaris-btn-press"
                         style={{
-                          color: favRecord.pinned ? 'var(--polaris-gold)' : 'var(--polaris-muted)'
+                          backgroundColor: 'var(--polaris-gold-soft)',
+                          borderColor: 'var(--polaris-gold-border)',
+                          color: 'var(--polaris-gold)'
                         }}
                       >
-                        {favRecord.pinned ? '取消置顶' : '置顶'}
+                        <Check size={11} />
+                        <span>标记已更</span>
                       </button>
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          const paused = toggleFavoriteTrackingPaused(favRecord.canonicalId);
+                          skipFavoriteVersion(favRecord.canonicalId, rawVersion);
                           triggerHaptic('light');
-                          onToast?.(paused ? '已暂停更新提醒' : '已恢复更新追踪');
+                          onToast?.(`已跳过 ${versionText}，下个新版将自动提醒`);
                         }}
-                        className="font-medium whitespace-nowrap transition-opacity hover:opacity-80"
+                        className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press"
                         style={{
-                          color: isTrackingPaused ? 'var(--polaris-gold)' : 'var(--polaris-muted)'
+                          backgroundColor: 'var(--polaris-action-bg)',
+                          color: 'var(--polaris-muted)'
                         }}
                       >
-                        {isTrackingPaused ? '恢复追踪' : '暂停追踪'}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`取消收藏 ${app.name}`}
-                        onClick={(e) => onToggleFavorite(e, app)}
-                        className="font-medium whitespace-nowrap transition-opacity hover:opacity-80"
-                      >
-                        取消收藏
+                        <span>跳过</span>
                       </button>
                     </div>
-                  </div>
-
-                  {/* 单行清爽主次操作栏：左侧版本状态操作，右侧无框轻底色工具按钮 */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      {rawVersion && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              markFavoriteInstalled(favRecord.canonicalId, rawVersion);
-                              triggerHaptic('medium');
-                              onToast?.(`已标为最新 ${versionText}`);
-                            }}
-                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap polaris-btn-press"
-                            style={{
-                              backgroundColor: 'var(--polaris-gold-soft)',
-                              borderColor: 'var(--polaris-gold-border)',
-                              color: 'var(--polaris-gold)'
-                            }}
-                          >
-                            <Check size={11} />
-                            <span>标记已更</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              skipFavoriteVersion(favRecord.canonicalId, rawVersion);
-                              triggerHaptic('light');
-                              onToast?.(`已跳过 ${versionText}，下个新版将自动提醒`);
-                            }}
-                            className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press"
-                            style={{
-                              backgroundColor: 'var(--polaris-action-bg)',
-                              color: 'var(--polaris-muted)'
-                            }}
-                          >
-                            <span>跳过</span>
-                          </button>
-                        </>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      {mirroredAction && (
-                        <a
-                          href={mirroredAction.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (isDirectPackage) handleRecordDownload();
-                          }}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press"
-                          style={{
-                            backgroundColor: 'var(--polaris-action-bg)',
-                            color: 'var(--polaris-text)'
-                          }}
-                        >
-                          {isDirectPackage ? <Download size={11} /> : <ExternalLink size={11} />}
-                          <span>{isDirectPackage ? '下载' : '前往发布页'}</span>
-                        </a>
-                      )}
-
-                      {copyTargetUrl && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onCopy(
-                              copyTargetUrl,
-                              mirroredAction?.mirrored
-                                ? `已复制直链（${mirroredAction.mirrorLabel}）`
-                                : isDirectPackage
-                                  ? '已复制新版直链'
-                                  : '已复制发布页链接'
-                            );
-                          }}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press"
-                          style={{
-                            backgroundColor: 'var(--polaris-action-bg)',
-                            color: 'var(--polaris-text)'
-                          }}
-                        >
-                          <Copy size={11} />
-                          <span>复制</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                  )}
                 </div>
 
                 {!isDirectPackage && (

@@ -30,7 +30,7 @@ const PROXY_RE =
 const GAME_RE =
   /游戏|手柄|串流|模拟器|任天堂|moonlight|retro|game|play|emulator|steam|switch|psp|gba/i;
 const TOOL_RE =
-  /工具|签名|侧载|软件源|管理|下载|文件|终端|浏览器|清理|效率|笔记|密码|备份|录音|插件|开源|助手|客户端|store|sign|ipa|apk|repo|file|ssh|term|util|tool|manager|reader|recorder/i;
+  /工具|签名|侧载|软件源|管理|下载|文件|终端|浏览器|清理|效率|笔记|密码|备份|录音|插件|开源|助手|客户端|store|sign|repo|file|ssh|term|util|tool|manager|reader|recorder/i;
 
 /**
  * Normalize app category across built-in and third-party AltSource entries
