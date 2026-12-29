@@ -37,8 +37,9 @@ export type GitHubSearchResult =
   | { ok: true; items: GitHubRepoHit[]; fromCache: boolean }
   | { ok: false; rateLimited: boolean; message: string; fallbackUrl: string };
 
-const CACHE_KEY = 'polaris:gh-search-cache:v4';
+const CACHE_KEY = 'polaris:gh-search-cache:v5';
 const LEGACY_CACHE_KEYS = [
+  'polaris:gh-search-cache:v4',
   'polaris:gh-search-cache:v3',
   'polaris:gh-search-cache:v2',
   'nw:gh-search-cache:v1'
@@ -96,8 +97,11 @@ const CJK_RE = /[\u3400-\u9fff]/;
 
 /**
  * Build the GitHub Search API repository qualifier.
- * - Wraps single CJK terms (no spaces or quotes) in double quotes to prevent single-character splitting.
- * - Expands matched CJK intents with one canonical English keyword via OR.
+ * - For single CJK terms (no spaces or quotes) matching an intent cluster, maps directly to
+ *   its canonical English keyword (`${primaryEn} ${platformFilter}`), keeping only one
+ *   parenthesized OR group to avoid GitHub Search API's dual-parenthesized OR 0-result bug.
+ * - For unmatched single CJK terms, wraps the term in double quotes (`"${q}" ${platformFilter}`)
+ *   to prevent single-character splitting.
  * - Keeps pure English, multi-token, or quoted queries unchanged.
  */
 export function buildGitHubSearchQualifier(
@@ -109,12 +113,11 @@ export function buildGitHubSearchQualifier(
   if (!q) return platformFilter;
 
   if (CJK_RE.test(q) && !/\s/.test(q) && !q.includes('"')) {
-    const exactPhrase = `"${q}"`;
     const primaryEn = getPrimaryEnglishIntentTerm(q);
     if (primaryEn) {
-      return `(${exactPhrase} OR ${primaryEn}) ${platformFilter}`;
+      return `${primaryEn} ${platformFilter}`;
     }
-    return `${exactPhrase} ${platformFilter}`;
+    return `"${q}" ${platformFilter}`;
   }
 
   return `${q} ${platformFilter}`;

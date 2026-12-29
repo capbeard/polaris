@@ -1982,23 +1982,22 @@ describe('15. v0.7.0 LiveContainer 安装器与私有 GitHub Gist 双向无损�
 });
 
 describe('16. GitHub 搜索防中文拆字、单英文主词扩展与浏览器插件噪音折叠', () => {
-  it('听歌等命中意图的中文短词使用精确双引号并扩展单个英文主词', () => {
+  it('听歌等命中意图的中文短词直接映射单个英文主词且全局仅保留 1 组括号 OR', () => {
     assert.equal(getPrimaryEnglishIntentTerm('听歌'), 'music');
     assert.equal(getPrimaryEnglishIntentTerm('music'), null);
     assert.equal(getPrimaryEnglishIntentTerm('冷门无匹配词'), null);
 
-    assert.equal(
-      buildGitHubSearchQualifier('听歌', 'ios'),
-      '("听歌" OR music) (ipa OR ios OR sideload)'
-    );
-    assert.equal(
-      buildGitHubSearchQualifier('听歌', 'android'),
-      '("听歌" OR music) (apk OR android)'
-    );
-    assert.equal(
-      buildGitHubSearchQualifier('漫画', 'ios'),
-      '("漫画" OR manga) (ipa OR ios OR sideload)'
-    );
+    const iosMusic = buildGitHubSearchQualifier('听歌', 'ios');
+    const androidMusic = buildGitHubSearchQualifier('听歌', 'android');
+    const iosManga = buildGitHubSearchQualifier('漫画', 'ios');
+
+    assert.equal(iosMusic, 'music (ipa OR ios OR sideload)');
+    assert.equal(androidMusic, 'music (apk OR android)');
+    assert.equal(iosManga, 'manga (ipa OR ios OR sideload)');
+
+    for (const q of [iosMusic, androidMusic, iosManga]) {
+      assert.equal((q.match(/\(/g) || []).length, 1);
+    }
   });
 
   it('无同义词的纯中文短词自动加双引号防拆字，纯英文及带空格或引号查询保持原样', () => {
