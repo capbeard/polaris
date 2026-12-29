@@ -72,13 +72,6 @@ npm run pipeline:sync # 同步开源库目录数据
 
 iOS 未签名 IPA 由 `.github/workflows/build-ipa.yml` 在 `macos-15` 上自动构建并发布至 GitHub Releases（推送 `ipa-v*` tag 或手动触发）。
 
-<details>
-<summary>从 v0.2.x 旧版（newworld）升级迁移说明</summary>
-
-- 本项目原名 `capbeard/newworld`，已更名为 `capbeard/polaris`；旧域名 `newworld.finn199502.workers.dev` 保留 301 跳转。
-- 包名已收口为 `app.polaris.ios`，`v0.2.x` 及更早版本（`app.newworld.ios`）用户请先在旧版「设置 → 备份与恢复」导出 JSON，卸载旧包并安装新版后导入恢复（向下兼容 v1–v4 备份格式，同时保留 `polaris://` 与 `newworld://` 双协议过渡）。
-
-</details>
 
 ---
 
