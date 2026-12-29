@@ -507,15 +507,6 @@ function AppCard({
 
   const releaseDateSource = app.versionDate || app.updatedAt || primary?.releasedAt;
   const staleWarning = showDownloadedBanner ? getStaleWarningLabel(releaseDateSource) : null;
-  const releaseAgeMs = releaseDateSource ? Date.now() - Date.parse(releaseDateSource) : Number.NaN;
-  const hasRealPackageAsset =
-    isDirectPackage || primary?.action === 'ipa' || primary?.action === 'apk';
-  const isReleasedWithin24h =
-    !staleWarning &&
-    hasRealPackageAsset &&
-    Number.isFinite(releaseAgeMs) &&
-    releaseAgeMs >= 0 &&
-    releaseAgeMs <= 24 * 60 * 60 * 1000;
   const timeSource = releaseDateSource || primary?.lastCheckedAt;
   const dateRight = staleWarning || formatShortDate(timeSource);
   const starsText = formatGitHubStars(app.stars);
@@ -883,12 +874,7 @@ function AppCard({
             {dateText && (
               <span className="shrink-0 whitespace-nowrap">
                 {coreParts.length > 0 ? '· ' : ''}
-                <span
-                  className={isReleasedWithin24h ? 'font-medium' : undefined}
-                  style={isReleasedWithin24h ? { color: 'var(--polaris-gold)' } : undefined}
-                >
-                  {dateText}
-                </span>
+                {dateText}
               </span>
             )}
             {staleWarning && (

@@ -980,7 +980,7 @@ export default function CustomSourcesPanel({
                             [preset.id]: !prev[preset.id]
                           }))
                         }
-                        className="mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0"
+                        className="mt-0.5 w-[18px] h-[18px] rounded-[6px] border flex items-center justify-center shrink-0 transition-colors"
                         style={
                             alreadyAdded || checked
                               ? {
@@ -994,7 +994,7 @@ export default function CustomSourcesPanel({
                               }
                         }
                       >
-                        {(alreadyAdded || checked) && <Check size={11} />}
+                        {(alreadyAdded || checked) && <Check size={11} strokeWidth={2.4} />}
                       </button>
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-center justify-between gap-2">
@@ -1045,18 +1045,18 @@ export default function CustomSourcesPanel({
             )}
 
             <div
-              className={presetList.length > 0 ? 'pt-3 border-t space-y-2' : 'space-y-2'}
+              className={presetList.length > 0 ? 'pt-3 border-t space-y-2.5' : 'space-y-2.5'}
               style={{ borderColor: 'var(--polaris-border)' }}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold">添加社区源（JSON）</span>
-                <span className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                  AltSource / Polaris JSON（支持 .ipa / .apk）
-                </span>
+              <div className="space-y-0.5">
+                <div className="text-xs font-semibold whitespace-nowrap">添加社区源（JSON）</div>
+                <p className="text-[11px] leading-snug" style={{ color: 'var(--polaris-muted)' }}>
+                  支持 AltSource / Polaris JSON（.ipa / .apk）
+                </p>
               </div>
 
               <form noValidate onSubmit={handleAddSourceSubmit} className="space-y-2">
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
                   <input
                     type="text"
                     inputMode="url"
@@ -1069,8 +1069,8 @@ export default function CustomSourcesPanel({
                         setAltSourceSearch(null);
                       }
                     }}
-                    placeholder="https://example.com/apps.json 或搜索关键词"
-                    className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border text-[16px] lg:text-xs outline-none"
+                    placeholder="粘贴 JSON 源链接或搜关键词"
+                    className="flex-1 min-w-0 h-9 px-3 rounded-xl border text-[16px] lg:text-xs outline-none"
                     style={{
                       backgroundColor: 'var(--polaris-bg)',
                       borderColor: 'var(--polaris-border)',
@@ -1080,14 +1080,14 @@ export default function CustomSourcesPanel({
                   <button
                     type="submit"
                     disabled={addingSource}
-                    className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-xs font-medium disabled:opacity-60 polaris-btn-press"
+                    className="shrink-0 h-9 inline-flex items-center justify-center gap-1 px-3 rounded-xl border text-xs font-medium whitespace-nowrap disabled:opacity-60 polaris-btn-press"
                     style={{
                       backgroundColor: 'var(--polaris-surface)',
                       borderColor: 'var(--polaris-border)',
                       color: 'var(--polaris-text)'
                     }}
                   >
-                    <Plus size={13} />
+                    <Plus size={13} strokeWidth={1.75} />
                     <span>{addingSource ? '解析中' : '添加'}</span>
                   </button>
                 </div>
@@ -1096,14 +1096,14 @@ export default function CustomSourcesPanel({
                   <button
                     type="button"
                     onClick={() => void handlePasteAndAdd()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium polaris-btn-press"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-medium whitespace-nowrap polaris-btn-press"
                     style={{
                       backgroundColor: 'var(--polaris-surface)',
                       borderColor: 'var(--polaris-border)',
                       color: 'var(--polaris-text)'
                     }}
                   >
-                    <ClipboardPaste size={11} />
+                    <ClipboardPaste size={12} strokeWidth={1.75} />
                     <span>粘贴并添加</span>
                   </button>
 
@@ -1112,14 +1112,14 @@ export default function CustomSourcesPanel({
                       type="button"
                       disabled={altSourceSearch?.loading}
                       onClick={() => void handleSearchAltSources()}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold disabled:opacity-60"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-semibold disabled:opacity-60 max-w-full"
                       style={{
                         backgroundColor: 'var(--polaris-primary-bg)',
                         color: 'var(--polaris-primary-fg)'
                       }}
                     >
-                      <Search size={11} />
-                      <span>
+                      <Search size={11} strokeWidth={1.75} className="shrink-0" />
+                      <span className="truncate">
                         {altSourceSearch?.loading
                           ? '检索开源源中…'
                           : `搜 GitHub 开源源「${sourceInput.trim()}」`}

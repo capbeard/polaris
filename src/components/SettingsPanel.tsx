@@ -553,7 +553,16 @@ export default function SettingsPanel() {
     (safeRepoUrl ? `${safeRepoUrl.replace(/\/+$/, '')}/releases/latest` : undefined);
 
   return (
-    <div className="space-y-3.5 pt-2">
+    <div className="space-y-3.5 pt-1">
+      <div className="px-0.5 pt-0.5">
+        <h1
+          className="text-lg font-extrabold tracking-tight leading-none"
+          style={{ color: 'var(--polaris-text)' }}
+        >
+          设置
+        </h1>
+      </div>
+
       {/* 第 1 组（核心偏好）：默认签名工具 -> 镜像下载加速 -> 外观与偏好（+ 原生本地通知） */}
       <section
         className="polaris-card border divide-y text-xs overflow-hidden"
@@ -579,7 +588,12 @@ export default function SettingsPanel() {
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-2.5 text-sm font-medium">
-                <Gauge size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-gold)' }} className="shrink-0" />
+                <Gauge
+                  size={15}
+                  strokeWidth={1.75}
+                  style={{ color: prefs.mirror.enabled ? 'var(--polaris-gold)' : 'var(--polaris-muted)' }}
+                  className="shrink-0"
+                />
                 <span>镜像下载加速</span>
               </div>
               <p className="text-[11px] polaris-num pl-[25px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
@@ -612,22 +626,19 @@ export default function SettingsPanel() {
                 aria-checked={prefs.mirror.enabled}
                 aria-label="镜像下载加速开关"
                 onClick={handleToggleMirror}
-                className="px-3 py-1 rounded-full border text-[11px] font-semibold transition-colors"
-                style={
-                  prefs.mirror.enabled
-                    ? {
-                        backgroundColor: 'var(--polaris-primary-bg)',
-                        color: 'var(--polaris-primary-fg)',
-                        borderColor: 'var(--polaris-primary-bg)'
-                      }
-                    : {
-                        backgroundColor: 'var(--polaris-surface)',
-                        color: 'var(--polaris-muted)',
-                        borderColor: 'var(--polaris-border)'
-                      }
-                }
+                className="relative inline-flex items-center w-11 h-6 rounded-full shrink-0 transition-colors duration-200 polaris-btn-press"
+                style={{
+                  backgroundColor: prefs.mirror.enabled
+                    ? 'var(--polaris-gold)'
+                    : 'var(--polaris-segment-track-bg)'
+                }}
               >
-                {prefs.mirror.enabled ? '已开' : '已关'}
+                <span
+                  aria-hidden="true"
+                  className={`inline-block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                    prefs.mirror.enabled ? 'translate-x-[22px]' : 'translate-x-[2px]'
+                  }`}
+                />
               </button>
             </div>
           </div>
@@ -903,7 +914,7 @@ export default function SettingsPanel() {
                     ? '当前公开 API 请求已自动复用云端同步令牌（不会回填明文）；如需独立只读令牌，可在下方单独保存覆盖。'
                     : hasGhToken && tokenCheckState === 'verified' && tokenQuota
                       ? `当前真实剩余额度：${tokenQuota.remaining.toLocaleString()} / ${tokenQuota.limit.toLocaleString()} 次/小时（仅存当前设备本地，不随备份导出）。`
-                      : '可选配置，仅存当前设备本地（不随备份导出、不经任何服务器）。保存时将真实请求 GitHub 接口校验额度。'}
+                      : '可选配置，仅存当前设备本地（不随备份导出、不经任何服务器）。保存时将真实请求 GitHub 接口校验额度。若已开启上方「云端同步」，将自动复用同步令牌提额至 5,000 次/时，无需重复填写。'}
                 </p>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 text-[11px]">
                   <a
