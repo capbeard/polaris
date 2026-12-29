@@ -1,0 +1,45 @@
+{
+  "name": "Polaris",
+  "subtitle": "Open-source app & sideload radar",
+  "description": "Pure local-first open-source app discovery & release tracker for iOS. Zero login, zero backend, AGPL-3.0.",
+  "iconURL": "https://raw.githubusercontent.com/capbeard/polaris/main/public/icons/icon-512.png",
+  "website": "https://github.com/capbeard/polaris",
+  "tintColor": "#F5C04F",
+  "nsfw": false,
+  "apps": [
+    {
+      "name": "Polaris",
+      "bundleIdentifier": "app.polaris.ios",
+      "developerName": "capbeard",
+      "subtitle": "Open-source app & sideload radar",
+      "localizedDescription": "Polaris helps you discover open-source iOS apps and keep track of their releases. Browse a curated catalog, search GitHub live, add your own AltStore-format sources, favorite apps to watch for new versions, and hand downloads to the signer you already use. Zero backend and no account: favorites, sources and settings stay on your device. No ads, no tracking. Open source under AGPL-3.0.",
+      "iconURL": "https://raw.githubusercontent.com/capbeard/polaris/main/public/icons/icon-512.png",
+      "tintColor": "#F5C04F",
+      "category": "utilities",
+      "screenshotURLs": [
+        "https://raw.githubusercontent.com/capbeard/polaris/main/docs/assets/preview.webp"
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "version": "0.6.1",
+      "versionDate": "2026-12-29T06:07:52Z",
+      "downloadURL": "https://github.com/capbeard/polaris/releases/download/ipa-v0.6.1/polaris-v0.6.1-unsigned.ipa",
+      "size": 2225356,
+      "versions": [
+        {
+          "version": "0.6.1",
+          "buildVersion": "24",
+          "date": "2026-12-29T06:07:52Z",
+          "downloadURL": "https://github.com/capbeard/polaris/releases/download/ipa-v0.6.1/polaris-v0.6.1-unsigned.ipa",
+          "size": 2225356,
+          "sha256": "8022225f6b644c8963f107edb27cc9e58091d2856754bf183fc9be6bd3242b90",
+          "minOSVersion": "16.0",
+          "localizedDescription": "- Global search dedup and noise folding: the same app no longer repeats across local groups, known repos reuse their proper icons, long descriptions are trimmed, and tutorials, rule sources and other-platform-only results fold into a labeled section at the bottom.\n- Cleaner, more accurate release notes: bilingual notes are trimmed to the readable text, callouts render as plain labels, long notes expand in place, and multi-platform apps note every supported system.\n- Favorites, settings and dual-platform polish: less duplicate update chrome, installed-state sync fixes after in-app downloads, better category and version handling, and the iOS / Android platform switcher now lives in Settings."
+        }
+      ]
+    }
+  ],
+  "news": []
+}

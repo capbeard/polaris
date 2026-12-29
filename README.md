@@ -41,6 +41,7 @@ AGPL-3.0 开源 · 无需登录 · 数据仅存本地 · 纯净无广告追踪
 ### 1. 安装或打开
 
 - **iOS 原生 IPA**：前往 [GitHub Releases](https://github.com/capbeard/polaris/releases/latest) 下载附件中的 `polaris-v*-unsigned.ipa`（纯未签名包，不含描述文件），使用 **LCSign / Feather / SideStore / AltStore / TrollStore** 安装即可。
+  - AltStore Classic 用户也可直接订阅官方独立源：`https://raw.githubusercontent.com/capbeard/polaris/main/altstore-source.json`
   - 默认 Bundle ID 为 `app.polaris.ios`（分享扩展为 `app.polaris.ios.ShareExtension`）；若签名证书不支持扩展，移除 `PlugIns/ShareExtension.appex` 后仅签主包即可。
 - **在线网页版（PWA）**：直接访问 [Polaris PWA](https://polaris.finn199502.workers.dev/)，在 Safari 中选择「添加到主屏幕」即可接近原生体验使用。
 
