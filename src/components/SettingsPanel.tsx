@@ -2,10 +2,14 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import ModalPortal from '@/components/ModalPortal';
 import {
   Bell,
+  Check,
   ChevronDown,
   ChevronRight,
   ChevronUp,
   Clock,
+  Cloud,
+  CloudDownload,
+  CloudUpload,
   Download,
   ExternalLink,
   Gauge,
@@ -16,12 +20,20 @@ import {
   RefreshCw,
   Send,
   Smartphone,
+  Unlink,
   Upload,
   Wrench,
   X
 } from 'lucide-react';
 import siteConfigJson from '../../public/data/config/site.json';
 import { fetchJsonWithTimeout, fetchSiteConfig } from '@/lib/data';
+import {
+  GIST_SYNC_TOKEN_URL,
+  connectAndSyncGist,
+  overwriteGistWithLocal,
+  restoreFromGistMerge,
+  syncNowGist
+} from '@/lib/gistSync';
 import { verifyGitHubTokenRateLimit } from '@/lib/githubReleases';
 import {
   APP_UPDATE_EVENT,
@@ -46,14 +58,19 @@ import {
 import {
   STORAGE_CHANGE_EVENT,
   clearGitHubToken,
+  disconnectGistSyncLocal,
   exportBackupJson,
+  getGistSyncMeta,
+  getGistSyncToken,
   getGitHubToken,
   getPrefs,
   importBackupJson,
   savePrefs,
   setGitHubToken,
-  setLastUsedSigner
+  setLastUsedSigner,
+  type GistSyncMeta
 } from '@/lib/storage';
+import { formatRelativeTime } from '@/lib/time';
 import { sanitizeHttpsUrl } from '@/lib/url';
 import { APP_VERSION } from '@/lib/version';
 import type { Platform, SiteConfig, ThemeMode, UserPrefs } from '@/types/contract';
@@ -69,7 +86,7 @@ const InfoLegalModal = lazy(() =>
   import('./me/MeModals').then((m) => ({ default: m.InfoLegalModal }))
 );
 
-type SubmenuKey = 'backup' | 'notifications' | null;
+type SubmenuKey = 'backup' | 'notifications' | 'gistSync' | null;
 
 // Build-time static defaults guarantee zero CLS on first paint (no async row popping)
 const STATIC_SITE_CONFIG = siteConfigJson as SiteConfig;
@@ -111,6 +128,17 @@ export default function SettingsPanel() {
   } | null>(null);
   const [hasLocalNotifyCap, setHasLocalNotifyCap] = useState(false);
   const [lastNotifyCheckAt, setLastNotifyCheckAt] = useState<string | null>(null);
+  const [hasGistSync, setHasGistSync] = useState<boolean>(() => Boolean(getGistSyncToken()));
+  const [gistSyncMeta, setGistSyncMeta] = useState<GistSyncMeta | null>(() => getGistSyncMeta());
+  const [gistTokenInput, setGistTokenInput] = useState('');
+  const [gistBusyAction, setGistBusyAction] = useState<
+    null | 'connect' | 'sync' | 'restore' | 'overwrite'
+  >(null);
+  const [gistFeedback, setGistFeedback] = useState<{
+    kind: 'ok' | 'error';
+    text: string;
+  } | null>(null);
+  const [gistEmergencyOpen, setGistEmergencyOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -126,6 +154,8 @@ export default function SettingsPanel() {
   const syncAll = useCallback(() => {
     setPrefs(getPrefs());
     setHasGhToken(Boolean(getGitHubToken()));
+    setHasGistSync(Boolean(getGistSyncToken()));
+    setGistSyncMeta(getGistSyncMeta());
   }, []);
 
   const runMirrorProbe = useCallback(async (cfg: SiteConfig, force: boolean) => {
@@ -291,6 +321,67 @@ export default function SettingsPanel() {
     const res = importBackupJson(importText);
     setImportFeedback(res);
     if (res.ok) showToast(res.message);
+  };
+
+  const handleConnectGistSync = async () => {
+    const trimmed = gistTokenInput.trim();
+    if (!trimmed) {
+      setGistFeedback({ kind: 'error', text: '请先粘贴 GitHub 同步令牌' });
+      return;
+    }
+    setGistBusyAction('connect');
+    setGistFeedback(null);
+    try {
+      const res = await connectAndSyncGist(trimmed);
+      if (res.ok) {
+        setGistTokenInput('');
+        setHasGistSync(true);
+        setGistSyncMeta(res.meta ?? getGistSyncMeta());
+        setGistFeedback({ kind: 'ok', text: res.message });
+        triggerHaptic('medium');
+        showToast(res.message);
+      } else {
+        setGistFeedback({ kind: 'error', text: res.message });
+        showToast(res.message);
+      }
+    } finally {
+      setGistBusyAction(null);
+    }
+  };
+
+  const handleRunGistAction = async (mode: 'sync' | 'restore' | 'overwrite') => {
+    setGistBusyAction(mode);
+    setGistFeedback(null);
+    try {
+      const res =
+        mode === 'sync'
+          ? await syncNowGist()
+          : mode === 'restore'
+            ? await restoreFromGistMerge()
+            : await overwriteGistWithLocal();
+      if (res.ok) {
+        setGistSyncMeta(res.meta ?? getGistSyncMeta());
+        setGistFeedback({ kind: 'ok', text: res.message });
+        triggerHaptic('medium');
+        showToast(res.message);
+      } else {
+        setGistFeedback({ kind: 'error', text: res.message });
+        showToast(res.message);
+      }
+    } finally {
+      setGistBusyAction(null);
+    }
+  };
+
+  const handleDisconnectGistSync = () => {
+    disconnectGistSyncLocal();
+    setHasGistSync(false);
+    setGistSyncMeta(null);
+    setGistTokenInput('');
+    setGistFeedback(null);
+    setGistEmergencyOpen(false);
+    triggerHaptic('selection');
+    showToast('已断开本机同步（未删除云端私有 Gist）');
   };
 
   useEffect(() => {
@@ -673,11 +764,44 @@ export default function SettingsPanel() {
         })()}
       </section>
 
-      {/* 第 2 组（数据与进阶）：备份与恢复 -> 进阶（GitHub Token） */}
+      {/* 第 2 组（数据与进阶）：云端同步（GitHub Gist） -> 备份与恢复 -> 进阶（GitHub Token） */}
       <section
         className="polaris-card border divide-y text-xs overflow-hidden"
         style={{ borderColor: 'var(--polaris-border)' }}
       >
+        <button
+          type="button"
+          onClick={() => {
+            setGistFeedback(null);
+            setGistEmergencyOpen(false);
+            setActiveSubmenu('gistSync');
+          }}
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left"
+          style={{ borderColor: 'var(--polaris-border)' }}
+        >
+          <span className="inline-flex items-center gap-2.5 min-w-0">
+            <Cloud
+              size={15}
+              style={{ color: hasGistSync ? 'var(--polaris-gold)' : 'var(--polaris-muted)' }}
+              className="shrink-0"
+            />
+            <span className="font-medium text-sm truncate">云端同步（GitHub Gist）</span>
+          </span>
+          <span
+            className="inline-flex items-center gap-1.5 shrink-0 polaris-num"
+            style={{ color: 'var(--polaris-muted)' }}
+          >
+            <span>
+              {!hasGistSync
+                ? '未配置'
+                : gistSyncMeta?.lastSyncedAt
+                  ? `上次同步 ${formatRelativeTime(gistSyncMeta.lastSyncedAt)}`
+                  : '已连接'}
+            </span>
+            <ChevronRight size={14} />
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={() => setActiveSubmenu('backup')}
@@ -977,7 +1101,11 @@ export default function SettingsPanel() {
               style={{ borderColor: 'var(--polaris-border)' }}
             >
               <h3 className="text-sm font-semibold">
-                {activeSubmenu === 'notifications' ? '通知与提醒' : '备份与恢复'}
+                {activeSubmenu === 'notifications'
+                  ? '通知与提醒'
+                  : activeSubmenu === 'gistSync'
+                    ? '云端同步（GitHub Gist）'
+                    : '备份与恢复'}
               </h3>
               <button
                 type="button"
@@ -1114,6 +1242,240 @@ export default function SettingsPanel() {
                     </button>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {activeSubmenu === 'gistSync' && (
+              <div className="space-y-3.5 text-xs">
+                {!hasGistSync ? (
+                  <>
+                    <div
+                      className="rounded-2xl border p-3.5 space-y-2.5"
+                      style={{
+                        backgroundColor: 'var(--polaris-surface)',
+                        borderColor: 'var(--polaris-border)'
+                      }}
+                    >
+                      <a
+                        href={GIST_SYNC_TOKEN_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-opacity hover:opacity-90 polaris-btn-press"
+                        style={{
+                          backgroundColor: 'var(--polaris-gold-soft)',
+                          borderColor: 'var(--polaris-gold-border)',
+                          color: 'var(--polaris-gold)'
+                        }}
+                      >
+                        <span>前往 GitHub 一键生成同步令牌</span>
+                        <ExternalLink size={12} />
+                      </a>
+                      <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
+                        页面已自动勾好最小 gist 权限，直接拉到底部生成并复制粘贴即可；同步数据仅存于你的私有 Gist，绝不包含令牌。
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label
+                        htmlFor="polaris-gist-token-input"
+                        className="block text-[11px] font-medium"
+                        style={{ color: 'var(--polaris-muted)' }}
+                      >
+                        粘贴 GitHub 同步令牌（自动查找或新建私有 Gist，无需填写 Gist ID）
+                      </label>
+                      <input
+                        id="polaris-gist-token-input"
+                        type="password"
+                        autoComplete="off"
+                        value={gistTokenInput}
+                        disabled={gistBusyAction !== null}
+                        onChange={(e) => {
+                          setGistTokenInput(e.target.value);
+                          if (gistFeedback?.kind === 'error') setGistFeedback(null);
+                        }}
+                        placeholder="ghp_... 或 github_pat_..."
+                        className="w-full px-3 py-2 rounded-xl border font-mono text-[16px] lg:text-xs outline-none"
+                        style={{
+                          backgroundColor: 'var(--polaris-bg)',
+                          borderColor:
+                            gistFeedback?.kind === 'error' ? '#f87171' : 'var(--polaris-border)',
+                          color: 'var(--polaris-text)'
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={gistBusyAction !== null || !gistTokenInput.trim()}
+                        onClick={() => void handleConnectGistSync()}
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold disabled:opacity-60 polaris-btn-press"
+                        style={{
+                          backgroundColor: 'var(--polaris-primary-bg)',
+                          color: 'var(--polaris-primary-fg)'
+                        }}
+                      >
+                        <RefreshCw
+                          size={13}
+                          className={gistBusyAction === 'connect' ? 'animate-spin' : ''}
+                        />
+                        <span>{gistBusyAction === 'connect' ? '连接并同步中...' : '连接并同步'}</span>
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div
+                      className="rounded-2xl border p-3.5 space-y-2"
+                      style={{
+                        backgroundColor: 'var(--polaris-surface)',
+                        borderColor: 'var(--polaris-border)'
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="inline-flex items-center gap-1.5 font-semibold"
+                          style={{ color: 'var(--polaris-text)' }}
+                        >
+                          <Check size={13} style={{ color: '#22c55e' }} />
+                          <span>已连接私有 GitHub Gist</span>
+                        </span>
+                        {gistSyncMeta?.gistId && (
+                          <a
+                            href={
+                              gistSyncMeta.htmlUrl ||
+                              `https://gist.github.com/${encodeURIComponent(gistSyncMeta.gistId)}`
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium hover:opacity-80"
+                            style={{ color: 'var(--polaris-gold)' }}
+                          >
+                            <span>查看 Gist</span>
+                            <ExternalLink size={11} />
+                          </a>
+                        )}
+                      </div>
+                      <div
+                        className="text-[11px] polaris-num space-y-0.5 leading-relaxed"
+                        style={{ color: 'var(--polaris-muted)' }}
+                      >
+                        <div>
+                          上次同步：
+                          {gistSyncMeta?.lastSyncedAt
+                            ? formatRelativeTime(gistSyncMeta.lastSyncedAt)
+                            : '尚未记录'}
+                        </div>
+                        {typeof gistSyncMeta?.lastFavoritesCount === 'number' &&
+                          typeof gistSyncMeta?.lastSourcesCount === 'number' && (
+                            <div>
+                              最近快照：{gistSyncMeta.lastFavoritesCount} 条收藏 ·{' '}
+                              {gistSyncMeta.lastSourcesCount} 个软件源
+                            </div>
+                          )}
+                        <div>同步仅包含收藏、软件源与偏好设置，令牌仅保存在当前设备本地。</div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={gistBusyAction !== null}
+                      onClick={() => void handleRunGistAction('sync')}
+                      className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold disabled:opacity-60 polaris-btn-press"
+                      style={{
+                        backgroundColor: 'var(--polaris-primary-bg)',
+                        color: 'var(--polaris-primary-fg)'
+                      }}
+                    >
+                      <RefreshCw
+                        size={13}
+                        className={gistBusyAction === 'sync' ? 'animate-spin' : ''}
+                      />
+                      <span>{gistBusyAction === 'sync' ? '双向合并同步中...' : '立即同步'}</span>
+                    </button>
+
+                    <div
+                      className="rounded-2xl border overflow-hidden"
+                      style={{
+                        backgroundColor: 'var(--polaris-surface)',
+                        borderColor: 'var(--polaris-border)'
+                      }}
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={gistEmergencyOpen}
+                        onClick={() => setGistEmergencyOpen((prev) => !prev)}
+                        className="w-full px-3.5 py-2.5 flex items-center justify-between text-[11px] font-medium"
+                        style={{ color: 'var(--polaris-muted)' }}
+                      >
+                        <span>更多与应急操作</span>
+                        {gistEmergencyOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                      </button>
+
+                      {gistEmergencyOpen && (
+                        <div
+                          className="px-3.5 pb-3 pt-2.5 border-t space-y-2"
+                          style={{ borderColor: 'var(--polaris-border)' }}
+                        >
+                          <button
+                            type="button"
+                            disabled={gistBusyAction !== null}
+                            onClick={() => void handleRunGistAction('restore')}
+                            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-[11px] font-medium disabled:opacity-60 polaris-btn-press"
+                            style={{
+                              backgroundColor: 'var(--polaris-card)',
+                              borderColor: 'var(--polaris-border)',
+                              color: 'var(--polaris-text)'
+                            }}
+                          >
+                            <CloudDownload size={12} />
+                            <span>
+                              {gistBusyAction === 'restore' ? '正在从云端恢复...' : '仅从云端恢复（合并）'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={gistBusyAction !== null}
+                            onClick={() => void handleRunGistAction('overwrite')}
+                            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-[11px] font-medium disabled:opacity-60 polaris-btn-press"
+                            style={{
+                              backgroundColor: 'var(--polaris-card)',
+                              borderColor: 'var(--polaris-border)',
+                              color: 'var(--polaris-text)'
+                            }}
+                          >
+                            <CloudUpload size={12} />
+                            <span>
+                              {gistBusyAction === 'overwrite' ? '正在覆盖云端...' : '以本机覆盖云端'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={gistBusyAction !== null}
+                            onClick={handleDisconnectGistSync}
+                            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-[11px] font-medium disabled:opacity-60"
+                            style={{
+                              backgroundColor: 'var(--polaris-card)',
+                              borderColor: 'var(--polaris-border)',
+                              color: '#f87171'
+                            }}
+                          >
+                            <Unlink size={12} />
+                            <span>断开同步（仅清本机，不删云端 Gist）</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {gistFeedback && (
+                  <p
+                    className="text-[11px] leading-relaxed polaris-num"
+                    style={{
+                      color: gistFeedback.kind === 'error' ? '#f87171' : 'var(--polaris-muted)'
+                    }}
+                  >
+                    {gistFeedback.text}
+                  </p>
+                )}
               </div>
             )}
 

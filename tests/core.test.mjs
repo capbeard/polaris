@@ -153,23 +153,35 @@ const {
   STORAGE_KEYS,
   addCustomSource,
   calibrateFreshFavorites,
+  disconnectGistSyncLocal,
   exportBackupJson,
   getCustomSources,
   getDefaultPrefs,
   getFavoriteTrackedVersion,
   getFavorites,
+  getGistSyncMeta,
+  getGistSyncToken,
   getGitHubToken,
   getLastUsedSigner,
   getPrefs,
   importBackupJson,
   recordDownloadFavorite,
   savePrefs,
+  setGistSyncToken,
   setGitHubToken,
   setLastUsedSigner,
   shouldCalibrateFreshFavorite,
   toggleFavorite,
   toggleFavoriteTrackingPaused
 } = await import('@/lib/storage');
+const { IOS_SIGNERS, buildSignerUrl, getSignerById } = await import('@/lib/native/signers');
+const {
+  GIST_BACKUP_FILENAME,
+  connectAndSyncGist,
+  mergeSyncPayloads,
+  normalizeSourceUrlKey,
+  sanitizeSyncPayload
+} = await import('@/lib/gistSync');
 
 beforeEach(() => {
   memLocal.clear();
@@ -1725,5 +1737,244 @@ describe('14. v0.7.0 本地搜索同义词词典与软件源健康度归类', ()
     const stored = readCustomSourceCache()['src-demo'];
     assert.equal(stored.apps.length, 1);
     assert.equal(stored.lastStatus, 'error');
+  });
+});
+
+describe('15. v0.7.0 LiveContainer 安装器与私有 GitHub Gist 双向无损合并', () => {
+  it('LiveContainer 注册为第 6 款内置安装器并正确构造 URL Scheme 与偏好持久化', () => {
+    assert.equal(IOS_SIGNERS.length, 6);
+    const lc = getSignerById('livecontainer');
+    assert.equal(lc.id, 'livecontainer');
+    assert.equal(lc.name, 'LiveContainer');
+    assert.equal(lc.scheme, 'livecontainer://');
+
+    const ipaUrl = 'https://github.com/capbeard/polaris/releases/download/ipa-v0.7.0/polaris-v0.7.0-unsigned.ipa?token=a&b=1';
+    assert.equal(
+      buildSignerUrl('livecontainer', ipaUrl, 'polaris.ipa'),
+      `livecontainer://install?url=${encodeURIComponent(ipaUrl)}`
+    );
+
+    savePrefs({ defaultSigner: 'livecontainer' });
+    assert.equal(getPrefs().defaultSigner, 'livecontainer');
+    setLastUsedSigner('livecontainer');
+    assert.equal(getLastUsedSigner(), 'livecontainer');
+  });
+
+  it('mergeSyncPayloads 双向无损合并收藏并集、更高 downloadedVersion 胜出、合并置顶与暂停状态', () => {
+    const localPayload = {
+      app: 'polaris',
+      version: 4,
+      exportedAt: '2026-12-28T10:00:00.000Z',
+      prefs: { ...getDefaultPrefs(), theme: 'dark', defaultSigner: 'livecontainer' },
+      favorites: [
+        {
+          canonicalId: 'ios:com.example.shared',
+          type: 'app',
+          id: 'ios:com.example.shared',
+          starred: true,
+          savedAt: '2026-12-01T00:00:00.000Z',
+          trackedVersion: '1.2.0',
+          downloadedVersion: '1.2.0',
+          downloadedAt: '2026-12-10T00:00:00.000Z',
+          ignoredVersion: '1.3.0',
+          pinned: true,
+          pinnedAt: '2026-12-15T00:00:00.000Z',
+          snapshot: {
+            title: 'SharedApp',
+            summary: '本地简介',
+            category: 'tool',
+            version: '1.2.0',
+            url: 'https://github.com/example/shared/releases/download/v1.2.0/Shared.ipa'
+          }
+        },
+        {
+          canonicalId: 'ios:com.example.localonly',
+          type: 'app',
+          id: 'ios:com.example.localonly',
+          starred: true,
+          savedAt: '2026-12-02T00:00:00.000Z',
+          trackedVersion: '1.0.0',
+          snapshot: {
+            title: 'LocalOnly',
+            summary: '仅本机收藏',
+            category: 'media',
+            version: '1.0.0'
+          }
+        }
+      ],
+      customSources: [
+        {
+          id: 'src-local-1',
+          name: 'example.com',
+          url: 'https://example.com/apps.json',
+          kind: 'altsource',
+          platform: 'ios',
+          addedAt: '2026-12-05T00:00:00.000Z'
+        }
+      ]
+    };
+
+    const remotePayload = {
+      app: 'polaris',
+      version: 4,
+      exportedAt: '2026-12-28T11:00:00.000Z',
+      prefs: { ...getDefaultPrefs(), theme: 'light', defaultHomeTab: 'favorites' },
+      favorites: [
+        {
+          canonicalId: 'ios:com.example.shared',
+          type: 'app',
+          id: 'ios:com.example.shared',
+          starred: true,
+          savedAt: '2026-12-03T00:00:00.000Z',
+          trackedVersion: '1.5.0',
+          downloadedVersion: '1.5.0',
+          downloadedAt: '2026-12-20T00:00:00.000Z',
+          pinned: true,
+          pinnedAt: '2026-12-22T00:00:00.000Z',
+          trackingPaused: true,
+          snapshot: {
+            title: 'SharedApp',
+            summary: '远端新版简介',
+            category: 'tool',
+            version: '1.5.0',
+            url: 'https://github.com/example/shared/releases/download/v1.5.0/Shared.ipa'
+          }
+        },
+        {
+          canonicalId: 'ios:com.example.remoteonly',
+          type: 'app',
+          id: 'ios:com.example.remoteonly',
+          starred: true,
+          savedAt: '2026-12-04T00:00:00.000Z',
+          trackedVersion: '2.0.0',
+          snapshot: {
+            title: 'RemoteOnly',
+            summary: '仅云端收藏',
+            category: 'proxy',
+            version: '2.0.0'
+          }
+        }
+      ],
+      customSources: [
+        {
+          id: 'src-remote-1',
+          name: '精美社区源',
+          url: 'HTTPS://Example.COM/apps.json/',
+          kind: 'altsource',
+          platform: 'ios',
+          addedAt: '2026-12-18T00:00:00.000Z',
+          iconUrl: 'https://example.com/icon.png',
+          tintColor: '#f59e0b'
+        },
+        {
+          id: 'src-remote-2',
+          name: '第二软件源',
+          url: 'https://second.example.org/source.json',
+          kind: 'polaris',
+          platform: 'ios',
+          addedAt: '2026-12-19T00:00:00.000Z'
+        }
+      ]
+    };
+
+    const merged = mergeSyncPayloads(localPayload, remotePayload, '2026-12-28T12:00:00.000Z');
+    assert.equal(merged.favorites.length, 3);
+    const shared = merged.favorites.find((f) => f.canonicalId === 'ios:com.example.shared');
+    assert.ok(shared);
+    // 更高 downloadedVersion 胜出（1.5.0 > 1.2.0），且旧的 ignoredVersion 1.3.0 自动清理
+    assert.equal(shared.downloadedVersion, '1.5.0');
+    assert.equal(shared.trackedVersion, '1.5.0');
+    assert.equal(shared.ignoredVersion, undefined);
+    // 保留较新的 pinnedAt 与 trackingPaused
+    assert.equal(shared.pinned, true);
+    assert.equal(shared.pinnedAt, '2026-12-22T00:00:00.000Z');
+    assert.equal(shared.trackingPaused, true);
+
+    // 自定义源按标准化 URL 去重取并集，并保留较新名称与图标元数据
+    assert.equal(
+      normalizeSourceUrlKey('HTTPS://Example.COM/apps.json/'),
+      normalizeSourceUrlKey('https://example.com/apps.json')
+    );
+    assert.equal(merged.customSources.length, 2);
+    const dedupedSrc = merged.customSources.find((s) => s.url === 'https://example.com/apps.json');
+    assert.ok(dedupedSrc);
+    assert.equal(dedupedSrc.name, '精美社区源');
+    assert.equal(dedupedSrc.iconUrl, 'https://example.com/icon.png');
+    assert.equal(dedupedSrc.tintColor, '#f59e0b');
+
+    // 偏好合并：不破坏本机自定义设置（dark / livecontainer），吸收远端非默认项（favorites）
+    assert.equal(merged.prefs.theme, 'dark');
+    assert.equal(merged.prefs.defaultSigner, 'livecontainer');
+    assert.equal(merged.prefs.defaultHomeTab, 'favorites');
+  });
+
+  it('严格隔离同步令牌与只读 GitHub Token，合并与备份绝不泄露任何 Token 字段', async () => {
+    setGitHubToken('ghp_READONLY_PAT_SECRET');
+    setGistSyncToken('ghp_GIST_SYNC_SECRET');
+    assert.equal(getGitHubToken(), 'ghp_READONLY_PAT_SECRET');
+    assert.equal(getGistSyncToken(), 'ghp_GIST_SYNC_SECRET');
+
+    const localExport = exportBackupJson();
+    const exportedStr = JSON.stringify(localExport);
+    assert.equal(exportedStr.includes('ghp_READONLY_PAT_SECRET'), false);
+    assert.equal(exportedStr.includes('ghp_GIST_SYNC_SECRET'), false);
+
+    // 即使输入恶意/脏载荷携带 token 字段，sanitizeSyncPayload 与 mergeSyncPayloads 也必须严格剔除
+    const tainted = {
+      ...localExport,
+      token: 'ghp_LEAK_ROOT',
+      gistSyncToken: 'ghp_LEAK_SYNC',
+      githubToken: 'ghp_LEAK_GH',
+      prefs: {
+        ...localExport.prefs,
+        token: 'ghp_LEAK_PREFS',
+        githubToken: 'ghp_LEAK_PREFS_2'
+      }
+    };
+    const sanitizedStr = JSON.stringify(sanitizeSyncPayload(tainted));
+    assert.equal(sanitizedStr.includes('ghp_LEAK_'), false);
+    const mergedStr = JSON.stringify(mergeSyncPayloads(tainted, tainted));
+    assert.equal(mergedStr.includes('ghp_LEAK_'), false);
+
+    // 断开同步仅清除 Gist 令牌与元数据，不影响只读 GitHub Token
+    disconnectGistSyncLocal();
+    assert.equal(getGistSyncToken(), '');
+    assert.equal(getGistSyncMeta(), null);
+    assert.equal(getGitHubToken(), 'ghp_READONLY_PAT_SECRET');
+
+    // connectAndSyncGist 遇到 401 拒绝保存无效令牌；正常创建时仅写入私有 Gist 且绝不含令牌
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () => new Response(JSON.stringify({ message: 'Bad credentials' }), { status: 401 });
+      const badRes = await connectAndSyncGist('ghp_INVALID_TOKEN');
+      assert.equal(badRes.ok, false);
+      assert.equal(getGistSyncToken(), '');
+
+      const requests = [];
+      globalThis.fetch = async (url, init) => {
+        requests.push({ url: String(url), method: init?.method || 'GET', body: init?.body });
+        if (String(url).includes('per_page=100')) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        return new Response(
+          JSON.stringify({ id: 'gist-abc-123', public: false, html_url: 'https://gist.github.com/gist-abc-123' }),
+          { status: 201 }
+        );
+      };
+      const okRes = await connectAndSyncGist('ghp_VALID_SYNC_TOKEN');
+      assert.equal(okRes.ok, true);
+      assert.equal(okRes.action, 'created');
+      assert.equal(getGistSyncToken(), 'ghp_VALID_SYNC_TOKEN');
+      assert.equal(getGistSyncMeta()?.gistId, 'gist-abc-123');
+      const postReq = requests.find((r) => r.method === 'POST');
+      assert.ok(postReq);
+      const postBody = JSON.parse(String(postReq.body));
+      assert.equal(postBody.public, false);
+      assert.ok(postBody.files[GIST_BACKUP_FILENAME]);
+      assert.equal(String(postReq.body).includes('ghp_VALID_SYNC_TOKEN'), false);
+      assert.equal(String(postReq.body).includes('ghp_READONLY_PAT_SECRET'), false);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

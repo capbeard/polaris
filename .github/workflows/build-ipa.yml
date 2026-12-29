@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Semantic version without v prefix (e.g. 0.6.1)
+        description: Semantic version without v prefix (e.g. 0.7.0)
         type: string
-        default: '0.6.1'
+        default: '0.7.0'
         required: false
   push:
     tags:
@@ -39,7 +39,7 @@ jobs:
             TAG_NAME="${GITHUB_REF_NAME}"
             IPA_VERSION="${TAG_NAME#ipa-v}"
           else
-            RAW="${INPUT_VERSION:-0.6.1}"
+            RAW="${INPUT_VERSION:-0.7.0}"
             RAW="${RAW#ipa-v}"
             RAW="${RAW#v}"
             IPA_VERSION="${RAW}"
@@ -212,7 +212,7 @@ jobs:
 
           ### 1. 支持的签名与安装工具
           - 下载本页 Assets 中的 \`${IPA_NAME}\`（切勿下载 Source code），或通过软件源导入。
-          - 可使用 **LCSign**、**Feather**、**SideStore**、**AltStore** 或 **TrollStore**（支持版本）直接导入安装；本包为纯未签名产物，已校验不含 \`embedded.mobileprovision\`。
+          - 可使用 **LCSign**、**Feather**、**SideStore**、**AltStore**、**TrollStore**（支持版本）或 **LiveContainer** 直接导入安装；本包为纯未签名产物，已校验不含 \`embedded.mobileprovision\`。
 
           ### 2. Bundle ID 与 URL Scheme
           - 默认主包 Bundle ID：\`app.polaris.ios\`

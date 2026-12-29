@@ -17,6 +17,7 @@ export interface IosSignerDef {
  * - SideStore: sidestore://install?url=<encoded>（SideStore URLHandler.swift）
  * - AltStore: altstore://install?url=<encoded>（AltStore AppDelegate.swift）
  * - TrollStore: apple-magnifier://install?url=<encoded>（TrollStore README）
+ * - LiveContainer: livecontainer://install?url=<encoded>（LiveContainer URL Scheme）
  */
 export const IOS_SIGNERS: readonly IosSignerDef[] = [
   {
@@ -53,6 +54,13 @@ export const IOS_SIGNERS: readonly IosSignerDef[] = [
     shortLabel: '巨魔',
     scheme: 'apple-magnifier://',
     note: '巨魔永久安装（支持版本）'
+  },
+  {
+    id: 'livecontainer',
+    name: 'LiveContainer',
+    shortLabel: 'LC容器',
+    scheme: 'livecontainer://',
+    note: '免安装容器运行（突破 3 应用限制）'
   }
 ] as const;
 
@@ -71,6 +79,8 @@ export function buildSignerUrl(signerId: IosSignerId, ipaUrl: string, fileName: 
       return `altstore://install?url=${encodeURIComponent(ipaUrl)}`;
     case 'trollstore':
       return `apple-magnifier://install?url=${encodeURIComponent(ipaUrl)}`;
+    case 'livecontainer':
+      return `livecontainer://install?url=${encodeURIComponent(ipaUrl)}`;
     case 'lcsign':
     default:
       return `loadcontroller://import?url=${encodeURIComponent(ipaUrl)}&name=${encodeURIComponent(fileName)}`;

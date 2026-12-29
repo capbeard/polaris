@@ -60,6 +60,7 @@
 		<string>sidestore</string>
 		<string>altstore</string>
 		<string>apple-magnifier</string>
+		<string>livecontainer</string>
 		<string>tg</string>
 	</array>
 	<key>CFBundleURLTypes</key>

@@ -200,7 +200,13 @@ export interface CustomSource {
 export type ThemeMode = 'dark' | 'light' | 'system';
 export type OnboardingStatus = 'pending' | 'done' | 'skipped';
 export type AppIconTheme = 'pro' | 'piggy';
-export type IosSignerId = 'lcsign' | 'feather' | 'sidestore' | 'altstore' | 'trollstore';
+export type IosSignerId =
+  | 'lcsign'
+  | 'feather'
+  | 'sidestore'
+  | 'altstore'
+  | 'trollstore'
+  | 'livecontainer';
 
 export interface UserPrefs {
   theme: ThemeMode;

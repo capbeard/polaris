@@ -31,6 +31,8 @@ export const STORAGE_KEYS = {
   updatableCount: 'polaris:updatable-count:v1',
   notifyState: 'polaris:local-notify-state:v1',
   githubToken: 'polaris:github-pat:v1',
+  gistSyncToken: 'polaris:gist-sync-token:v1',
+  gistSyncMeta: 'polaris:gist-sync-meta:v1',
   appsTab: 'polaris:apps-tab:v1',
   lastUsedSigner: 'polaris:last-signer:v1'
 } as const;
@@ -187,12 +189,13 @@ function detectInitialPlatform(): Platform {
   return 'ios';
 }
 
-const VALID_IOS_SIGNERS = new Set<IosSignerId>([
+export const VALID_IOS_SIGNERS = new Set<IosSignerId>([
   'lcsign',
   'feather',
   'sidestore',
   'altstore',
-  'trollstore'
+  'trollstore',
+  'livecontainer'
 ]);
 
 export function getDefaultPrefs(): UserPrefs {
@@ -872,6 +875,137 @@ export function setGitHubToken(token: string): void {
 
 export function clearGitHubToken(): void {
   setGitHubToken('');
+}
+
+export interface GistSyncMeta {
+  gistId: string;
+  lastSyncedAt: string;
+  htmlUrl?: string;
+  lastFavoritesCount?: number;
+  lastSourcesCount?: number;
+}
+
+/** Local-only GitHub Gist sync token (strictly isolated from githubToken, never exported). */
+export function getGistSyncToken(): string {
+  if (!isBrowser()) return '';
+  try {
+    return (window.localStorage.getItem(STORAGE_KEYS.gistSyncToken) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setGistSyncToken(token: string): void {
+  if (!isBrowser()) return;
+  const clean = token.trim();
+  try {
+    if (!clean) {
+      window.localStorage.removeItem(STORAGE_KEYS.gistSyncToken);
+    } else {
+      window.localStorage.setItem(STORAGE_KEYS.gistSyncToken, clean);
+    }
+    emitStorageChange();
+  } catch {
+    // Ignore quota errors gracefully
+  }
+}
+
+export function clearGistSyncToken(): void {
+  setGistSyncToken('');
+}
+
+/** Local-only Gist sync metadata (gistId & lastSyncedAt; never stores tokens). */
+export function getGistSyncMeta(): GistSyncMeta | null {
+  if (!isBrowser()) return null;
+  const raw = readJson<Record<string, unknown> | null>(STORAGE_KEYS.gistSyncMeta, null);
+  if (!raw || typeof raw !== 'object') return null;
+  const gistId = typeof raw.gistId === 'string' ? raw.gistId.trim() : '';
+  const lastSyncedAt = typeof raw.lastSyncedAt === 'string' ? raw.lastSyncedAt.trim() : '';
+  if (!gistId) return null;
+  const htmlUrl = typeof raw.htmlUrl === 'string' ? sanitizeHttpsUrl(raw.htmlUrl) : undefined;
+  const lastFavoritesCount =
+    typeof raw.lastFavoritesCount === 'number' && Number.isFinite(raw.lastFavoritesCount)
+      ? raw.lastFavoritesCount
+      : undefined;
+  const lastSourcesCount =
+    typeof raw.lastSourcesCount === 'number' && Number.isFinite(raw.lastSourcesCount)
+      ? raw.lastSourcesCount
+      : undefined;
+  return {
+    gistId,
+    lastSyncedAt,
+    ...(htmlUrl ? { htmlUrl } : {}),
+    ...(lastFavoritesCount !== undefined ? { lastFavoritesCount } : {}),
+    ...(lastSourcesCount !== undefined ? { lastSourcesCount } : {})
+  };
+}
+
+export function setGistSyncMeta(meta: GistSyncMeta): boolean {
+  const cleanId = meta.gistId.trim();
+  if (!cleanId) return false;
+  const safeHtml = meta.htmlUrl ? sanitizeHttpsUrl(meta.htmlUrl) : undefined;
+  const payload: GistSyncMeta = {
+    gistId: cleanId,
+    lastSyncedAt: meta.lastSyncedAt || new Date().toISOString(),
+    ...(safeHtml ? { htmlUrl: safeHtml } : {}),
+    ...(typeof meta.lastFavoritesCount === 'number'
+      ? { lastFavoritesCount: meta.lastFavoritesCount }
+      : {}),
+    ...(typeof meta.lastSourcesCount === 'number'
+      ? { lastSourcesCount: meta.lastSourcesCount }
+      : {})
+  };
+  return writeJson(STORAGE_KEYS.gistSyncMeta, payload);
+}
+
+export function clearGistSyncMeta(): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.removeItem(STORAGE_KEYS.gistSyncMeta);
+    emitStorageChange();
+  } catch {
+    // Ignore
+  }
+}
+
+/** Disconnect Gist sync locally without deleting remote Gist. */
+export function disconnectGistSyncLocal(): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.removeItem(STORAGE_KEYS.gistSyncToken);
+    window.localStorage.removeItem(STORAGE_KEYS.gistSyncMeta);
+    emitStorageChange();
+  } catch {
+    // Ignore
+  }
+}
+
+/** Apply a sanitized merged sync payload atomically to local storage. */
+export function applyMergedBackupPayload(payload: ExportPayloadV4): {
+  ok: boolean;
+  favoritesCount: number;
+  sourcesCount: number;
+} {
+  const normalizedFavs = payload.favorites
+    .map(normalizeFavoriteItem)
+    .filter((item): item is FavoriteRecord => item !== null);
+  const normalizedSources = payload.customSources
+    .map(normalizeCustomSource)
+    .filter((item): item is CustomSource => item !== null);
+
+  const favOk = writeJson(STORAGE_KEYS.favorites, normalizedFavs);
+  const srcOk = writeJson(STORAGE_KEYS.customSources, normalizedSources);
+  if (!favOk || !srcOk) {
+    return { ok: false, favoritesCount: normalizedFavs.length, sourcesCount: normalizedSources.length };
+  }
+
+  pruneCustomSourceCache(new Set(normalizedSources.map((s) => s.id)));
+  savePrefs(payload.prefs);
+  return {
+    ok: true,
+    favoritesCount: normalizedFavs.length,
+    sourcesCount: normalizedSources.length
+  };
 }
 
 export function getPrefs(): UserPrefs {
