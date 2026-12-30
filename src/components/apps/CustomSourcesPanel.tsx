@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ModalPortal from '@/components/ModalPortal';
 import {
   AlertTriangle,
@@ -246,6 +246,10 @@ export default function CustomSourcesPanel({
   const [activeSourceId, setActiveSourceId] = useState<string>(() =>
     readSessionActiveSource(platform, customSources)
   );
+  const [listSourceId, setListSourceId] = useState<string>(() =>
+    readSessionActiveSource(platform, customSources)
+  );
+  const [visibleAppCount, setVisibleAppCount] = useState<number>(18);
   const [sourceStates, setSourceStates] = useState<Record<string, SourceLoadState>>(() =>
     buildInitialSourceStates(customSources)
   );
@@ -254,9 +258,12 @@ export default function CustomSourcesPanel({
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const carouselSentinelRef = useRef<HTMLDivElement | null>(null);
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const listTopRef = useRef<HTMLDivElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
   const scrollSettleTimerRef = useRef<number | null>(null);
+  const lastCommittedSourceIdRef = useRef<string>(activeSourceId);
   const programmaticScrollUntilRef = useRef<number>(0);
   const [showMiniBar, setShowMiniBar] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -291,6 +298,11 @@ export default function CustomSourcesPanel({
       const changed = nextId !== activeSourceIdRef.current;
       setActiveSourceId(nextId);
       activeSourceIdRef.current = nextId;
+      lastCommittedSourceIdRef.current = nextId;
+      startTransition(() => {
+        setListSourceId(nextId);
+        setVisibleAppCount(18);
+      });
       writeSessionActiveSource(platform, nextId);
       setMoreMenuOpen(false);
       if (changed && opts?.haptic !== false) {
@@ -809,12 +821,24 @@ export default function CustomSourcesPanel({
     return customSources.find((s) => s.id === activeSourceId) || customSources[0];
   }, [customSources, activeSourceId]);
 
+  const listSource = useMemo(() => {
+    if (customSources.length === 0) return null;
+    return customSources.find((s) => s.id === listSourceId) || activeSource;
+  }, [customSources, listSourceId, activeSource]);
+
   const activeSourceState = activeSource ? sourceStates[activeSource.id] : undefined;
+  const listSourceState = listSource ? sourceStates[listSource.id] : undefined;
+  const totalListApps = listSourceState?.apps?.length ?? 0;
 
   useEffect(() => {
     const restored = readSessionActiveSource(platform, customSources);
     setActiveSourceId(restored);
     activeSourceIdRef.current = restored;
+    lastCommittedSourceIdRef.current = restored;
+    startTransition(() => {
+      setListSourceId(restored);
+      setVisibleAppCount(18);
+    });
     if (restored) {
       requestAnimationFrame(() => scrollCarouselToSource(restored, 'auto'));
     }
@@ -825,6 +849,9 @@ export default function CustomSourcesPanel({
       if (activeSourceId !== '') {
         setActiveSourceId('');
         activeSourceIdRef.current = '';
+        lastCommittedSourceIdRef.current = '';
+        setListSourceId('');
+        setVisibleAppCount(18);
         writeSessionActiveSource(platform, '');
       }
       setShowMiniBar(false);
@@ -835,6 +862,11 @@ export default function CustomSourcesPanel({
       const fallbackId = customSources[0].id;
       setActiveSourceId(fallbackId);
       activeSourceIdRef.current = fallbackId;
+      lastCommittedSourceIdRef.current = fallbackId;
+      startTransition(() => {
+        setListSourceId(fallbackId);
+        setVisibleAppCount(18);
+      });
       writeSessionActiveSource(platform, fallbackId);
       requestAnimationFrame(() => scrollCarouselToSource(fallbackId, 'auto'));
     }
@@ -895,45 +927,95 @@ export default function CustomSourcesPanel({
     };
   }, [moreMenuOpen]);
 
+  // 渐进渲染哨兵：接近底部 400px 时无缝追加 +24 张全尺寸 AppCard
+  useEffect(() => {
+    if (
+      totalListApps === 0 ||
+      visibleAppCount >= totalListApps ||
+      typeof IntersectionObserver === 'undefined'
+    ) {
+      return;
+    }
+    const sentinel = loadMoreSentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          startTransition(() => {
+            setVisibleAppCount((prev) => Math.min(totalListApps, prev + 24));
+          });
+        }
+      },
+      { rootMargin: '400px 0px', threshold: 0 }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [totalListApps, visibleAppCount, listSource?.id]);
+
   useEffect(() => {
     return () => {
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+      }
       if (scrollSettleTimerRef.current !== null) {
         window.clearTimeout(scrollSettleTimerRef.current);
       }
     };
   }, []);
 
+  const findClosestSourceId = useCallback((): string => {
+    const container = carouselRef.current;
+    if (!container || customSources.length < 2) return activeSourceIdRef.current;
+    const viewportCenter = container.scrollLeft + container.clientWidth / 2;
+    let closestId = activeSourceIdRef.current;
+    let bestDist = Infinity;
+    for (const src of customSources) {
+      const el = slideRefs.current[src.id];
+      if (!el) continue;
+      const elCenter = el.offsetLeft + el.offsetWidth / 2;
+      const dist = Math.abs(elCenter - viewportCenter);
+      if (dist < bestDist) {
+        bestDist = dist;
+        closestId = src.id;
+      }
+    }
+    return closestId;
+  }, [customSources]);
+
   const handleCarouselScroll = useCallback(() => {
     if (Date.now() < programmaticScrollUntilRef.current) return;
+
+    // rAF 实时跟手更新 3D 主卡焦点与分页点，零 85ms 视觉滞后
+    if (scrollRafRef.current === null) {
+      scrollRafRef.current = window.requestAnimationFrame(() => {
+        scrollRafRef.current = null;
+        const closestId = findClosestSourceId();
+        if (closestId && closestId !== activeSourceIdRef.current) {
+          setActiveSourceId(closestId);
+          activeSourceIdRef.current = closestId;
+          setMoreMenuOpen(false);
+          startTransition(() => {
+            setListSourceId(closestId);
+            setVisibleAppCount(18);
+          });
+        }
+      });
+    }
+
+    // 短防抖（60ms）仅用于定格后触发一次触感震动与 sessionStorage 记忆
     if (scrollSettleTimerRef.current !== null) {
       window.clearTimeout(scrollSettleTimerRef.current);
     }
     scrollSettleTimerRef.current = window.setTimeout(() => {
       scrollSettleTimerRef.current = null;
-      const container = carouselRef.current;
-      if (!container || customSources.length < 2) return;
-      const viewportCenter = container.scrollLeft + container.clientWidth / 2;
-      let closestId = activeSourceIdRef.current;
-      let bestDist = Infinity;
-      for (const src of customSources) {
-        const el = slideRefs.current[src.id];
-        if (!el) continue;
-        const elCenter = el.offsetLeft + el.offsetWidth / 2;
-        const dist = Math.abs(elCenter - viewportCenter);
-        if (dist < bestDist) {
-          bestDist = dist;
-          closestId = src.id;
-        }
-      }
-      if (closestId && closestId !== activeSourceIdRef.current) {
-        setActiveSourceId(closestId);
-        activeSourceIdRef.current = closestId;
-        writeSessionActiveSource(platform, closestId);
-        setMoreMenuOpen(false);
+      const settledId = findClosestSourceId();
+      if (settledId && settledId !== lastCommittedSourceIdRef.current) {
+        lastCommittedSourceIdRef.current = settledId;
+        writeSessionActiveSource(platform, settledId);
         triggerHaptic('selection');
       }
-    }, 85);
-  }, [customSources, platform]);
+    }, 60);
+  }, [findClosestSourceId, platform]);
 
   const handleDeleteActiveSource = useCallback(() => {
     if (!activeSource) return;
@@ -946,6 +1028,11 @@ export default function CustomSourcesPanel({
       if (nextFallback) {
         setActiveSourceId(nextFallback);
         activeSourceIdRef.current = nextFallback;
+        lastCommittedSourceIdRef.current = nextFallback;
+        startTransition(() => {
+          setListSourceId(nextFallback);
+          setVisibleAppCount(18);
+        });
         writeSessionActiveSource(platform, nextFallback);
         requestAnimationFrame(() => scrollCarouselToSource(nextFallback, 'smooth'));
       }
@@ -1626,10 +1713,10 @@ export default function CustomSourcesPanel({
       </section>
       )}
 
-      {/* 当前选中软件源的全尺寸标准 AppCard 应用流（脱离外层容器套娃，与开源库 100% 一致） */}
-      {customSources.length > 0 && activeSource && (
+      {/* 当前选中软件源的全尺寸标准 AppCard 应用流（脱离外层容器套娃，首屏渐进渲染 18 张，滚动自动追加 +24 张） */}
+      {customSources.length > 0 && listSource && (
         <div ref={listTopRef} className="space-y-3">
-          {activeSourceState?.loading && !activeSourceState?.apps ? (
+          {listSourceState?.loading && !listSourceState?.apps ? (
             <div
               className="polaris-card border p-6 text-center text-xs space-y-1.5"
               style={{ color: 'var(--polaris-muted)' }}
@@ -1637,16 +1724,16 @@ export default function CustomSourcesPanel({
               <RefreshCw size={16} strokeWidth={1.75} className="animate-spin mx-auto" />
               <p>正在直连解析软件源应用列表...</p>
             </div>
-          ) : activeSourceState?.errorMsg && (!activeSourceState.apps || activeSourceState.apps.length === 0) ? (
+          ) : listSourceState?.errorMsg && (!listSourceState.apps || listSourceState.apps.length === 0) ? (
             <div
               className="polaris-card border p-4 text-xs space-y-2.5"
               style={{ color: 'var(--polaris-muted)' }}
             >
-              <p className="leading-relaxed">{activeSourceState.errorMsg}</p>
+              <p className="leading-relaxed">{listSourceState.errorMsg}</p>
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => onCopy(activeSource.url, '已复制源地址')}
+                  onClick={() => onCopy(listSource.url, '已复制源地址')}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium polaris-optical-btn polaris-btn-press"
                 >
                   <Copy size={11} strokeWidth={1.75} />
@@ -1655,7 +1742,7 @@ export default function CustomSourcesPanel({
                 <button
                   type="button"
                   onClick={() =>
-                    void refreshCustomSource(activeSource, { silent: false, bypassCache: true })
+                    void refreshCustomSource(listSource, { silent: false, bypassCache: true })
                   }
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium polaris-optical-btn polaris-btn-press"
                 >
@@ -1664,30 +1751,37 @@ export default function CustomSourcesPanel({
                 </button>
               </div>
             </div>
-          ) : activeSourceState?.apps && activeSourceState.apps.length > 0 ? (() => {
-            const sourceHasIos = activeSourceState.apps.some((a) => a.platform !== 'android');
-            const sourceHasAndroid = activeSourceState.apps.some((a) => a.platform === 'android');
+          ) : listSourceState?.apps && listSourceState.apps.length > 0 ? (() => {
+            const sourceHasIos = listSourceState.apps.some((a) => a.platform !== 'android');
+            const sourceHasAndroid = listSourceState.apps.some((a) => a.platform === 'android');
             const sourceMixed = sourceHasIos && sourceHasAndroid;
+            const visibleApps = listSourceState.apps.slice(0, visibleAppCount);
+            const hasMore = visibleAppCount < listSourceState.apps.length;
             return (
-              <div
-                key={activeSource.id}
-                className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start polaris-fade-in"
-              >
-                {activeSourceState.apps.map((parsedApp) => (
-                  <AppCard
-                    key={parsedApp.canonicalId}
-                    app={parsedApp}
-                    prefs={prefs}
-                    siteConfig={siteConfig}
-                    favorites={favorites}
-                    showCategoryBadge
-                    showPlatformBadge={parsedApp.platform === 'android' || sourceMixed}
-                    onToggleFavorite={onToggleFavorite}
-                    onCopy={onCopy}
-                    onToast={onToast}
-                  />
-                ))}
-              </div>
+              <>
+                <div
+                  key={listSource.id}
+                  className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start polaris-fade-in"
+                >
+                  {visibleApps.map((parsedApp) => (
+                    <AppCard
+                      key={parsedApp.canonicalId}
+                      app={parsedApp}
+                      prefs={prefs}
+                      siteConfig={siteConfig}
+                      favorites={favorites}
+                      showCategoryBadge
+                      showPlatformBadge={parsedApp.platform === 'android' || sourceMixed}
+                      onToggleFavorite={onToggleFavorite}
+                      onCopy={onCopy}
+                      onToast={onToast}
+                    />
+                  ))}
+                </div>
+                {hasMore && (
+                  <div ref={loadMoreSentinelRef} aria-hidden="true" className="h-px w-full pointer-events-none" />
+                )}
+              </>
             );
           })() : (
             <div
@@ -1698,7 +1792,7 @@ export default function CustomSourcesPanel({
               <button
                 type="button"
                 onClick={() =>
-                  void refreshCustomSource(activeSource, { silent: false, bypassCache: true })
+                  void refreshCustomSource(listSource, { silent: false, bypassCache: true })
                 }
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium polaris-optical-btn polaris-btn-press"
               >

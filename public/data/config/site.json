@@ -67,6 +67,13 @@
       "url": "https://community-apps.sidestore.io/sidecommunity.json",
       "platform": "ios",
       "summary": "SideStore 官方维护的社区开源应用聚合源"
+    },
+    {
+      "id": "preset-feather-official",
+      "name": "Feather 官方开源源",
+      "url": "https://raw.githubusercontent.com/khcrysalis/Feather/refs/heads/main/app-repo.json",
+      "platform": "ios",
+      "summary": "开源 iOS 签名工具 Feather 官方维护源"
     }
   ],
   "analytics": {
