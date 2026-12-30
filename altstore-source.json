@@ -23,11 +23,21 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "0.7.0",
-      "versionDate": "2026-12-29T11:46:06Z",
-      "downloadURL": "https://github.com/capbeard/polaris/releases/download/ipa-v0.7.0/polaris-v0.7.0-unsigned.ipa",
-      "size": 2026353,
+      "version": "0.7.1",
+      "versionDate": "2026-12-30T02:15:32Z",
+      "downloadURL": "https://github.com/capbeard/polaris/releases/download/ipa-v0.7.1/polaris-v0.7.1-unsigned.ipa",
+      "size": 2032607,
       "versions": [
+        {
+          "version": "0.7.1",
+          "buildVersion": "26",
+          "date": "2026-12-30T02:15:32Z",
+          "downloadURL": "https://github.com/capbeard/polaris/releases/download/ipa-v0.7.1/polaris-v0.7.1-unsigned.ipa",
+          "size": 2032607,
+          "sha256": "37145dbe1efe621402d119310aa19ea030fcddf9e1e8c37c0804934298d0c5f2",
+          "minOSVersion": "16.0",
+          "localizedDescription": "- Sources reimagined as a horizontal 3D carousel: subscribed sources become Apple Wallet-style depth cards, swipe or tap the peeking edge or page dots to switch sources with the full-size app list below; a liquid-glass control group adds, refreshes and manages sources, and a slim glass icon strip floats in while scrolling for one-handed switching.\n- Dual-theme optical glass refresh: dark mode sinks to a pure black base with charcoal mirror primary buttons and liquid-gold update buttons; light mode gains crystal liquid-glass chrome and obsidian mirror update buttons, with finer icons throughout.\n- Custom installers via URL scheme templates: configure your own installer name and protocol template under Settings, compatible with Gonix and more third-party tools, saved with local backup and cloud sync.\n- Gist sync token reuse: with GitHub Gist sync on, update checks and GitHub search automatically reuse the sync token for 5,000 requests per hour, no duplicate token entry needed.\n- Favorites and settings polish: two-column update cards on wide screens, local update popups removed (6-day re-sign reminder kept), settings title restored, mirror acceleration becomes a proper switch, and calmer recent-time coloring on cards."
+        },
         {
           "version": "0.7.0",
           "buildVersion": "25",
