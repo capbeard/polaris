@@ -140,7 +140,9 @@ export default function FavoritesPanel() {
   );
   const [liveCheckedAt, setLiveCheckedAt] = useState<number | null>(() => getLastLiveCheckAt());
   const [checkingLive, setCheckingLive] = useState(false);
+  const checkingLiveRef = useRef(false);
   const autoCheckedRef = useRef(false);
+  const attemptedAutoReposRef = useRef<Set<string>>(new Set());
 
   const [popId, setPopId] = useState<string | null>(null);
   const [reviewFav, setReviewFav] = useState<FavoriteRecord | null>(null);
@@ -244,11 +246,15 @@ export default function FavoritesPanel() {
         if (force) showToast(tRef.current('favorites.toastNoRepos'));
         return;
       }
+      if (checkingLiveRef.current) return;
+      checkingLiveRef.current = true;
       setCheckingLive(true);
       try {
         const res = await checkFavoritesLiveUpdates(targets, { force });
-        setLiveReleases(res.liveByRepo);
-        setLiveCheckedAt(res.checkedAt);
+        if (!res.fromCache) {
+          setLiveReleases(res.liveByRepo);
+          setLiveCheckedAt(res.checkedAt);
+        }
         if (force) {
           if (res.tokenInvalid) {
             showToast(tRef.current('favorites.toastTokenInvalid'));
@@ -264,6 +270,7 @@ export default function FavoritesPanel() {
           }
         }
       } finally {
+        checkingLiveRef.current = false;
         setCheckingLive(false);
       }
     },
@@ -285,11 +292,14 @@ export default function FavoritesPanel() {
         )
       );
     if (!allHaveRepo && Object.keys(appCatalog).length === 0) return;
-    const hasUncachedTarget = targets.some((t) => !liveReleases[t.repoKey]);
-    if (autoCheckedRef.current && !hasUncachedTarget) return;
+    const hasUnattemptedTarget = targets.some((t) => !attemptedAutoReposRef.current.has(t.repoKey));
+    if (autoCheckedRef.current && !hasUnattemptedTarget) return;
     autoCheckedRef.current = true;
+    for (const target of targets) {
+      attemptedAutoReposRef.current.add(target.repoKey);
+    }
     void runLiveCheck(false);
-  }, [favorites, appCatalog, liveReleases, buildLiveTargets, runLiveCheck]);
+  }, [favorites, appCatalog, buildLiveTargets, runLiveCheck]);
 
   useEffect(() => {
     try {
