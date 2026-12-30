@@ -149,7 +149,7 @@ const {
   evaluateCatalogRadar,
   updateStarsHistorySnapshot
 } = await import('@/lib/radar');
-const { fetchIosApps, sortAppsByRadar } = await import('@/lib/data');
+const { clearDataMemoryCache, fetchIosApps, fetchJsonWithTimeout, sortAppsByRadar } = await import('@/lib/data');
 const {
   FRESH_FAVORITE_CALIBRATION_WINDOW_MS,
   STORAGE_KEYS,
@@ -2214,5 +2214,89 @@ describe('17. 同步令牌自动复用与自定义 URL Scheme 安装器安全校
     const merged = mergeSyncPayloads(localDefault, remoteWithCustom, '2026-12-29T11:00:00.000Z');
     assert.deepEqual(merged.prefs.customSigner, validCustom);
     assert.equal(merged.prefs.defaultSigner, 'custom');
+  });
+});
+
+describe('fetchJsonWithTimeout 同页去重与短时内存缓存', () => {
+  beforeEach(() => {
+    clearDataMemoryCache();
+    memLocal.clear();
+  });
+
+  it('同路径并发请求复用 in-flight Promise，命中后复用内存缓存，bypassCache 穿透并刷新缓存', async () => {
+    const origFetch = globalThis.fetch;
+    let callCount = 0;
+    let releaseFirst;
+    const firstGate = new Promise((resolve) => {
+      releaseFirst = resolve;
+    });
+
+    globalThis.fetch = async () => {
+      callCount += 1;
+      const current = callCount;
+      if (current === 1) {
+        await firstGate;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ seq: current })
+      };
+    };
+
+    try {
+      const p1 = fetchJsonWithTimeout('apps/test-dedup.json');
+      const p2 = fetchJsonWithTimeout('/apps/test-dedup.json');
+      assert.equal(callCount, 1);
+      releaseFirst();
+      const [r1, r2] = await Promise.all([p1, p2]);
+      assert.deepEqual(r1, { seq: 1 });
+      assert.deepEqual(r2, { seq: 1 });
+
+      // 命中短时内存缓存，不再触发网络请求
+      const r3 = await fetchJsonWithTimeout('apps/test-dedup.json');
+      assert.deepEqual(r3, { seq: 1 });
+      assert.equal(callCount, 1);
+
+      // bypassCache=true 穿透缓存并刷新内存缓存
+      const r4 = await fetchJsonWithTimeout('apps/test-dedup.json', { bypassCache: true });
+      assert.deepEqual(r4, { seq: 2 });
+      assert.equal(callCount, 2);
+
+      const r5 = await fetchJsonWithTimeout('apps/test-dedup.json');
+      assert.deepEqual(r5, { seq: 2 });
+      assert.equal(callCount, 2);
+    } finally {
+      globalThis.fetch = origFetch;
+      clearDataMemoryCache();
+    }
+  });
+
+  it('请求失败后清理 in-flight 记录，不锁死后续重试', async () => {
+    const origFetch = globalThis.fetch;
+    let callCount = 0;
+
+    globalThis.fetch = async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return { ok: false, status: 503, json: async () => ({}) };
+      }
+      return { ok: true, status: 200, json: async () => ({ recovered: true }) };
+    };
+
+    try {
+      await assert.rejects(
+        () => fetchJsonWithTimeout('apps/test-retry.json'),
+        /HTTP 503/
+      );
+      assert.equal(callCount, 1);
+
+      const recovered = await fetchJsonWithTimeout('apps/test-retry.json');
+      assert.deepEqual(recovered, { recovered: true });
+      assert.equal(callCount, 2);
+    } finally {
+      globalThis.fetch = origFetch;
+      clearDataMemoryCache();
+    }
   });
 });

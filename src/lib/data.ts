@@ -87,53 +87,96 @@ export function getDataBaseUrl(): string {
   return raw.replace(/\/+$/, '');
 }
 
-/** Fetch JSON with AbortController timeout and optional cache busting. */
+const MEMORY_CACHE_TTL_MS = 60_000;
+const dataMemoryCache = new Map<string, { data: unknown; expiresAt: number }>();
+const inFlightRequests = new Map<string, Promise<unknown>>();
+
+/** 清理同页短时内存缓存与在途请求记录（用于单测隔离或强制复位） */
+export function clearDataMemoryCache(): void {
+  dataMemoryCache.clear();
+  inFlightRequests.clear();
+}
+
+/** Fetch JSON with AbortController timeout, in-flight dedup, and short-lived memory cache. */
 export async function fetchJsonWithTimeout<T>(
   relativePath: string,
   opts?: { timeoutMs?: number; bypassCache?: boolean }
 ): Promise<T> {
   const timeoutMs = opts?.timeoutMs ?? 8000;
   const cleanPath = relativePath.replace(/^\/+/, '');
-  if (isNativeApp()) {
-    return nativeFetchJson<T>(cleanPath, opts);
+  const bypassCache = opts?.bypassCache === true;
+
+  if (!bypassCache) {
+    const cachedMem = dataMemoryCache.get(cleanPath);
+    if (cachedMem) {
+      if (cachedMem.expiresAt > Date.now()) {
+        return cachedMem.data as T;
+      }
+      dataMemoryCache.delete(cleanPath);
+    }
+    const pending = inFlightRequests.get(cleanPath);
+    if (pending) {
+      return pending as Promise<T>;
+    }
   }
-  const base = `${getDataBaseUrl()}/${cleanPath}`;
-  const url = opts?.bypassCache ? `${base}?t=${Date.now()}` : base;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const task: Promise<T> = (async () => {
+    if (isNativeApp()) {
+      const data = await nativeFetchJson<T>(cleanPath, opts);
+      dataMemoryCache.set(cleanPath, { data, expiresAt: Date.now() + MEMORY_CACHE_TTL_MS });
+      return data;
+    }
+    const base = `${getDataBaseUrl()}/${cleanPath}`;
+    const url = bypassCache ? `${base}?t=${Date.now()}` : base;
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('当前处于离线状态');
+      }
+      const res = await fetch(url, {
+        signal: controller.signal,
+        cache: bypassCache ? 'no-store' : 'default'
+      });
+      if (!res.ok) {
+        throw new Error(`数据请求失败（HTTP ${res.status}）`);
+      }
+      const parsed = (await res.json()) as T;
+      dataMemoryCache.set(cleanPath, {
+        data: parsed,
+        expiresAt: Date.now() + MEMORY_CACHE_TTL_MS
+      });
+      void saveCachedJson(cleanPath, parsed);
+      reportNetworkOnline();
+      return parsed;
+    } catch (err) {
+      const reason =
+        typeof navigator !== 'undefined' && navigator.onLine === false
+          ? 'offline'
+          : 'network-error';
+      const cached = await readCachedJson<T>(cleanPath);
+      if (cached) {
+        reportOfflineCacheHit(cached.fetchedAt || cached.dataUpdatedAt, reason);
+        return cached.data;
+      }
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw new Error('请求超时，请检查网络后重试');
+      }
+      throw err instanceof Error ? err : new Error('数据加载失败');
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+
+  inFlightRequests.set(cleanPath, task);
   try {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      throw new Error('当前处于离线状态');
-    }
-    const res = await fetch(url, {
-      signal: controller.signal,
-      cache: opts?.bypassCache ? 'no-store' : 'default'
-    });
-    if (!res.ok) {
-      throw new Error(`数据请求失败（HTTP ${res.status}）`);
-    }
-    const parsed = (await res.json()) as T;
-    void saveCachedJson(cleanPath, parsed);
-    reportNetworkOnline();
-    return parsed;
-  } catch (err) {
-    const reason =
-      typeof navigator !== 'undefined' && navigator.onLine === false
-        ? 'offline'
-        : 'network-error';
-    const cached = await readCachedJson<T>(cleanPath);
-    if (cached) {
-      reportOfflineCacheHit(cached.fetchedAt || cached.dataUpdatedAt, reason);
-      return cached.data;
-    }
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('请求超时，请检查网络后重试');
-    }
-    throw err instanceof Error ? err : new Error('数据加载失败');
+    return await task;
   } finally {
-    clearTimeout(timer);
+    if (inFlightRequests.get(cleanPath) === task) {
+      inFlightRequests.delete(cleanPath);
+    }
   }
 }
 

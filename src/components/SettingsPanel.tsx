@@ -556,7 +556,7 @@ export default function SettingsPanel() {
     <div className="space-y-3.5 pt-1">
       <div className="px-0.5 pt-0.5">
         <h1
-          className="text-lg font-extrabold tracking-tight leading-none"
+          className="text-[18px] font-bold tracking-tight leading-none"
           style={{ color: 'var(--polaris-text)' }}
         >
           设置
@@ -629,7 +629,7 @@ export default function SettingsPanel() {
                 className="relative inline-flex items-center w-11 h-6 rounded-full shrink-0 transition-colors duration-200 polaris-btn-press"
                 style={{
                   backgroundColor: prefs.mirror.enabled
-                    ? 'var(--polaris-gold)'
+                    ? 'var(--polaris-primary-bg)'
                     : 'var(--polaris-segment-track-bg)'
                 }}
               >
@@ -656,8 +656,8 @@ export default function SettingsPanel() {
           <div
             role="group"
             aria-label="外观模式"
-            className="shrink-0 inline-flex rounded-full p-0.5 border"
-            style={{ backgroundColor: 'var(--polaris-bg)', borderColor: 'var(--polaris-border)' }}
+            className="shrink-0 inline-flex rounded-full p-0.5"
+            style={{ backgroundColor: 'var(--polaris-segment-track-bg)' }}
           >
             {(
               [
@@ -702,8 +702,8 @@ export default function SettingsPanel() {
           <div
             role="group"
             aria-label="默认首页"
-            className="shrink-0 inline-flex rounded-full p-0.5 border"
-            style={{ backgroundColor: 'var(--polaris-bg)', borderColor: 'var(--polaris-border)' }}
+            className="shrink-0 inline-flex rounded-full p-0.5"
+            style={{ backgroundColor: 'var(--polaris-segment-track-bg)' }}
           >
             {(
               [
@@ -747,8 +747,8 @@ export default function SettingsPanel() {
           <div
             role="group"
             aria-label="应用平台"
-            className="shrink-0 inline-flex rounded-full p-0.5 border"
-            style={{ backgroundColor: 'var(--polaris-bg)', borderColor: 'var(--polaris-border)' }}
+            className="shrink-0 inline-flex rounded-full p-0.5"
+            style={{ backgroundColor: 'var(--polaris-segment-track-bg)' }}
           >
             {(
               [
@@ -1596,7 +1596,7 @@ export default function SettingsPanel() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[110] polaris-glass px-4 py-2 rounded-full text-xs font-medium border whitespace-nowrap"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[110] polaris-glass px-4 py-2 max-w-[calc(100vw-2rem)] rounded-2xl text-xs text-center leading-snug font-medium border"
           style={{ borderColor: 'var(--polaris-gold-border)', color: 'var(--polaris-text)' }}
         >
           {toastMsg}

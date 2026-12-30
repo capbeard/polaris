@@ -433,35 +433,41 @@ export default function FavoritesPanel() {
     });
   }, [favorites, isFavUpdatable, resolveAppEntryWithLive]);
 
-  const copyText = async (text: string, msg: string) => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
+  const copyText = useCallback(
+    async (text: string, msg: string) => {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+        }
+        triggerHaptic('light');
+        showToast(msg);
+      } catch {
+        showToast('已生成内容，请手动复制');
       }
-      triggerHaptic('light');
-      showToast(msg);
-    } catch {
-      showToast('已生成内容，请手动复制');
-    }
-  };
+    },
+    [showToast]
+  );
 
-  const handleToggleAppFav = (e: React.MouseEvent, app: AppEntry) => {
-    e.stopPropagation();
-    const saved = toggleFavorite({
-      type: 'app',
-      id: app.canonicalId,
-      canonicalId: app.canonicalId,
-      snapshot: buildAppFavoriteSnapshot(app)
-    });
-    if (saved === null) {
-      showToast('本地存储空间不足，可清理部分软件源后重试');
-      return;
-    }
-    setPopId(app.canonicalId);
-    triggerHaptic('light');
-    setTimeout(() => setPopId((prev) => (prev === app.canonicalId ? null : prev)), 260);
-    showToast(saved ? '已加入收藏夹' : '已取消收藏');
-  };
+  const handleToggleAppFav = useCallback(
+    (e: React.MouseEvent, app: AppEntry) => {
+      e.stopPropagation();
+      const saved = toggleFavorite({
+        type: 'app',
+        id: app.canonicalId,
+        canonicalId: app.canonicalId,
+        snapshot: buildAppFavoriteSnapshot(app)
+      });
+      if (saved === null) {
+        showToast('本地存储空间不足，可清理部分软件源后重试');
+        return;
+      }
+      setPopId(app.canonicalId);
+      triggerHaptic('light');
+      setTimeout(() => setPopId((prev) => (prev === app.canonicalId ? null : prev)), 260);
+      showToast(saved ? '已加入收藏夹' : '已取消收藏');
+    },
+    [showToast]
+  );
 
   const handleMarkAllInstalled = () => {
     const entries = updatableFavorites
@@ -510,7 +516,7 @@ export default function FavoritesPanel() {
           liveReleaseNotes={matchedLiveNotes}
           isPopping={popId === resolvedApp.canonicalId}
           onToggleFavorite={handleToggleAppFav}
-          onCopy={(text, msg) => void copyText(text, msg)}
+          onCopy={copyText}
           onToast={showToast}
         />
       );
@@ -624,7 +630,7 @@ export default function FavoritesPanel() {
         siteConfig={siteConfig}
         showPlatformBadge={hasMixedPlatforms}
         liveReleaseNotes={matchedLiveNotes}
-        onCopy={(text, msg) => void copyText(text, msg)}
+        onCopy={copyText}
         onToast={showToast}
       />
     );
@@ -674,7 +680,7 @@ export default function FavoritesPanel() {
           {/* 单行克制标题栏：左侧仅保留「收藏」，右侧保留「刷新」按钮（数量由下方「有新版本 · N」表达） */}
           <div className="flex items-center justify-between gap-2 px-0.5 pt-0.5">
             <h1
-              className="text-[17px] font-bold tracking-tight leading-none shrink-0"
+              className="text-[18px] font-bold tracking-tight leading-none shrink-0"
               style={{ color: 'var(--polaris-text)' }}
             >
               收藏
@@ -768,7 +774,7 @@ export default function FavoritesPanel() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[110] polaris-glass px-4 py-2 rounded-full text-xs font-medium border whitespace-nowrap"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[110] polaris-glass px-4 py-2 max-w-[calc(100vw-2rem)] rounded-2xl text-xs text-center leading-snug font-medium border"
           style={{ borderColor: 'var(--polaris-gold-border)', color: 'var(--polaris-text)' }}
         >
           {toastMsg}

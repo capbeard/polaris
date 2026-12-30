@@ -892,7 +892,7 @@ export default function GlobalSearchModal() {
                               liveReleaseNotes={matchedLiveNotes}
                               isPopping={popId === app.canonicalId}
                               onToggleFavorite={handleToggleFav}
-                              onCopy={(text, msg) => void copyText(text, msg)}
+                              onCopy={copyText}
                               onToast={setToastMsg}
                             />
                           );
@@ -944,7 +944,7 @@ export default function GlobalSearchModal() {
                             showPlatformBadge
                             isPopping={popId === app.canonicalId}
                             onToggleFavorite={handleToggleFav}
-                            onCopy={(text, msg) => void copyText(text, msg)}
+                            onCopy={copyText}
                             onToast={setToastMsg}
                           />
                         ))}
@@ -996,7 +996,7 @@ export default function GlobalSearchModal() {
                             showPlatformBadge
                             isPopping={popId === entry.app.canonicalId}
                             onToggleFavorite={handleToggleFav}
-                            onCopy={(text, msg) => void copyText(text, msg)}
+                            onCopy={copyText}
                             onToast={setToastMsg}
                           />
                         ))}
@@ -1160,7 +1160,7 @@ export default function GlobalSearchModal() {
                             isPopping={popId === hitApp.canonicalId}
                             onExpandInspect={hit.inspected ? undefined : () => handleInspectGhHit(hit)}
                             onToggleFavorite={handleToggleFav}
-                            onCopy={(text, msg) => void copyText(text, msg)}
+                            onCopy={copyText}
                             onToast={setToastMsg}
                           />
                         );
@@ -1216,7 +1216,7 @@ export default function GlobalSearchModal() {
         {toastMsg && (
           <div
             role="status"
-            className="fixed bottom-[calc(2rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[120] polaris-glass px-4 py-2 rounded-full text-xs font-medium border whitespace-nowrap"
+            className="fixed bottom-[calc(2rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[120] polaris-glass px-4 py-2 max-w-[calc(100vw-2rem)] rounded-2xl text-xs text-center leading-snug font-medium border"
             style={{
               borderColor: 'var(--polaris-gold-border)',
               color: 'var(--polaris-text)'

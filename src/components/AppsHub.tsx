@@ -320,17 +320,24 @@ export default function AppsHub() {
     disabled: refreshing
   });
 
-  const copyText = async (text: string, msg: string) => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
+  const copyText = useCallback(
+    async (text: string, msg: string) => {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+        }
+        triggerHaptic('light');
+        showToast(msg);
+      } catch {
+        showToast('已生成内容，请手动复制');
       }
-      triggerHaptic('light');
-      showToast(msg);
-    } catch {
-      showToast('已生成内容，请手动复制');
-    }
-  };
+    },
+    [showToast]
+  );
+
+  const handleClearPendingImport = useCallback(() => {
+    setPendingImport(null);
+  }, []);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<'all' | AppCategory, number> = {
@@ -414,23 +421,26 @@ export default function AppsHub() {
     return () => observer.disconnect();
   }, [loading, error, hasMoreApps]);
 
-  const handleToggleFav = (e: React.MouseEvent, app: AppEntry) => {
-    e.stopPropagation();
-    const saved = toggleFavorite({
-      type: 'app',
-      id: app.canonicalId,
-      canonicalId: app.canonicalId,
-      snapshot: buildAppFavoriteSnapshot(app)
-    });
-    if (saved === null) {
-      showToast('本地存储空间不足，可清理部分软件源后重试');
-      return;
-    }
-    triggerHaptic('light');
-    setPopId(app.canonicalId);
-    setTimeout(() => setPopId((prev) => (prev === app.canonicalId ? null : prev)), 260);
-    showToast(saved ? '已加入收藏夹（自动追踪新版）' : '已取消收藏');
-  };
+  const handleToggleFav = useCallback(
+    (e: React.MouseEvent, app: AppEntry) => {
+      e.stopPropagation();
+      const saved = toggleFavorite({
+        type: 'app',
+        id: app.canonicalId,
+        canonicalId: app.canonicalId,
+        snapshot: buildAppFavoriteSnapshot(app)
+      });
+      if (saved === null) {
+        showToast('本地存储空间不足，可清理部分软件源后重试');
+        return;
+      }
+      triggerHaptic('light');
+      setPopId(app.canonicalId);
+      setTimeout(() => setPopId((prev) => (prev === app.canonicalId ? null : prev)), 260);
+      showToast(saved ? '已加入收藏夹（自动追踪新版）' : '已取消收藏');
+    },
+    [showToast]
+  );
 
   const handleInspectGhHit = useCallback(
     (hit: GitHubRepoHit) => {
@@ -639,7 +649,7 @@ export default function AppsHub() {
                       isPopping={popId === hitApp.canonicalId}
                       onExpandInspect={hit.inspected ? undefined : () => handleInspectGhHit(hit)}
                       onToggleFavorite={handleToggleFav}
-                      onCopy={(text, msg) => void copyText(text, msg)}
+                      onCopy={copyText}
                       onToast={showToast}
                     />
                   );
@@ -902,7 +912,7 @@ export default function AppsHub() {
                     isPopping={popId === app.canonicalId}
                     initialExpanded={focusedApp?.canonicalId === app.canonicalId}
                     onToggleFavorite={handleToggleFav}
-                    onCopy={(text, msg) => void copyText(text, msg)}
+                    onCopy={copyText}
                     onToast={showToast}
                   />
                 ))}
@@ -942,9 +952,9 @@ export default function AppsHub() {
             customSources={customSources}
             favorites={favoritesList}
             pendingImport={pendingImport}
-            onClearPendingImport={() => setPendingImport(null)}
+            onClearPendingImport={handleClearPendingImport}
             onToggleFavorite={handleToggleFav}
-            onCopy={(text, msg) => void copyText(text, msg)}
+            onCopy={copyText}
             onToast={showToast}
           />
         </Suspense>

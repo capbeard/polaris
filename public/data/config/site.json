@@ -69,11 +69,11 @@
       "summary": "SideStore 官方维护的社区开源应用聚合源"
     },
     {
-      "id": "preset-feather-official",
-      "name": "Feather 官方开源源",
-      "url": "https://raw.githubusercontent.com/khcrysalis/Feather/refs/heads/main/app-repo.json",
+      "id": "preset-altstore-official",
+      "name": "AltStore 官方公开源",
+      "url": "https://apps.altstore.io",
       "platform": "ios",
-      "summary": "开源 iOS 签名工具 Feather 官方维护源"
+      "summary": "AltStore 官方发布的标杆应用源（Delta / Clip 等）"
     }
   ],
   "analytics": {
