@@ -1,12 +1,12 @@
 # STATE — Polaris 当前状态
 
-更新：2026-12-30（Muse · **Polaris v0.7.1**：Apple Wallet 风格横向 3D 软件源轮播与悬浮液态玻璃微条、深浅双色光学玻璃与浅色黑曜石镜面、自定义安装器 URL Scheme 模板、Gist 同步令牌自动复用提额、设置/收藏页与全站性能收口，分支 `main`）
+更新：2026-12-30（Muse · **Polaris v0.7.2**：软件源三横拖拽排序、「添加软件源」面板精简、设置页合并 GitHub 令牌、本地搜索英文单字母拼写容错、AltStore 直链修复与旧址无感迁移、严格源 404 纯净重试、简介标签前缀净化、原生端 Polaris 自身更新基线对齐，分支 `main`）
 
 - 仓库地址：https://github.com/capbeard/polaris
 - 生产域名：https://polaris.finn199502.workers.dev/（`wrangler.jsonc` 服务名 `polaris`，GitHub 唯一自动构建检查为 `Workers Builds: polaris`）
 - 旧域名 301 跳转桩：https://newworld.finn199502.workers.dev/（已断开 Git 自动部署，仅保留为 301 跳转桩：`ENABLE_LEGACY_REDIRECT=true` + `assets.run_worker_first=true`）
 - 个人自定义域名规划：`fnhubx.com` 留待终版定型后绑定，本轮不操作 DNS / Workers 路由。
-- 主分支：`main`（基于 `7c22cdb`）
+- 主分支：`main`（基于 `345e551`）
 - **产品形态**：纯净第三方应用目录，三底栏 **应用（`/`）/ 收藏（`/favorites`）/ 设置（`/settings`）**；对外 Slogan 统一为 **「Polaris — 开源应用与侧载雷达」**（英文副标 `Open-source app & sideload radar.`），首页顶栏保持极简 `[北极星图标] Polaris` 不加口号。
 - **历史 Release**：
   - `ipa-v0.1.0`：https://github.com/capbeard/polaris/releases/tag/ipa-v0.1.0
@@ -28,6 +28,7 @@
   - `ipa-v0.6.1`：https://github.com/capbeard/polaris/releases/tag/ipa-v0.6.1（Actions run `52460838474`）
   - `ipa-v0.7.0`：https://github.com/capbeard/polaris/releases/tag/ipa-v0.7.0（tag commit `1fc2e7e`，Actions run `52495601547`，IPA `2,026,353` 字节，`buildVersion` 25，`ipa-source` 同步 `18715ee`）
   - `ipa-v0.7.1`：https://github.com/capbeard/polaris/releases/tag/ipa-v0.7.1（tag commit `7c22cdb`，Actions run `52657940624`，IPA `2,032,607` 字节，`buildVersion` 26，`ipa-source` 同步 `2c513e4`）
+  - `ipa-v0.7.2`：https://github.com/capbeard/polaris/releases/tag/ipa-v0.7.2（tag commit `345e551`，Actions run `52677139939`，IPA `2,033,994` 字节，`buildVersion` 27，`ipa-source` 同步 `509f993`）
 - **现行下线项（v0.3.1 起）**：已彻底下线私服容器（Docker）、「今日种草」、全部 RSS/TG 信息流管线与 Telegram 推送残留；`run-all.mjs` 仅保留 `sync-ios.mjs` + `sync-android.mjs`。
 - **Polaris v0.3.3 变更摘要**：
   1. **iOS 搜索防放大 & GitHub 搜索净化**：全站 `<input>`/`<textarea>` 移动端字号设为 `text-[16px] lg:text-xs`，`AppLayout.astro` viewport 补 `maximum-scale=1, viewport-fit=cover`；GitHub 公开搜索容器加 `overflow-x-hidden`、标题 `break-all min-w-0`、卡片对齐 `AppCard`（补 Star 图标、作者头像、版本与 IPA/APK 徽章），缓存升至 `v2`，自动识别并折叠 `homebrew-*` / CLI / dotfiles 等非安装包噪音仓库。
@@ -124,7 +125,16 @@
   3. **自定义安装器 URL Scheme 模板**：「设置 → 默认签名工具」底部可配置自定义安装器名称与协议模板，兼容 Gonix 等第三方工具，自动出现在默认签名器选择与应用卡片菜单，随本地备份与云端同步保存迁移。
   4. **Gist 同步令牌自动复用提额**：开启 GitHub Gist 云端同步后，应用更新核对与 GitHub 搜索自动复用同步令牌享每小时 5,000 次配额，无需进阶设置重复填写；支持单独只读令牌覆盖，断开同步状态即时刷新。
   5. **设置/收藏页与全站性能收口**：桌面宽屏收藏页「有新版本」双列卡片布局互不撑高；移除本地更新弹窗通知仅保留 6 天重签提醒；补齐设置页顶部标题，镜像下载加速升级标准滑动开关，减少卡片近期时间暖色干扰，优化小屏添加软件源表单对齐。
-- **下一步**：Polaris v0.7.1 已正式发布并同步 `ipa-source` 与独立 AltStore Classic 源；自定义域名 `fnhubx.com` 留待定版后绑定。
+- **Polaris v0.7.2 变更摘要（软件源拖拽排序 + 添加面板精简 + 令牌入口合并 + 搜索容错与源兼容修复）**：
+  1. **软件源三横拖拽排序**：订阅两个及以上软件源时，轮播下方更多菜单「调整顺序」打开半屏抽屉，按住右侧三横手柄拖拽排序，顺序随本地备份与云端同步持久保存。
+  2. **「添加软件源」面板精简**：输入框置顶为第一视觉焦点，空栏按钮显示「粘贴并添加」、键入链接切换为「添加」；推荐公开源取消复选框多步勾选，单点胶囊一键添加并解析。
+  3. **设置页合并 GitHub 令牌**：云端同步与独立进阶令牌入口合并为「云端同步与 GitHub 令牌」，开启云端同步默认自动复用提额配额；仅需只读提额可在抽屉底部折叠区单独配置，既有配置无缝保留。
+  4. **本地搜索英文单字母拼写容错**：搜索英文应用名允许单字母拼写误差，精确命中与同义词联想仍优先排序。
+  5. **AltStore 直链修复与旧址无感迁移**：修正 AltStore 官方公开源直链，升级后老用户旧地址自动迁移至新直链并去重，无需手动删源重添。
+  6. **严格源 404 纯净重试**：部分软件源强制刷新携带防缓存参数返回错误时，自动回退纯净地址重试一次，提升拉取成功率。
+  7. **简介标签前缀净化**：自动去除外部软件源简介开头的搬运分类标签前缀；收藏页合并展示优先保留开源库干净简介。
+  8. **原生端 Polaris 自身更新基线对齐**：iOS 收藏页中 Polaris 自身更新追踪基线与真机安装版本严格对齐，与设置页「检查更新」一致。
+- **下一步**：Polaris v0.7.2 已正式发布并同步 `ipa-source` 与独立 AltStore Classic 源；启动 `v0.8.0` 规划；自定义域名 `fnhubx.com` 留待定版后绑定。
 - **低优备忘与明确不做**：
   1. **可选极客扩展（低优）**：视需要评估将 GitHub 搜索收藏项纳入本地通知检查；在「备份与恢复」中提供次级「导出为 AltSource JSON」。
   2. **明确不做**：不做自定义源横滑胶囊长按拖拽排序（iOS 手势冲突高、频次低）；不做面向普通用户的“收藏夹一键生成订阅源”主功能（零后端无公网托管 URL）。
