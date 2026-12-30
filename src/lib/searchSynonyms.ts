@@ -83,6 +83,58 @@ const CLUSTER_PRIMARY_ENGLISH_TERMS: readonly string[] = [
 
 const CJK_RE = /[\u3400-\u9fff]/;
 const ASCII_ALNUM_RE = /^[a-z0-9][a-z0-9.+-]*$/;
+const ASCII_FUZZY_QUERY_RE = /^[a-z0-9][a-z0-9.+_-]*$/;
+
+/** Zero-dependency check whether Levenshtein edit distance between two strings is <= 1. */
+function isEditDistanceAtMostOne(a: string, b: string): boolean {
+  if (a === b) return true;
+  const lenDiff = Math.abs(a.length - b.length);
+  if (lenDiff > 1) return false;
+  if (lenDiff === 0) {
+    let diffs = 0;
+    for (let i = 0; i < a.length; i += 1) {
+      if (a[i] !== b[i]) {
+        diffs += 1;
+        if (diffs > 1) return false;
+      }
+    }
+    return true;
+  }
+  const shorter = a.length < b.length ? a : b;
+  const longer = a.length < b.length ? b : a;
+  let i = 0;
+  let j = 0;
+  let skipped = false;
+  while (i < shorter.length && j < longer.length) {
+    if (shorter[i] === longer[j]) {
+      i += 1;
+      j += 1;
+    } else {
+      if (skipped) return false;
+      skipped = true;
+      j += 1;
+    }
+  }
+  return true;
+}
+
+function matchesAsciiTypoTolerance(name: string, query: string): boolean {
+  if (query.length < 4 || CJK_RE.test(query) || !ASCII_FUZZY_QUERY_RE.test(query)) {
+    return false;
+  }
+  const trimmedName = name.trim();
+  if (!trimmedName) return false;
+  if (trimmedName.length >= 4 && isEditDistanceAtMostOne(query, trimmedName)) {
+    return true;
+  }
+  const tokens = trimmedName.split(/[\s_-]+/);
+  for (const token of tokens) {
+    if (token.length >= 4 && isEditDistanceAtMostOne(query, token)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -218,21 +270,28 @@ export function scoreLocalAppMatch(
   if (summary.includes(q) || extra.includes(q)) return 300;
 
   // Synonym-expanded hits (strictly <= 120)
-  if (expanded.synonyms.length === 0) return 0;
-
-  let bestSynonymScore = 0;
-  for (const syn of expanded.synonyms) {
-    if (fieldMatchesTerm(name, syn)) {
-      return 120;
+  if (expanded.synonyms.length > 0) {
+    let bestSynonymScore = 0;
+    for (const syn of expanded.synonyms) {
+      if (fieldMatchesTerm(name, syn)) {
+        return 120;
+      }
+      if (bestSynonymScore < 90 && (fieldMatchesTerm(author, syn) || fieldMatchesTerm(bundleId, syn))) {
+        bestSynonymScore = 90;
+      } else if (
+        bestSynonymScore < 60 &&
+        (fieldMatchesTerm(summary, syn) || fieldMatchesTerm(extra, syn))
+      ) {
+        bestSynonymScore = 60;
+      }
     }
-    if (bestSynonymScore < 90 && (fieldMatchesTerm(author, syn) || fieldMatchesTerm(bundleId, syn))) {
-      bestSynonymScore = 90;
-    } else if (
-      bestSynonymScore < 60 &&
-      (fieldMatchesTerm(summary, syn) || fieldMatchesTerm(extra, syn))
-    ) {
-      bestSynonymScore = 60;
-    }
+    if (bestSynonymScore > 0) return bestSynonymScore;
   }
-  return bestSynonymScore;
+
+  // Low-weight fallback: 1-character typo tolerance on English app name (strictly < synonym scores)
+  if (matchesAsciiTypoTolerance(name, q)) {
+    return 30;
+  }
+
+  return 0;
 }

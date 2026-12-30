@@ -2422,3 +2422,77 @@ describe('18. v0.7.1 真机收口：简介前缀剥离、防缓存 404 纯净重
     }
   });
 });
+
+describe('19. v0.7.2 封板收尾：旧 AltStore 源无感迁移去重与英文名 1 字符拼写容错', () => {
+  it('getCustomSources 静默迁移旧 apps.altstore.io 变体并按同平台先出现优先去重回写', () => {
+    const legacyRows = [
+      {
+        id: 'src-old-1',
+        name: 'AltStore 官方公开源',
+        url: 'http://APPS.ALTSTORE.IO/',
+        kind: 'altsource',
+        platform: 'ios',
+        addedAt: '2026-12-20T00:00:00.000Z'
+      },
+      {
+        id: 'src-new-dup',
+        name: 'AltStore 新直链重复项',
+        url: 'https://cdn.altstore.io/file/altstore/apps.json',
+        kind: 'altsource',
+        platform: 'ios',
+        addedAt: '2026-12-29T00:00:00.000Z'
+      },
+      {
+        id: 'src-other',
+        name: 'SideStore 社区源',
+        url: 'https://community-apps.sidestore.io/sidecommunity.json',
+        kind: 'altsource',
+        platform: 'ios',
+        addedAt: '2026-12-21T00:00:00.000Z'
+      }
+    ];
+    memLocal.setItem(STORAGE_KEYS.customSources, JSON.stringify(legacyRows));
+
+    const migrated = getCustomSources();
+    assert.equal(migrated.length, 2);
+    assert.equal(migrated[0].id, 'src-old-1');
+    assert.equal(migrated[0].url, 'https://cdn.altstore.io/file/altstore/apps.json');
+    assert.equal(migrated[1].id, 'src-other');
+
+    // 验证已静默回写 localStorage
+    const persisted = JSON.parse(memLocal.getItem(STORAGE_KEYS.customSources) || '[]');
+    assert.equal(persisted.length, 2);
+    assert.equal(persisted[0].url, 'https://cdn.altstore.io/file/altstore/apps.json');
+  });
+
+  it('scoreLocalAppMatch 对长度>=4纯英文词提供 1 字符拼写容错，不误命差 2 字符词且分值严格低于精确与同义词匹配', () => {
+    const getipa = { name: 'Getipa', summary: '开源 IPA 聚合工具' };
+    const sidestore = { name: 'SideStore', summary: '免电脑自签工具' };
+    const multiWord = { name: 'Live-Container Pro', summary: 'iOS 多开容器' };
+
+    const typoGetipa = scoreLocalAppMatch(getipa, expandQuerySynonyms('gitipa'));
+    const exactGetipa = scoreLocalAppMatch(getipa, expandQuerySynonyms('getipa'));
+    assert.ok(typoGetipa > 0, 'gitipa should fuzzy-match Getipa');
+    assert.ok(typoGetipa < 60, 'fuzzy score should stay strictly below synonym scores');
+    assert.ok(typoGetipa < exactGetipa, 'fuzzy score must be strictly below exact match');
+
+    const prefixSidestore = scoreLocalAppMatch(sidestore, expandQuerySynonyms('sidestor'));
+    const typoSidestore = scoreLocalAppMatch(sidestore, expandQuerySynonyms('sidestorr'));
+    const synSidestore = scoreLocalAppMatch(sidestore, expandQuerySynonyms('侧载'));
+    assert.ok(prefixSidestore > 0, 'sidestor should match SideStore');
+    assert.ok(typoSidestore > 0, 'sidestorr should fuzzy-match SideStore');
+    assert.ok(typoSidestore < synSidestore, 'fuzzy score must be strictly below synonym match');
+
+    // 按连字符/空格拆词的英文片段也可容错命中
+    const typoToken = scoreLocalAppMatch(multiWord, expandQuerySynonyms('containar'));
+    assert.ok(typoToken > 0, 'containar should fuzzy-match Container token');
+
+    // 差 2 个字符及以上不命中
+    assert.equal(scoreLocalAppMatch(getipa, expandQuerySynonyms('gotepa')), 0);
+    assert.equal(scoreLocalAppMatch(sidestore, expandQuerySynonyms('sydestorr')), 0);
+
+    // 长度不足 4 或含中文不触发英文拼写容错
+    assert.equal(scoreLocalAppMatch({ name: 'VLC' }, expandQuerySynonyms('vlk')), 0);
+    assert.equal(scoreLocalAppMatch(getipa, expandQuerySynonyms('极速播放器')), 0);
+  });
+});

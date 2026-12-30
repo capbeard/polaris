@@ -1216,11 +1216,15 @@ function isTelegramUrl(rawUrl: string): boolean {
   }
 }
 
+const LEGACY_ALTSTORE_SOURCE_RE = /^https?:\/\/apps\.altstore\.io\/?$/i;
+const ALTSTORE_OFFICIAL_CDN_URL = 'https://cdn.altstore.io/file/altstore/apps.json';
+
 function normalizeCustomSource(raw: unknown): CustomSource | null {
   if (!raw || typeof raw !== 'object') return null;
   const s = raw as Record<string, unknown>;
   if (s.kind === 'telegram') return null;
-  const url = typeof s.url === 'string' ? s.url.trim() : '';
+  const rawUrl = typeof s.url === 'string' ? s.url.trim() : '';
+  const url = LEGACY_ALTSTORE_SOURCE_RE.test(rawUrl) ? ALTSTORE_OFFICIAL_CDN_URL : rawUrl;
   if (!isSafeSourceUrl(url) || isTelegramUrl(url)) return null;
 
   const detected = detectCustomSourceKind(url);
@@ -1257,17 +1261,35 @@ export function getCustomSources(): CustomSource[] {
   ensureMigrated();
   const storedV3 = readJson<unknown>(STORAGE_KEYS.customSources, []);
   const raw = Array.isArray(storedV3) ? storedV3 : [];
-  const cleaned = raw
+  const normalized = raw
     .map(normalizeCustomSource)
     .filter((item): item is CustomSource => item !== null && !isTelegramUrl(item.url));
-  // Proactively purge any legacy Telegram channel entries saved in localStorage
+  const seenPlatformUrl = new Set<string>();
+  const cleaned: CustomSource[] = [];
+  let deduped = false;
+  for (const item of normalized) {
+    const key = `${item.platform || 'ios'}::${item.url}`;
+    if (seenPlatformUrl.has(key)) {
+      deduped = true;
+      continue;
+    }
+    seenPlatformUrl.add(key);
+    cleaned.push(item);
+  }
+  // Proactively persist legacy Telegram purge, AltStore URL migration, or duplicate cleanup
   if (isBrowser() && Array.isArray(storedV3)) {
-    const hasLegacyTg = storedV3.some((entry) => {
-      if (!entry || typeof entry !== 'object') return false;
-      const obj = entry as Record<string, unknown>;
-      return obj.kind === 'telegram' || (typeof obj.url === 'string' && isTelegramUrl(obj.url));
-    });
-    if (hasLegacyTg) {
+    const needsPersist =
+      deduped ||
+      storedV3.some((entry) => {
+        if (!entry || typeof entry !== 'object') return false;
+        const obj = entry as Record<string, unknown>;
+        return (
+          obj.kind === 'telegram' ||
+          (typeof obj.url === 'string' &&
+            (isTelegramUrl(obj.url) || LEGACY_ALTSTORE_SOURCE_RE.test(obj.url.trim())))
+        );
+      });
+    if (needsPersist) {
       try {
         window.localStorage.setItem(STORAGE_KEYS.customSources, JSON.stringify(cleaned));
       } catch {
