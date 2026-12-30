@@ -165,10 +165,18 @@ const {
   clearDataMemoryCache,
   fetchIosApps,
   fetchJsonWithTimeout,
+  getLocalizedCollectionText,
+  orderCollectionsForLocale,
   resolveCollectionApps,
   sortAppsByDownloads,
   sortAppsByRadar
 } = await import('@/lib/data');
+const {
+  LOCALE_CHANGE_EVENT,
+  LOCALE_MESSAGES,
+  resolveLocale,
+  t
+} = await import('@/lib/i18n');
 const {
   FRESH_FAVORITE_CALIBRATION_WINDOW_MS,
   STORAGE_KEYS,
@@ -2747,5 +2755,233 @@ describe('20. v0.8.0 第一批：Radar v2、downloads 排序、场景专题、Gi
       settingsSrc.includes('https://github.com/settings/tokens/new?description=Polaris&default_expires_at=none'),
       'SettingsPanel read-only token URL must include default_expires_at=none'
     );
+  });
+});
+
+describe('21. v0.8.0 第二批：零依赖中英双语底座、专题排序、双语日志截取与阴影裁切回归', () => {
+  it('resolveLocale 自动识别 zh* 系统语言并统一回退 en，显式偏好优先级最高', () => {
+    assert.equal(resolveLocale('zh-CN', 'en-US'), 'zh-CN');
+    assert.equal(resolveLocale('en', 'zh-CN'), 'en');
+    assert.equal(resolveLocale('auto', 'zh-CN'), 'zh-CN');
+    assert.equal(resolveLocale('auto', 'zh-Hans-CN'), 'zh-CN');
+    assert.equal(resolveLocale('auto', 'zh-TW'), 'zh-CN');
+    assert.equal(resolveLocale('auto', 'zh-HK'), 'zh-CN');
+    assert.equal(resolveLocale('auto', 'zh'), 'zh-CN');
+    assert.equal(resolveLocale('auto', ['zh-SG', 'en-US']), 'zh-CN');
+    assert.equal(resolveLocale('auto', 'en-US'), 'en');
+    assert.equal(resolveLocale('auto', 'en-GB'), 'en');
+    assert.equal(resolveLocale('auto', 'ja-JP'), 'en');
+    assert.equal(resolveLocale('auto', 'fr-FR'), 'en');
+    assert.equal(resolveLocale('auto', ''), 'en');
+    assert.equal(resolveLocale('auto', null), 'en');
+    assert.equal(resolveLocale(undefined, 'de-DE'), 'en');
+  });
+
+  it('t() 占位符插值与中英文相对时间格式准确无误', () => {
+    assert.equal(t('apps.statsCount', { count: 42 }, 'zh-CN'), '共 42 款');
+    assert.equal(t('apps.statsCount', { count: 42 }, 'en'), '42 apps');
+    assert.equal(
+      t('card.newVersionBanner', { from: 'v1.0', to: 'v1.1' }, 'zh-CN'),
+      '有新版本 v1.0 → v1.1'
+    );
+    assert.equal(
+      t('card.newVersionBanner', { from: 'v1.0', to: 'v1.1' }, 'en'),
+      'Update v1.0 → v1.1'
+    );
+    // 未提供变量的占位符保持原样不崩溃
+    assert.equal(t('apps.statsCount', {}, 'en'), '{count} apps');
+
+    const now = Date.now();
+    assert.equal(formatRelativeTime(new Date(now - 10_000).toISOString(), 'zh-CN'), '刚刚');
+    assert.equal(formatRelativeTime(new Date(now - 10_000).toISOString(), 'en'), 'Just now');
+    assert.equal(formatRelativeTime(new Date(now - 5 * 60_000).toISOString(), 'zh-CN'), '5 分钟前');
+    assert.equal(formatRelativeTime(new Date(now - 5 * 60_000).toISOString(), 'en'), '5m ago');
+    assert.equal(formatRelativeTime(new Date(now - 2 * 3600_000).toISOString(), 'zh-CN'), '2 小时前');
+    assert.equal(formatRelativeTime(new Date(now - 2 * 3600_000).toISOString(), 'en'), '2h ago');
+    assert.equal(formatRelativeTime(new Date(now - 26 * 3600_000).toISOString(), 'zh-CN'), '昨天');
+    assert.equal(formatRelativeTime(new Date(now - 26 * 3600_000).toISOString(), 'en'), 'Yesterday');
+    assert.equal(formatRelativeTime(new Date(now - 5 * 86400_000).toISOString(), 'zh-CN'), '5 天前');
+    assert.equal(formatRelativeTime(new Date(now - 5 * 86400_000).toISOString(), 'en'), '5d ago');
+  });
+
+  it('zh-CN 与 en 双语字典 key 完全对齐、无缺漏且插值占位符一致', () => {
+    const zhKeys = Object.keys(LOCALE_MESSAGES['zh-CN']).sort();
+    const enKeys = Object.keys(LOCALE_MESSAGES.en).sort();
+    assert.deepEqual(enKeys, zhKeys, 'zh-CN and en dictionaries must have identical key sets');
+
+    const extractPlaceholders = (str) =>
+      Array.from(new Set((str.match(/\{[A-Za-z0-9_]+\}/g) || []))).sort();
+
+    for (const key of zhKeys) {
+      const zhVal = LOCALE_MESSAGES['zh-CN'][key];
+      const enVal = LOCALE_MESSAGES.en[key];
+      assert.equal(typeof zhVal, 'string', `zh-CN.${key} must be string`);
+      assert.equal(typeof enVal, 'string', `en.${key} must be string`);
+      assert.ok(zhVal.length > 0, `zh-CN.${key} must not be empty`);
+      if (key !== 'sources.communitySuffix') {
+        assert.ok(enVal.length > 0, `en.${key} must not be empty`);
+      }
+      assert.deepEqual(
+        extractPlaceholders(enVal),
+        extractPlaceholders(zhVal),
+        `placeholder mismatch for key "${key}"`
+      );
+    }
+  });
+
+  it('场景专题按语言自适应排序并复用 titleEn / subtitleEn', () => {
+    const colsJson = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, 'public/data/config/collections.json'), 'utf8')
+    );
+    const zhIos = orderCollectionsForLocale(colsJson.ios, 'zh-CN');
+    assert.equal(zhIos[0].id, 'cn-popular');
+    assert.equal(zhIos[1].id, 'sideload-essentials');
+    assert.equal(getLocalizedCollectionText(zhIos[0], 'zh-CN').title, '中文圈热门');
+
+    const enIos = orderCollectionsForLocale(colsJson.ios, 'en');
+    assert.equal(enIos[0].id, 'sideload-essentials');
+    assert.equal(enIos[enIos.length - 1].id, 'cn-popular');
+    assert.equal(enIos.length, colsJson.ios.length);
+    assert.equal(getLocalizedCollectionText(enIos[0], 'en').title, 'Sideload Essentials');
+    assert.equal(
+      getLocalizedCollectionText(enIos[enIos.length - 1], 'en').title,
+      'Chinese Community Picks'
+    );
+    assert.ok(getLocalizedCollectionText(enIos[0], 'en').subtitle.includes('On-device signing'));
+
+    // Android 列表在英文态保持原序不乱排
+    const enAndroid = orderCollectionsForLocale(colsJson.android, 'en');
+    assert.deepEqual(
+      enAndroid.map((c) => c.id),
+      colsJson.android.map((c) => c.id)
+    );
+  });
+
+  it('UserPrefs.language 持久化、派发实时切换事件、兼容旧备份且支持 Gist 合并', () => {
+    assert.equal(getDefaultPrefs().language, 'auto');
+    assert.equal(getPrefs().language, 'auto');
+
+    let firedLocale = null;
+    const onLocale = (ev) => {
+      firedLocale = ev.detail?.locale ?? null;
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, onLocale);
+    try {
+      savePrefs({ language: 'en' });
+      assert.equal(getPrefs().language, 'en');
+      assert.equal(firedLocale, 'en');
+
+      // 导出 v4 备份保留 language 字段
+      const exported = exportBackupJson();
+      assert.equal(exported.prefs.language, 'en');
+
+      // 旧备份缺失 language 字段时，导入不破坏当前偏好且不报错
+      const legacyBackup = JSON.stringify({
+        version: 3,
+        exportedAt: '2026-01-01T00:00:00.000Z',
+        prefs: { theme: 'dark', platform: 'ios' },
+        favorites: [],
+        customSources: []
+      });
+      const legacyRes = importBackupJson(legacyBackup);
+      assert.equal(legacyRes.ok, true);
+      assert.equal(getPrefs().language, 'en');
+
+      // 清理后导入旧备份默认回退为 'auto'
+      memLocal.clear();
+      const freshLegacyRes = importBackupJson(legacyBackup);
+      assert.equal(freshLegacyRes.ok, true);
+      assert.equal(getPrefs().language, 'auto');
+
+      // 导入带 language 的新备份正确恢复
+      const restoreRes = importBackupJson(JSON.stringify(exported));
+      assert.equal(restoreRes.ok, true);
+      assert.equal(getPrefs().language, 'en');
+
+      // Gist 同步合并：本机默认 auto 时采纳远端非默认语言，本机已自定义时保留本机
+      const mergedAdoptRemote = mergeSyncPayloads(
+        { version: 4, prefs: { theme: 'system', language: 'auto', platform: 'ios' }, favorites: [], customSources: [] },
+        { version: 4, prefs: { theme: 'system', language: 'en', platform: 'ios' }, favorites: [], customSources: [] }
+      );
+      assert.equal(mergedAdoptRemote.prefs.language, 'en');
+
+      const mergedKeepLocal = mergeSyncPayloads(
+        { version: 4, prefs: { theme: 'system', language: 'zh-CN', platform: 'ios' }, favorites: [], customSources: [] },
+        { version: 4, prefs: { theme: 'system', language: 'en', platform: 'ios' }, favorites: [], customSources: [] }
+      );
+      assert.equal(mergedKeepLocal.prefs.language, 'zh-CN');
+
+      // 脏 language 值在 sanitizeSyncPayload 中安全回退为 'auto'
+      const sanitizedBad = sanitizeSyncPayload({
+        version: 4,
+        prefs: { theme: 'dark', language: 'ar-SA', platform: 'ios' },
+        favorites: [],
+        customSources: []
+      });
+      assert.equal(sanitizedBad.prefs.language, 'auto');
+    } finally {
+      window.removeEventListener(LOCALE_CHANGE_EVENT, onLocale);
+    }
+  });
+
+  it('pickPreferredReleaseNotes 与 parseGitHubAlertMarker 按中英文界面优先截取对应双语段落', () => {
+    const bilingualBracketNotes = [
+      '[EN]',
+      '- Added native bilingual interface with instant switching.',
+      '- Fixed 3D card deck bottom shadow clipping on light mode.',
+      '',
+      '[CN]',
+      '- 新增中英双语界面并支持零刷新实时切换。',
+      '- 修复浅色模式下软件源立体轮播主卡底部阴影硬裁切问题。'
+    ].join('\n');
+
+    const pickedEn = pickPreferredReleaseNotes(bilingualBracketNotes, 'en');
+    assert.ok(pickedEn.includes('Added native bilingual interface'));
+    assert.equal(pickedEn.includes('新增中英双语界面'), false);
+
+    const pickedZh = pickPreferredReleaseNotes(bilingualBracketNotes, 'zh-CN');
+    assert.ok(pickedZh.includes('新增中英双语界面'));
+    assert.equal(pickedZh.includes('Added native bilingual interface'), false);
+
+    const hrSplitNotes = [
+      '本次更新修复了若干弱网超时问题，并优化了本地收藏缓存读取速度与稳定性。',
+      '---',
+      'This release fixes several network timeout edge cases and improves local cache loading speed.'
+    ].join('\n');
+
+    assert.ok(pickPreferredReleaseNotes(hrSplitNotes, 'en').includes('network timeout edge cases'));
+    assert.equal(pickPreferredReleaseNotes(hrSplitNotes, 'en').includes('本次更新修复'), false);
+    assert.ok(pickPreferredReleaseNotes(hrSplitNotes, 'zh-CN').includes('本次更新修复'));
+
+    assert.equal(parseGitHubAlertMarker('[!TIP] Try this', 'en')?.label, 'Tip');
+    assert.equal(parseGitHubAlertMarker('[!WARNING] Careful', 'en')?.label, 'Warning');
+    assert.equal(parseGitHubAlertMarker('[!TIP] 试试看', 'zh-CN')?.label, '提示');
+  });
+
+  it('软件源 3D 轮播主卡底部阴影裁切修复与严禁卡片 backdrop-filter 红线校验', () => {
+    const sourcesSrc = fs.readFileSync(
+      path.join(ROOT_DIR, 'src/components/apps/CustomSourcesPanel.tsx'),
+      'utf8'
+    );
+    assert.ok(
+      sourcesSrc.includes('relative w-full overflow-x-clip pt-1.5 pb-4 -mb-2.5'),
+      '3D carousel wrapper must use overflow-x-clip instead of overflow-hidden'
+    );
+    assert.ok(
+      sourcesSrc.includes('relative z-10 flex items-center justify-between gap-2 px-0.5'),
+      'Carousel control row must have relative z-10'
+    );
+
+    const cssSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/styles/global.css'), 'utf8');
+    assert.ok(
+      cssSrc.includes(
+        'inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(0, 0, 0, 0.34), 0 18px 36px rgba(17, 19, 24, 0.28), 0 6px 14px rgba(17, 19, 24, 0.16)'
+      ),
+      'Light mode hero card shadow must use softened shadow value'
+    );
+    const heroCardRule = cssSrc.match(/\.polaris-source-hero-card\s*\{[^}]*\}/)?.[0] || '';
+    const polarisCardRule = cssSrc.match(/\.polaris-card\s*\{[^}]*\}/)?.[0] || '';
+    assert.equal(/backdrop-filter/i.test(heroCardRule), false);
+    assert.equal(/backdrop-filter/i.test(polarisCardRule), false);
   });
 });

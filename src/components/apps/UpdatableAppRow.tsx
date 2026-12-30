@@ -20,6 +20,7 @@ import {
   type HistoryReleaseItem
 } from '@/lib/githubReleases';
 import { getAvatarInitial } from '@/lib/format';
+import { useLocale } from '@/lib/i18n';
 import {
   applyMirrorUrl,
   formatVersionBadge,
@@ -90,6 +91,7 @@ export default function UpdatableAppRow({
   onCopy,
   onToast
 }: Props) {
+  const { locale, t } = useLocale();
   const [expanded, setExpanded] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
   const [lazyNotesEntry, setLazyNotesEntry] = useState<{ key: string; text: string } | null>(
@@ -98,7 +100,7 @@ export default function UpdatableAppRow({
   const [notesStatus, setNotesStatus] = useState<'idle' | 'loading' | 'success' | 'empty' | 'error'>(
     () => (liveReleaseNotes || app.releaseNotes ? 'success' : 'idle')
   );
-  const [notesErrorMsg, setNotesErrorMsg] = useState<string>('更新说明加载失败');
+  const [notesErrorMsg, setNotesErrorMsg] = useState<string>('');
   const [notesRetryCount, setNotesRetryCount] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -194,7 +196,7 @@ export default function UpdatableAppRow({
 
       if (app.hasReleaseNotes) {
         setNotesStatus('loading');
-        setNotesErrorMsg('更新说明加载失败');
+        setNotesErrorMsg('');
         const idxRes = await fetchReleaseNotesWithStatus(app.platform, app.canonicalId);
         if (!active) return;
         if (idxRes.status === 'success') {
@@ -232,7 +234,7 @@ export default function UpdatableAppRow({
 
       if (stableRepoKey) {
         setNotesStatus('loading');
-        setNotesErrorMsg('更新说明加载失败');
+        setNotesErrorMsg('');
         const ghRes = await fetchLatestGitHubReleaseBody(stableRepoKey, {
           bypassCache: bypass,
           releaseTag: stableReleaseTag
@@ -305,8 +307,8 @@ export default function UpdatableAppRow({
   const mirroredAction = actionBaseUrl ? applyMirrorUrl(actionBaseUrl, prefs, siteConfig) : null;
   const copyTargetUrl = mirroredAction?.url || fallbackPageUrl;
 
-  const availableSigners = getAvailableSigners(prefs.customSigner);
-  const activeSigner = getSignerById(getLastUsedSigner(prefs), prefs.customSigner);
+  const availableSigners = getAvailableSigners(prefs.customSigner, locale);
+  const activeSigner = getSignerById(getLastUsedSigner(prefs), prefs.customSigner, locale);
   const ipaFileName =
     isIosIpa && mirroredAction
       ? extractFileNameFromUrl(mirroredAction.originalUrl, app.name, '.ipa')
@@ -325,7 +327,7 @@ export default function UpdatableAppRow({
   const sizeText = formatCompactSize(primary?.sizeBytes);
   const releaseDateSource =
     app.versionDate || app.updatedAt || primary?.releasedAt || primary?.lastCheckedAt;
-  const relTime = formatShortDate(releaseDateSource);
+  const relTime = formatShortDate(releaseDateSource, locale);
 
   const handleRecordDownload = useCallback(
     (skipHaptic = false) => {
@@ -339,10 +341,10 @@ export default function UpdatableAppRow({
         snapshot: buildAppFavoriteSnapshot(app)
       });
       if (onToast && mirroredAction?.mirrored) {
-        onToast(`已通过 ${mirroredAction.mirrorLabel} 打开`);
+        onToast(t('card.openedViaMirror', { mirror: mirroredAction.mirrorLabel }));
       }
     },
-    [actionBaseUrl, app, isDirectPackage, mirroredAction, onToast, rawVersion]
+    [actionBaseUrl, app, isDirectPackage, mirroredAction, onToast, rawVersion, t]
   );
 
   const launchSigner = (signerId: IosSignerId, customIpaUrl?: string, customFileName?: string) => {
@@ -478,7 +480,7 @@ export default function UpdatableAppRow({
                   <Pin
                     size={11}
                     fill="currentColor"
-                    aria-label="已置顶"
+                    aria-label={t('card.pinned')}
                     className="shrink-0"
                     style={{ color: 'var(--polaris-gold)' }}
                   />
@@ -524,7 +526,7 @@ export default function UpdatableAppRow({
                       color: 'var(--polaris-amber)'
                     }}
                   >
-                    测试版
+                    {t('card.prerelease')}
                   </span>
                 )}
                 {relTime && <span className="truncate">· {relTime}</span>}
@@ -533,7 +535,7 @@ export default function UpdatableAppRow({
                     className="shrink-0 text-[10.5px] font-medium"
                     style={{ color: 'var(--polaris-amber)' }}
                   >
-                    · 需前往发布页
+                    {t('card.needReleasePage')}
                   </span>
                 )}
               </div>
@@ -548,7 +550,10 @@ export default function UpdatableAppRow({
               {isIosIpa && signerHref ? (
                 <a
                   href={signerHref}
-                  title={`用 ${activeSigner.name} 打开新版 (${versionText})`}
+                  title={t('card.updateOpenSignerTitle', {
+                    signer: activeSigner.name,
+                    version: versionText
+                  })}
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -556,40 +561,40 @@ export default function UpdatableAppRow({
                   }}
                   className="inline-flex items-center pl-3 pr-2 text-xs font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
                 >
-                  <span>更新</span>
+                  <span>{t('card.update')}</span>
                 </a>
               ) : isAndroidApk && mirroredAction ? (
                 <a
                   href={mirroredAction.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title={`下载新版 APK (${versionText})`}
+                  title={t('card.updateDownloadApkTitle', { version: versionText })}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleRecordDownload();
                   }}
                   className="inline-flex items-center pl-3 pr-2 text-xs font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
                 >
-                  <span>更新</span>
+                  <span>{t('card.update')}</span>
                 </a>
               ) : (
                 <a
                   href={mirroredAction?.url || fallbackPageUrl || '#'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="未检测到直装包链接，前往官方发布页下载"
+                  title={t('card.updateFallbackTitle')}
                   onClick={(e) => e.stopPropagation()}
                   className="inline-flex items-center gap-1 pl-2.5 pr-1.5 text-[11px] font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
                 >
-                  <span>发布页</span>
+                  <span>{t('card.releasePage')}</span>
                   <ExternalLink size={10} strokeWidth={1.75} />
                 </a>
               )}
               <button
                 type="button"
-                aria-label={`展开 ${app.name} 更新选项`}
+                aria-label={t('card.updateMenuAria', { name: app.name })}
                 aria-expanded={menuOpen}
-                title="切换安装器、直接下载或复制链接"
+                title={t('card.updateMenuTitle')}
                 onClick={handleToggleMenu}
                 className="inline-flex items-center justify-center px-1.5 border-l transition-opacity hover:opacity-85"
                 style={{ borderColor: 'var(--polaris-amber-divider)' }}
@@ -620,7 +625,9 @@ export default function UpdatableAppRow({
                     className="min-w-0 truncate text-[11px] polaris-num"
                     style={{ color: 'var(--polaris-muted)' }}
                   >
-                    {trackedVerText ? `已追踪 ${trackedVerText}` : '追踪中'}
+                    {trackedVerText
+                      ? t('card.trackedVersion', { version: trackedVerText })
+                      : t('card.tracking')}
                     {sizeText ? ` · ${sizeText}` : ''}
                   </span>
                   {rawVersion && (
@@ -630,11 +637,11 @@ export default function UpdatableAppRow({
                         onClick={(e) => {
                           e.stopPropagation();
                           if (!markFavoriteInstalled(favRecord.canonicalId, rawVersion)) {
-                            onToast?.('本地存储空间不足，操作未保存');
+                            onToast?.(t('common.storageWriteFailed'));
                             return;
                           }
                           triggerHaptic('medium');
-                          onToast?.(`已标为最新 ${versionText}`);
+                          onToast?.(t('card.markedLatestToast', { version: versionText }));
                         }}
                         className="inline-flex items-center gap-1 px-3 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap polaris-btn-press"
                         style={{
@@ -644,18 +651,18 @@ export default function UpdatableAppRow({
                         }}
                       >
                         <Check size={11} strokeWidth={1.75} />
-                        <span>标记已更</span>
+                        <span>{t('card.markUpdated')}</span>
                       </button>
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           if (!skipFavoriteVersion(favRecord.canonicalId, rawVersion)) {
-                            onToast?.('本地存储空间不足，操作未保存');
+                            onToast?.(t('common.storageWriteFailed'));
                             return;
                           }
                           triggerHaptic('light');
-                          onToast?.(`已跳过 ${versionText}，下个新版将自动提醒`);
+                          onToast?.(t('card.skippedToast', { version: versionText }));
                         }}
                         className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press"
                         style={{
@@ -663,7 +670,7 @@ export default function UpdatableAppRow({
                           color: 'var(--polaris-muted)'
                         }}
                       >
-                        <span>跳过</span>
+                        <span>{t('card.skip')}</span>
                       </button>
                     </div>
                   )}
@@ -678,7 +685,7 @@ export default function UpdatableAppRow({
                       color: 'var(--polaris-gold)'
                     }}
                   >
-                    未检测到当前平台安装包直链，主动作已回退至官方发布页，避免误装旧版安装包。
+                    {t('card.noDirectPackageHint')}
                   </p>
                 )}
 
@@ -693,7 +700,7 @@ export default function UpdatableAppRow({
 
                 <div className="space-y-1.5">
                   <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                    更新说明
+                    {t('card.releaseNotes')}
                   </div>
                   {notesStatus === 'loading' ? (
                     <div className="space-y-1.5 py-1 animate-pulse">
@@ -708,7 +715,9 @@ export default function UpdatableAppRow({
                     </div>
                   ) : notesStatus === 'error' ? (
                     <div className="flex items-center justify-between gap-2 py-0.5 text-[11px]">
-                      <span style={{ color: 'var(--polaris-muted)' }}>{notesErrorMsg}</span>
+                      <span style={{ color: 'var(--polaris-muted)' }}>
+                        {notesErrorMsg || t('card.notesLoadFailed')}
+                      </span>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -722,7 +731,7 @@ export default function UpdatableAppRow({
                           color: 'var(--polaris-text)'
                         }}
                       >
-                        重试
+                        {t('common.retry')}
                       </button>
                     </div>
                   ) : (() => {
@@ -730,7 +739,7 @@ export default function UpdatableAppRow({
                     if (notesStatus === 'empty' || !cleanedNotes) {
                       return (
                         <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                          该版本暂无更新说明
+                          {t('card.noReleaseNotes')}
                         </p>
                       );
                     }
@@ -743,10 +752,11 @@ export default function UpdatableAppRow({
                     className="text-[11px] leading-relaxed"
                     style={{ color: 'var(--polaris-muted)' }}
                   >
-                    支持平台：
-                    {app.supportedPlatforms
-                      .map((p) => SUPPORTED_PLATFORM_LABELS[p] || p)
-                      .join(' · ')}
+                    {t('card.supportedPlatforms', {
+                      platforms: app.supportedPlatforms
+                        .map((p) => SUPPORTED_PLATFORM_LABELS[p] || p)
+                        .join(' · ')
+                    })}
                   </p>
                 )}
 
@@ -766,7 +776,7 @@ export default function UpdatableAppRow({
                             color: historyOpen ? 'var(--polaris-text)' : 'var(--polaris-muted)'
                           }}
                         >
-                          <span>历史版本</span>
+                          <span>{t('card.historyVersions')}</span>
                           {historyOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                         </button>
                       ) : (
@@ -804,7 +814,7 @@ export default function UpdatableAppRow({
                               className="inline-flex items-center gap-1 py-1 text-xs font-medium no-underline whitespace-nowrap transition-opacity hover:opacity-80"
                               style={{ color: 'var(--polaris-muted)' }}
                             >
-                              <span>官方仓库</span>
+                              <span>{t('card.officialRepo')}</span>
                               <ExternalLink size={12} />
                             </a>
                           )}
@@ -816,7 +826,7 @@ export default function UpdatableAppRow({
                       <div className="space-y-1.5">
                         {historyLoading && (
                           <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                            正在读取最近 5 个 Release 资产...
+                            {t('card.historyLoading')}
                           </p>
                         )}
                         {!historyLoading && historyError && (
@@ -829,7 +839,7 @@ export default function UpdatableAppRow({
                           historyItems &&
                           historyItems.length === 0 && (
                             <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                              最近 5 个 Release 中暂无匹配安装包资产。
+                              {t('card.historyEmpty')}
                             </p>
                           )}
                         {!historyLoading && historyItems && historyItems.length > 0 && (
@@ -864,7 +874,7 @@ export default function UpdatableAppRow({
                                         className="truncate opacity-80"
                                         style={{ color: 'var(--polaris-muted)' }}
                                       >
-                                        {formatShortDate(rel.publishedAt)}
+                                        {formatShortDate(rel.publishedAt, locale)}
                                       </span>
                                     )}
                                   </div>
@@ -886,7 +896,7 @@ export default function UpdatableAppRow({
                                           color: 'var(--polaris-primary-fg)'
                                         }}
                                       >
-                                        转签
+                                        {t('card.sign')}
                                       </button>
                                     )}
                                     <a
@@ -903,7 +913,7 @@ export default function UpdatableAppRow({
                                         color: 'var(--polaris-text)'
                                       }}
                                     >
-                                      下载
+                                      {t('card.download')}
                                     </a>
                                   </div>
                                 </div>
@@ -933,7 +943,7 @@ export default function UpdatableAppRow({
           >
             <div
               role="menu"
-              aria-label={`${app.name} 更新操作菜单`}
+              aria-label={t('card.updateMenuLabel', { name: app.name })}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
               className="fixed z-[120] min-w-[192px] max-w-[240px] rounded-2xl border p-1.5 text-xs polaris-glass"
@@ -951,7 +961,7 @@ export default function UpdatableAppRow({
                     className="px-2.5 pt-1 pb-1 text-[10px] font-medium select-none"
                     style={{ color: 'var(--polaris-muted)' }}
                   >
-                    选择安装器打开新版
+                    {t('card.chooseSignerHeading')}
                   </div>
                   {availableSigners.map((signer) => {
                     const isCurrent = signer.id === activeSigner.id;
@@ -963,7 +973,7 @@ export default function UpdatableAppRow({
                         onClick={() => {
                           setMenuOpen(false);
                           if (!isCurrent) {
-                            onToast?.(`已切换至 ${signer.name}`);
+                            onToast?.(t('card.signerSwitchedToast', { name: signer.name }));
                           }
                           launchSigner(signer.id);
                         }}
@@ -1005,7 +1015,8 @@ export default function UpdatableAppRow({
                 >
                   <Download size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--polaris-muted)' }} />
                   <span className="truncate">
-                    直接下载{sizeText ? ` (${sizeText})` : ''}
+                    {t('card.directDownload')}
+                    {sizeText ? ` (${sizeText})` : ''}
                   </span>
                 </a>
               ) : (
@@ -1024,7 +1035,7 @@ export default function UpdatableAppRow({
                       className="shrink-0"
                       style={{ color: 'var(--polaris-muted)' }}
                     />
-                    <span className="truncate">前往发布页</span>
+                    <span className="truncate">{t('card.goReleasePage')}</span>
                   </a>
                 )
               )}
@@ -1038,17 +1049,17 @@ export default function UpdatableAppRow({
                     onCopy(
                       copyTargetUrl,
                       mirroredAction?.mirrored
-                        ? `已复制直链（${mirroredAction.mirrorLabel}）`
+                        ? t('card.copiedMirrored', { mirror: mirroredAction.mirrorLabel })
                         : isDirectPackage
-                          ? '已复制新版直链'
-                          : '已复制发布页链接'
+                          ? t('card.copiedUpdateDirect')
+                          : t('card.copiedReleasePage')
                     );
                   }}
                   className="w-full px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-85"
                   style={{ color: 'var(--polaris-text)' }}
                 >
                   <Copy size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--polaris-muted)' }} />
-                  <span className="truncate">复制链接</span>
+                  <span className="truncate">{t('card.copyLink')}</span>
                 </button>
               )}
             </div>

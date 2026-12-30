@@ -8,12 +8,14 @@ import {
   type FavoriteSnapshot,
   type FavoriteType,
   type IosSignerId,
+  type LanguagePref,
   type Platform,
   type ThemeMode,
   type UserPrefs
 } from '@/types/contract';
 import { detectCustomSourceKind } from './altsource';
 import { pruneCustomSourceCache, removeCustomSourceCacheEntry } from './customSourceCache';
+import { broadcastLocaleChange, normalizeLanguagePref } from './i18n';
 import { compareVersions } from './mirror';
 import { sanitizeCustomSigner } from './native/signers';
 import {
@@ -203,6 +205,7 @@ export const VALID_IOS_SIGNERS = new Set<IosSignerId>([
 export function getDefaultPrefs(): UserPrefs {
   return {
     theme: 'system',
+    language: 'auto',
     defaultHomeTab: 'apps',
     appIcon: 'pro',
     defaultSigner: 'lcsign',
@@ -1058,6 +1061,8 @@ export function getPrefs(): UserPrefs {
       ? raw.theme
       : defaults.theme;
 
+  const language: LanguagePref = normalizeLanguagePref(raw.language);
+
   const platform: Platform =
     raw.platform === 'ios' ||
     raw.platform === 'android' ||
@@ -1100,6 +1105,7 @@ export function getPrefs(): UserPrefs {
 
   return {
     theme,
+    language,
     defaultHomeTab,
     appIcon,
     defaultSigner,
@@ -1202,8 +1208,10 @@ export function savePrefs(partial: Partial<UserPrefs>): UserPrefs {
       // ignore
     }
   }
+  next.language = normalizeLanguagePref(next.language);
   writeJson(STORAGE_KEYS.prefs, next);
   applyThemeToDocument(next.theme);
+  broadcastLocaleChange(next.language);
   return next;
 }
 
@@ -1558,6 +1566,10 @@ export function importBackupJson(rawText: string): ImportResult {
       rawDefaultSigner === 'custom' && !cleanCustom ? 'lcsign' : rawDefaultSigner;
     savePrefs({
       theme: p.theme,
+      language:
+        p.language === 'auto' || p.language === 'zh-CN' || p.language === 'en'
+          ? p.language
+          : undefined,
       defaultHomeTab:
         p.defaultHomeTab === 'favorites' || p.defaultHomeTab === 'apps'
           ? p.defaultHomeTab

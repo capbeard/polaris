@@ -1,4 +1,5 @@
-import type { AppEntry } from '@/types/contract';
+import type { AppEntry, ResolvedLocale } from '@/types/contract';
+import { t } from './i18n';
 import { classifyAppCategory } from './classify';
 import {
   cleanReleaseNotesText,
@@ -208,15 +209,16 @@ export function dedupeLocalSearchGroups<TFav, TCat, TCustom>(
 /** Return restrained gray status label for cross-platform or non-package GitHub search hits. */
 export function getGitHubHitAuxBadge(
   hit: Pick<GitHubRepoHit, 'assetKind' | 'hasIpa' | 'hasApk' | 'inspected' | 'isLowRelevance'>,
-  mode: 'ios' | 'android'
+  mode: 'ios' | 'android',
+  locale: ResolvedLocale = 'zh-CN'
 ): string | undefined {
   if (mode === 'ios' && hit.assetKind !== 'ipa') {
-    if (hit.hasApk && !hit.hasIpa) return '仅 APK';
-    if (hit.isLowRelevance || hit.inspected) return '非安装包';
+    if (hit.hasApk && !hit.hasIpa) return t('search.badgeApkOnly', undefined, locale);
+    if (hit.isLowRelevance || hit.inspected) return t('search.badgeNonPackage', undefined, locale);
   }
   if (mode === 'android' && hit.assetKind !== 'apk') {
-    if (hit.hasIpa && !hit.hasApk) return '仅 IPA';
-    if (hit.isLowRelevance || hit.inspected) return '非安装包';
+    if (hit.hasIpa && !hit.hasApk) return t('search.badgeIpaOnly', undefined, locale);
+    if (hit.isLowRelevance || hit.inspected) return t('search.badgeNonPackage', undefined, locale);
   }
   return undefined;
 }

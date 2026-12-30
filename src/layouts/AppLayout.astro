@@ -93,16 +93,23 @@ const navItems = [
           }
           var raw = localStorage.getItem('polaris:prefs:v3');
           var mode = 'system';
+          var langPref = 'auto';
           var defaultHome = 'apps';
           if (raw) {
             var parsed = JSON.parse(raw);
             if (parsed && (parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system')) {
               mode = parsed.theme;
             }
+            if (parsed && (parsed.language === 'zh-CN' || parsed.language === 'en' || parsed.language === 'auto')) {
+              langPref = parsed.language;
+            }
             if (parsed && parsed.defaultHomeTab === 'favorites') {
               defaultHome = 'favorites';
             }
           }
+          var navLang = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+          var resolvedLang = langPref === 'zh-CN' ? 'zh-CN' : langPref === 'en' ? 'en' : (/^zh(?:[-_]|$)/i.test(String(navLang)) ? 'zh-CN' : 'en');
+          document.documentElement.lang = resolvedLang;
           var normRoot = (window.location.pathname || '/').replace(/\/index\.html$/i, '').replace(/\/+$/, '') || '/';
           if (
             defaultHome === 'favorites' &&
@@ -144,7 +151,7 @@ const navItems = [
       })();
     </script>
   </head>
-  <body class="min-h-dvh antialiased" data-data-base={dataBaseUrl} data-app-version={APP_VERSION}>
+  <body class="min-h-dvh antialiased" data-data-base={dataBaseUrl} data-app-version={APP_VERSION} data-active-tab={activeTab}>
     <div class="relative mx-auto w-full max-w-[480px] lg:max-w-[880px] min-h-dvh flex flex-col">
       <!-- 顶部安全区/状态栏防透遮罩（适配深浅双色，防止滚动内容透到时间/电量下方） -->
       <div
@@ -234,6 +241,7 @@ const navItems = [
       <!-- 底部左右分体液态玻璃 Dock（左 3 栏胶囊 + 右正圆形搜索按钮，21–22px Apple Hierarchical 双层透叠图标） -->
       <div class="fixed bottom-[calc(0.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] max-w-[396px] flex items-center justify-center gap-2.5">
         <nav
+          id="polaris-main-nav"
           aria-label="主导航"
           class="flex-1 min-w-0 h-[54px] rounded-[27px] border px-1.5 py-1 polaris-tabbar grid grid-cols-3 gap-1 items-center"
           style="border-color: var(--polaris-glass-border);"
@@ -357,7 +365,7 @@ const navItems = [
                     ></span>
                     </>
                   )}
-                  <span>{item.label}</span>
+                  <span data-i18n-tab={item.id}>{item.label}</span>
                 </a>
               );
             })
@@ -487,6 +495,92 @@ const navItems = [
           } catch (e) {}
         }
 
+        function resolveShellLocale() {
+          try {
+            var raw = localStorage.getItem('polaris:prefs:v3');
+            var pref = 'auto';
+            if (raw) {
+              var parsed = JSON.parse(raw);
+              if (parsed && (parsed.language === 'zh-CN' || parsed.language === 'en' || parsed.language === 'auto')) {
+                pref = parsed.language;
+              }
+            }
+            if (pref === 'zh-CN') return 'zh-CN';
+            if (pref === 'en') return 'en';
+            var navLang = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+            return /^zh(?:[-_]|$)/i.test(String(navLang)) ? 'zh-CN' : 'en';
+          } catch (e) {
+            return 'zh-CN';
+          }
+        }
+
+        function syncShellLocale() {
+          try {
+            var loc = resolveShellLocale();
+            var isEn = loc === 'en';
+            document.documentElement.lang = loc;
+            var navEl = document.getElementById('polaris-main-nav');
+            if (navEl) navEl.setAttribute('aria-label', isEn ? 'Main navigation' : '主导航');
+            var tabLabels = isEn
+              ? { apps: 'Apps', favorites: 'Favorites', settings: 'Settings' }
+              : { apps: '应用', favorites: '收藏', settings: '设置' };
+            document.querySelectorAll('[data-i18n-tab]').forEach(function (el) {
+              var id = el.getAttribute('data-i18n-tab');
+              if (id && tabLabels[id]) el.textContent = tabLabels[id];
+            });
+            var favBadge = document.getElementById('polaris-fav-badge');
+            if (favBadge) favBadge.setAttribute('aria-label', isEn ? 'Updates available' : '有可更新应用');
+            var settingsBadge = document.getElementById('polaris-settings-badge');
+            if (settingsBadge) settingsBadge.setAttribute('aria-label', isEn ? 'App update available' : '发现应用新版本');
+            var searchBtn = document.getElementById('polaris-global-search-trigger');
+            if (searchBtn) {
+              searchBtn.setAttribute('aria-label', isEn ? 'Global search' : '全站搜索');
+              searchBtn.setAttribute('title', isEn ? 'Search (/ or ⌘K)' : '全站搜索 (/ 或 ⌘K)');
+            }
+            var offRefresh = document.getElementById('polaris-offline-banner-refresh');
+            if (offRefresh) offRefresh.textContent = isEn ? 'Refresh' : '刷新';
+            var schemaText = document.getElementById('polaris-schema-banner-text');
+            if (schemaText && !schemaText.getAttribute('data-custom-msg')) {
+              schemaText.textContent = isEn
+                ? 'Data format updated. Please update Polaris.'
+                : '数据格式已升级，建议更新 Polaris 客户端';
+            }
+            var reloadBanner = document.getElementById('polaris-app-reload-banner');
+            var reloadText = document.getElementById('polaris-app-reload-text');
+            var reloadBtn = document.getElementById('polaris-app-reload-btn');
+            var reloadClose = document.getElementById('polaris-app-reload-close');
+            if (reloadBtn) reloadBtn.textContent = isEn ? 'Refresh' : '刷新';
+            if (reloadClose) reloadClose.textContent = isEn ? 'Later' : '稍后';
+            if (reloadText) {
+              var ver = reloadBanner ? reloadBanner.getAttribute('data-remote-ver') : '';
+              if (ver) {
+                reloadText.textContent = isEn
+                  ? 'New version v' + ver + ' available'
+                  : '发现新版本 v' + ver + '，点击刷新';
+              } else {
+                reloadText.textContent = isEn
+                  ? 'New version available. Tap to refresh.'
+                  : '发现新版本，点击刷新体验';
+              }
+            }
+            var activeTabAttr = document.body && document.body.getAttribute('data-active-tab');
+            if (activeTabAttr === 'apps') {
+              document.title = isEn
+                ? 'Polaris — Open-source app & sideload radar'
+                : 'Polaris — 开源应用与侧载雷达';
+            } else if (activeTabAttr === 'favorites') {
+              document.title = isEn
+                ? 'Favorites · Polaris'
+                : '收藏 · Polaris — 开源应用与侧载雷达';
+            } else if (activeTabAttr === 'settings') {
+              document.title = isEn
+                ? 'Settings · Polaris'
+                : '设置 · Polaris — 开源应用与侧载雷达';
+            }
+          } catch (e) {}
+        }
+
+        syncShellLocale();
         syncAppIconFromStorage();
         primeCachedUpdatableBadge();
 
@@ -520,7 +614,7 @@ const navItems = [
         });
 
         // 点击底栏图标标记已自主选页 + 轻触觉；点击当前激活图标触发平滑回顶与刷新
-        document.querySelectorAll('nav[aria-label="主导航"] a[data-tab-id]').forEach(function (a) {
+        document.querySelectorAll('#polaris-main-nav a[data-tab-id]').forEach(function (a) {
           a.addEventListener('click', function (e) {
             try { sessionStorage.setItem('polaris:home-redirected', '1'); } catch (err) {}
             window.dispatchEvent(new CustomEvent('polaris:haptic', { detail: 'selection' }));
@@ -584,7 +678,13 @@ const navItems = [
                 var btnEl = document.getElementById('polaris-app-reload-btn');
                 var closeEl = document.getElementById('polaris-app-reload-close');
                 if (!banner) return;
-                if (textEl) textEl.textContent = '发现新版本 v' + remoteVer + '，点击刷新';
+                banner.setAttribute('data-remote-ver', remoteVer);
+                var isEnReload = resolveShellLocale() === 'en';
+                if (textEl) {
+                  textEl.textContent = isEnReload
+                    ? 'New version v' + remoteVer + ' available'
+                    : '发现新版本 v' + remoteVer + '，点击刷新';
+                }
                 banner.classList.remove('hidden');
                 banner.classList.add('flex');
                 if (btnEl) {
@@ -615,16 +715,21 @@ const navItems = [
           var textEl = document.getElementById('polaris-schema-banner-text');
           var msg = ev && ev.detail && ev.detail.reason ? String(ev.detail.reason) : '';
           if (banner && textEl && msg) {
+            textEl.setAttribute('data-custom-msg', '1');
             textEl.textContent = msg;
             banner.classList.remove('hidden');
             banner.classList.add('flex');
           }
         });
 
+        window.addEventListener('polaris:locale-change', syncShellLocale);
+        window.addEventListener('polaris:storage-change', syncShellLocale);
         window.addEventListener('polaris:storage-change', syncThemeFromStorage);
         window.addEventListener('polaris:storage-change', syncAppIconFromStorage);
+        window.addEventListener('storage', syncShellLocale);
         window.addEventListener('storage', syncThemeFromStorage);
         window.addEventListener('storage', syncAppIconFromStorage);
+        window.addEventListener('languagechange', syncShellLocale);
         if (window.matchMedia) {
           var mqLight = window.matchMedia('(prefers-color-scheme: light)');
           var onSchemeChange = function () { syncThemeFromStorage(); syncAppIconFromStorage(); };

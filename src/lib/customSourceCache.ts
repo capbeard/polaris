@@ -1,4 +1,5 @@
-import type { AppEntry } from '@/types/contract';
+import type { AppEntry, ResolvedLocale } from '@/types/contract';
+import { t } from './i18n';
 
 const CUSTOM_SOURCE_CACHE_KEY = 'polaris:custom-source-cache:v1';
 const CUSTOM_SOURCES_STORAGE_KEY = 'polaris:custom-sources:v3';
@@ -44,7 +45,8 @@ export function formatSourceLatency(ms: number): string {
  * Backward-compatible with legacy cache entries that omit lastStatus / lastLatencyMs.
  */
 export function evaluateCustomSourceHealth(
-  input: CustomSourceHealthInput
+  input: CustomSourceHealthInput,
+  locale: ResolvedLocale = 'zh-CN'
 ): CustomSourceHealthResult {
   const { hasApps, lastStatus, lastLatencyMs, lastError } = input;
   const hasValidLatency =
@@ -52,7 +54,7 @@ export function evaluateCustomSourceHealth(
 
   if (!hasApps) {
     if (lastStatus === 'error' || Boolean(lastError)) {
-      return { level: 'error', statusHint: '无法访问' };
+      return { level: 'error', statusHint: t('sources.statusUnreachable', undefined, locale) };
     }
     return { level: 'unknown' };
   }
@@ -60,7 +62,7 @@ export function evaluateCustomSourceHealth(
   if (lastStatus === 'error') {
     return {
       level: 'degraded',
-      statusHint: '缓存兜底 · 刷新失败'
+      statusHint: t('sources.healthDegradedCache', undefined, locale)
     };
   }
 
@@ -69,7 +71,7 @@ export function evaluateCustomSourceHealth(
     return {
       level: 'degraded',
       latencyText,
-      statusHint: `响应偏慢 · ${latencyText}`
+      statusHint: t('sources.healthSlow', { latency: latencyText }, locale)
     };
   }
 

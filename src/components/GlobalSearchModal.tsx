@@ -12,8 +12,10 @@ import {
   fetchAndroidApps,
   fetchCollectionsConfig,
   fetchIosApps,
-  fetchSiteConfig
+  fetchSiteConfig,
+  orderCollectionsForLocale
 } from '@/lib/data';
+import { t as translateGlobal, useLocale } from '@/lib/i18n';
 import {
   extractGitHubRepoKey,
   getCachedLiveReleases,
@@ -50,6 +52,7 @@ import type {
   CollectionsConfig,
   CustomSource,
   FavoriteRecord,
+  ResolvedLocale,
   SiteConfig,
   UserPrefs
 } from '@/types/contract';
@@ -74,7 +77,7 @@ function isValidAppCategory(cat?: string): cat is AppCategory {
   );
 }
 
-function buildFallbackAppEntry(fav: FavoriteRecord): AppEntry {
+function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh-CN'): AppEntry {
   const platform: 'ios' | 'android' = fav.canonicalId.startsWith('android:')
     ? 'android'
     : 'ios';
@@ -103,7 +106,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord): AppEntry {
     ...(owner ? { author: owner } : {}),
     ...(repoUrl ? { repoUrl } : {}),
     ...(iconUrl ? { iconUrl } : {}),
-    summary: fav.snapshot.summary || '来自软件源或 GitHub 搜索的收藏应用。',
+    summary: fav.snapshot.summary || translateGlobal('card.fallbackFavSummary', undefined, locale),
     category: isValidAppCategory(fav.snapshot.category) ? fav.snapshot.category : 'other',
     featured: false,
     isOfficial:
@@ -119,7 +122,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord): AppEntry {
           {
             kind: repoUrl ? 'official' : 'altsource',
             action: isIpa ? 'ipa' : isApk ? 'apk' : 'page',
-            label: repoUrl ? 'GitHub' : '收藏直链',
+            label: repoUrl ? 'GitHub' : translateGlobal('card.favDirectLabel', undefined, locale),
             url: safeUrl,
             ...(resolvedVer ? { version: resolvedVer } : {}),
             ...(typeof fav.snapshot.sizeBytes === 'number' && fav.snapshot.sizeBytes > 0
@@ -135,6 +138,9 @@ function buildFallbackAppEntry(fav: FavoriteRecord): AppEntry {
 }
 
 export default function GlobalSearchModal() {
+  const { locale, t } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searchScope, setSearchScope] = useState<SearchScope>('local');
@@ -314,7 +320,7 @@ export default function GlobalSearchModal() {
       triggerHaptic('light');
       setToastMsg(msg);
     } catch {
-      setToastMsg('已生成内容，请手动复制');
+      setToastMsg(tRef.current('common.copiedManual'));
     }
   }, []);
 
@@ -327,13 +333,13 @@ export default function GlobalSearchModal() {
       snapshot: buildAppFavoriteSnapshot(app)
     });
     if (saved === null) {
-      setToastMsg('本地存储空间不足，可清理部分软件源后重试');
+      setToastMsg(tRef.current('common.storageFull'));
       return;
     }
     triggerHaptic('light');
     setPopId(app.canonicalId);
     setTimeout(() => setPopId((prev) => (prev === app.canonicalId ? null : prev)), 260);
-    setToastMsg(saved ? '已加入收藏夹（自动追踪新版）' : '已取消收藏');
+    setToastMsg(saved ? tRef.current('apps.toast.favAdded') : tRef.current('apps.toast.favRemoved'));
   }, []);
 
   const handleGitHubSearch = useCallback(
@@ -554,7 +560,7 @@ export default function GlobalSearchModal() {
         (fav.snapshot.targetId
           ? catalogMap[fav.snapshot.targetId] || customAppMap[fav.snapshot.targetId]
           : undefined) ||
-        buildFallbackAppEntry(fav);
+        buildFallbackAppEntry(fav, locale);
       const score = scoreLocalAppMatch(
         {
           name: [fav.snapshot.title, base.name].filter(Boolean).join(' '),
@@ -584,7 +590,7 @@ export default function GlobalSearchModal() {
     }
     matched.sort((a, b) => b.score - a.score);
     return matched;
-  }, [expandedQuery, favorites, catalogMap, customAppMap, liveReleases, localRepoMetaMap]);
+  }, [expandedQuery, favorites, catalogMap, customAppMap, liveReleases, localRepoMetaMap, locale]);
 
   const rawCustomSourceMatches = useMemo(() => {
     if (!expandedQuery.query) return [];
@@ -683,7 +689,7 @@ export default function GlobalSearchModal() {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="全站聚合搜索"
+        aria-label={t('search.dialogAria')}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           if (e.target === e.currentTarget) closeModal();
@@ -732,7 +738,7 @@ export default function GlobalSearchModal() {
                       setShowLowRelGh(false);
                     }
                   }}
-                  placeholder="搜应用、软件源或 GitHub"
+                  placeholder={t('search.placeholder')}
                   className="w-full h-10 pl-10 pr-9 rounded-2xl border text-[16px] lg:text-sm outline-none"
                   style={{
                     backgroundColor: 'var(--polaris-card)',
@@ -743,7 +749,7 @@ export default function GlobalSearchModal() {
                 {query && (
                   <button
                     type="button"
-                    aria-label="清空搜索"
+                    aria-label={t('search.clearAria')}
                     onClick={() => {
                       ghReqIdRef.current += 1;
                       inspectingGhIdsRef.current.clear();
@@ -771,14 +777,14 @@ export default function GlobalSearchModal() {
                 className="shrink-0 px-2 py-2 text-sm font-medium whitespace-nowrap polaris-btn-press"
                 style={{ color: 'var(--polaris-text)' }}
               >
-                取消
+                {t('common.cancel')}
               </button>
             </div>
 
             {/* 轻量作用域切换栏：本地 | GitHub */}
             <div
               role="tablist"
-              aria-label="搜索范围"
+              aria-label={t('search.scopeAria')}
               className="grid grid-cols-2 p-0.5 rounded-xl border"
               style={{
                 backgroundColor: 'var(--polaris-segment-track-bg)',
@@ -789,12 +795,12 @@ export default function GlobalSearchModal() {
                 [
                   {
                     id: 'local' as const,
-                    label: '本地',
+                    label: t('search.scopeLocal'),
                     count: trimmedQuery ? localTotalCount : null
                   },
                   {
                     id: 'github' as const,
-                    label: 'GitHub',
+                    label: t('search.scopeGithub'),
                     count: ghActiveCount
                   }
                 ]
@@ -847,10 +853,12 @@ export default function GlobalSearchModal() {
         >
           <div className="mx-auto w-full max-w-[480px] lg:max-w-[880px] space-y-5">
             {!trimmedQuery && !ghState && (() => {
-              const activePlatformCollections =
+              const activePlatformCollections = orderCollectionsForLocale(
                 platform === 'android'
                   ? collectionsConfig?.android || []
-                  : collectionsConfig?.ios || [];
+                  : collectionsConfig?.ios || [],
+                locale
+              );
               const activePlatformApps = platform === 'android' ? androidApps : iosApps;
               return (
                 <div className="space-y-4">
@@ -858,10 +866,12 @@ export default function GlobalSearchModal() {
                     <section className="space-y-2.5">
                       <div className="flex items-center justify-between px-0.5 text-xs">
                         <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                          场景专题
+                          {t('apps.collections.title')}
                         </h2>
                         <span className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                          {platform === 'android' ? 'Android 精选' : 'iOS 精选'}
+                          {t('apps.collections.featuredLabel', {
+                            platform: platform === 'android' ? 'Android' : 'iOS'
+                          })}
                         </span>
                       </div>
                       <CollectionGrid
@@ -878,7 +888,7 @@ export default function GlobalSearchModal() {
                     }`}
                     style={{ color: 'var(--polaris-muted)' }}
                   >
-                    输入应用名、作者或关键词，检索收藏、软件源、开源库或切换搜 GitHub
+                    {t('search.emptyHint')}
                   </p>
                 </div>
               );
@@ -890,10 +900,10 @@ export default function GlobalSearchModal() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
                     {catalogLoading && !hasLocalResults
-                      ? '正在加载开源库…'
+                      ? t('search.loadingCatalog')
                       : hasLocalResults
-                        ? `本地命中 ${localTotalCount} 项 · 没找到可搜 GitHub`
-                        : '回车或点击右侧检索 GitHub 开源仓库'}
+                        ? t('search.localFoundHint', { count: localTotalCount })
+                        : t('search.localPressEnterHint')}
                   </span>
                   <button
                     type="button"
@@ -906,7 +916,7 @@ export default function GlobalSearchModal() {
                     }}
                   >
                     <Search size={12} />
-                    <span>{ghState?.loading ? '搜索中…' : '搜 GitHub'}</span>
+                    <span>{ghState?.loading ? t('search.searching') : t('search.searchGithubBtn')}</span>
                   </button>
                 </div>
 
@@ -920,10 +930,10 @@ export default function GlobalSearchModal() {
                     <section className="space-y-2.5">
                       <div className="flex items-center justify-between px-0.5 text-xs">
                         <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                          收藏
+                          {t('favorites.title')}
                         </h2>
                         <span className="polaris-num" style={{ color: 'var(--polaris-muted)' }}>
-                          {favoriteMatches.length} 项
+                          {t('search.itemCount', { count: favoriteMatches.length })}
                         </span>
                       </div>
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
@@ -967,7 +977,7 @@ export default function GlobalSearchModal() {
                             color: 'var(--polaris-muted)'
                           }}
                         >
-                          展开其余 {remaining} 项
+                          {t('search.expandMore', { count: remaining })}
                         </button>
                       )}
                     </section>
@@ -984,10 +994,10 @@ export default function GlobalSearchModal() {
                     <section className="space-y-2.5">
                       <div className="flex items-center justify-between px-0.5 text-xs">
                         <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                          开源库
+                          {t('apps.tab.catalog')}
                         </h2>
                         <span className="polaris-num" style={{ color: 'var(--polaris-muted)' }}>
-                          {catalogMatches.length} 项
+                          {t('search.itemCount', { count: catalogMatches.length })}
                         </span>
                       </div>
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
@@ -1018,7 +1028,7 @@ export default function GlobalSearchModal() {
                             color: 'var(--polaris-muted)'
                           }}
                         >
-                          展开其余 {remaining} 项
+                          {t('search.expandMore', { count: remaining })}
                         </button>
                       )}
                     </section>
@@ -1035,10 +1045,10 @@ export default function GlobalSearchModal() {
                     <section className="space-y-2.5">
                       <div className="flex items-center justify-between px-0.5 text-xs">
                         <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                          软件源
+                          {t('apps.tab.sources')}
                         </h2>
                         <span className="polaris-num" style={{ color: 'var(--polaris-muted)' }}>
-                          {customSourceMatches.length} 项
+                          {t('search.itemCount', { count: customSourceMatches.length })}
                         </span>
                       </div>
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
@@ -1070,7 +1080,7 @@ export default function GlobalSearchModal() {
                             color: 'var(--polaris-muted)'
                           }}
                         >
-                          展开其余 {remaining} 项
+                          {t('search.expandMore', { count: remaining })}
                         </button>
                       )}
                     </section>
@@ -1083,7 +1093,7 @@ export default function GlobalSearchModal() {
                     style={{ color: 'var(--polaris-muted)' }}
                   >
                     <p className="font-medium" style={{ color: 'var(--polaris-text)' }}>
-                      本地暂未找到匹配「{query.trim()}」的应用
+                      {t('search.localEmpty', { query: query.trim() })}
                     </p>
                     <button
                       type="button"
@@ -1095,7 +1105,7 @@ export default function GlobalSearchModal() {
                       }}
                     >
                       <Search size={12} />
-                      <span>在 GitHub 搜索「{query.trim()}」</span>
+                      <span>{t('search.searchGithubFor', { query: query.trim() })}</span>
                     </button>
                   </div>
                 )}
@@ -1110,7 +1120,7 @@ export default function GlobalSearchModal() {
                     className="text-center text-xs py-12"
                     style={{ color: 'var(--polaris-muted)' }}
                   >
-                    输入关键词后点击「搜 GitHub」或按回车检索开源仓库
+                    {t('search.ghEmptyInputHint')}
                   </p>
                 ) : !ghState || ghState.query !== query.trim() ? (
                   <div
@@ -1118,7 +1128,7 @@ export default function GlobalSearchModal() {
                     style={{ color: 'var(--polaris-muted)' }}
                   >
                     <p className="font-medium" style={{ color: 'var(--polaris-text)' }}>
-                      准备在 GitHub 公开仓库中搜索「{query.trim()}」
+                      {t('search.ghReadyHint', { query: query.trim() })}
                     </p>
                     <button
                       type="button"
@@ -1130,24 +1140,26 @@ export default function GlobalSearchModal() {
                       }}
                     >
                       <Search size={12} />
-                      <span>搜 GitHub</span>
+                      <span>{t('search.searchGithubBtn')}</span>
                     </button>
                   </div>
                 ) : (
                   <section className="space-y-2.5 overflow-x-hidden">
                     <div className="flex items-center justify-between gap-2 px-0.5 text-xs min-w-0">
                       <h2 className="font-semibold truncate min-w-0" style={{ color: 'var(--polaris-text)' }}>
-                        GitHub 公开仓库
-                        {ghState.fromCache ? '（缓存）' : ''}
+                        {t('search.ghPublicRepos')}
+                        {ghState.fromCache ? t('apps.gh.cachedSuffix') : ''}
                       </h2>
                       <span className="shrink-0 polaris-num" style={{ color: 'var(--polaris-muted)' }}>
-                        {ghState.loading ? '检索中…' : `${ghState.items.length} 项`}
+                        {ghState.loading
+                          ? t('search.ghSearchingShort')
+                          : t('search.itemCount', { count: ghState.items.length })}
                       </span>
                     </div>
 
                     {ghState.loading && (
                       <p className="text-xs px-0.5" style={{ color: 'var(--polaris-muted)' }}>
-                        正在直连 GitHub 检索仓库并检查最新 Release 资产…
+                        {t('apps.gh.loading')}
                       </p>
                     )}
 
@@ -1165,7 +1177,7 @@ export default function GlobalSearchModal() {
                               color: 'var(--polaris-text)'
                             }}
                           >
-                            <span>前往 GitHub 网页搜索</span>
+                            <span>{t('apps.gh.openWeb')}</span>
                             <ExternalLink size={12} />
                           </a>
                         )}
@@ -1174,7 +1186,7 @@ export default function GlobalSearchModal() {
 
                     {!ghState.loading && !ghState.errorMsg && ghState.items.length === 0 && (
                       <p className="text-xs px-0.5" style={{ color: 'var(--polaris-muted)' }}>
-                        未在 GitHub 检索到相关开源仓库。
+                        {t('search.ghNoMatch')}
                       </p>
                     )}
 
@@ -1201,7 +1213,7 @@ export default function GlobalSearchModal() {
                             }
                           : baseHitApp;
                         const hasHitPackage = hit.assetKind === 'ipa' || hit.assetKind === 'apk';
-                        const auxBadge = getGitHubHitAuxBadge(hit, platform);
+                        const auxBadge = getGitHubHitAuxBadge(hit, platform, locale);
                         return (
                           <AppCard
                             key={`gh:${hit.id}`}
@@ -1228,7 +1240,7 @@ export default function GlobalSearchModal() {
                         <div className="space-y-2.5 min-w-0">
                           {primaryHits.length === 0 ? (
                             <p className="text-xs px-0.5" style={{ color: 'var(--polaris-muted)' }}>
-                              未找到直接匹配的当前平台安装包仓库，已将 {lowRelHits.length} 个规则源或跨平台结果收进下方。
+                              {t('search.ghOnlyLowRel', { count: lowRelHits.length })}
                             </p>
                           ) : (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
@@ -1249,8 +1261,8 @@ export default function GlobalSearchModal() {
                               >
                                 <span>
                                   {showLowRelGh
-                                    ? `收起其他结果（规则源 / 跨平台包等）· ${lowRelHits.length}`
-                                    : `查看其他结果（规则源 / 跨平台包等）· ${lowRelHits.length}`}
+                                    ? t('apps.gh.hideOther', { count: lowRelHits.length })
+                                    : t('apps.gh.showOther', { count: lowRelHits.length })}
                                 </span>
                                 {showLowRelGh ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                               </button>

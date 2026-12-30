@@ -6,6 +6,7 @@ import type {
   FavoriteRecord,
   FavoriteType,
   IosSignerId,
+  LanguagePref,
   OnboardingStatus,
   Platform,
   ThemeMode,
@@ -294,6 +295,10 @@ export function sanitizeSyncPrefs(raw: unknown): UserPrefs {
 
   const theme: ThemeMode =
     p.theme === 'dark' || p.theme === 'light' || p.theme === 'system' ? p.theme : defaults.theme;
+  const language: LanguagePref =
+    p.language === 'zh-CN' || p.language === 'en' || p.language === 'auto'
+      ? p.language
+      : (defaults.language ?? 'auto');
   const defaultHomeTab: 'apps' | 'favorites' =
     p.defaultHomeTab === 'favorites' ? 'favorites' : 'apps';
   const appIcon: AppIconTheme = p.appIcon === 'piggy' ? 'piggy' : 'pro';
@@ -333,6 +338,7 @@ export function sanitizeSyncPrefs(raw: unknown): UserPrefs {
 
   return {
     theme,
+    language,
     defaultHomeTab,
     appIcon,
     defaultSigner,
@@ -744,6 +750,11 @@ export function mergeUserPrefs(localRaw: unknown, remoteRaw?: unknown): UserPref
 
   return {
     theme: pickField(local.theme, remote.theme, defaults.theme),
+    language: pickField(
+      local.language ?? 'auto',
+      remote.language ?? 'auto',
+      defaults.language ?? 'auto'
+    ),
     defaultHomeTab: pickField(
       local.defaultHomeTab ?? 'apps',
       remote.defaultHomeTab ?? 'apps',

@@ -4,6 +4,7 @@ import type {
   AppsResponse,
   Channel,
   CollectionsConfig,
+  ResolvedLocale,
   SiteConfig,
   SupportedPlatform
 } from '@/types/contract';
@@ -618,6 +619,50 @@ export async function fetchCollectionsConfig(bypassCache = false): Promise<Colle
   } catch {
     return DEFAULT_COLLECTIONS_CONFIG;
   }
+}
+
+/** Resolve localized title & subtitle for a curated collection. */
+export function getLocalizedCollectionText(
+  collection: Pick<AppCollection, 'title' | 'titleEn' | 'subtitle' | 'subtitleEn'>,
+  locale: ResolvedLocale = 'zh-CN'
+): { title: string; subtitle: string } {
+  if (locale === 'en') {
+    return {
+      title: collection.titleEn?.trim() || collection.title,
+      subtitle: collection.subtitleEn?.trim() || collection.subtitle
+    };
+  }
+  return {
+    title: collection.title,
+    subtitle: collection.subtitle
+  };
+}
+
+/**
+ * Locale-adaptive ordering for curated topic collections:
+ * - zh-CN preserves original ordering ("中文圈热门" -> "侧载必备" first)
+ * - en promotes "sideload-essentials" to #1 and moves "cn-popular" to the end
+ */
+export function orderCollectionsForLocale(
+  collections: readonly AppCollection[],
+  locale: ResolvedLocale = 'zh-CN'
+): AppCollection[] {
+  if (locale !== 'en' || collections.length <= 1) {
+    return [...collections];
+  }
+  const promoted: AppCollection[] = [];
+  const middle: AppCollection[] = [];
+  const demoted: AppCollection[] = [];
+  for (const col of collections) {
+    if (col.id === 'sideload-essentials') {
+      promoted.push(col);
+    } else if (col.id === 'cn-popular') {
+      demoted.push(col);
+    } else {
+      middle.push(col);
+    }
+  }
+  return [...promoted, ...middle, ...demoted];
 }
 
 /** Resolve actual AppEntry items belonging to a collection, preserving collection order. */

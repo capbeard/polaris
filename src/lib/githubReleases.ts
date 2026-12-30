@@ -1,4 +1,4 @@
-import type { AppEntry, Channel, FavoriteRecord } from '@/types/contract';
+import type { AppEntry, Channel, FavoriteRecord, ResolvedLocale } from '@/types/contract';
 import { compareVersions } from './mirror';
 import { getEffectiveGitHubToken } from './storage';
 import { sanitizeHttpsUrl, sanitizeSourceUrl } from './url';
@@ -48,11 +48,14 @@ export function cleanReleaseNotesText(raw?: string): string {
 }
 
 /**
- * Prefer Chinese section when release notes contain bilingual preambles, Star requests,
- * or both Chinese and English sections (e.g. standalone `### 中文` / `简体中文` / `更新内容`).
- * Falls back to full cleaned text when no dedicated Chinese block exists.
+ * Prefer the section matching the active UI locale ('zh-CN' | 'en') when release notes contain
+ * clear bilingual blocks (e.g. `### 中文` / `### English`, `[CN]` / `[EN]`, or `---` bilingual splits).
+ * Never calls any third-party translation API; falls back to full cleaned text when monolingual.
  */
-export function pickPreferredReleaseNotes(raw?: string): string {
+export function pickPreferredReleaseNotes(
+  raw?: string,
+  locale: ResolvedLocale = 'zh-CN'
+): string {
   let text = cleanReleaseNotesText(raw);
   if (!text) return '';
 
@@ -65,16 +68,86 @@ export function pickPreferredReleaseNotes(raw?: string): string {
     .trim();
 
   const countZh = (s: string) => (s.match(/[\u4e00-\u9fff]/g) || []).length;
-  const zhCount = countZh(text);
-  if (zhCount < 15) return text;
+  const countLatin = (s: string) => (s.match(/[A-Za-z]/g) || []).length;
+  const isPredominantlyEn = (s: string) => {
+    const latin = countLatin(s);
+    const zh = countZh(s);
+    return latin >= 30 && zh <= Math.max(5, latin * 0.06);
+  };
+  const isPredominantlyZh = (s: string) => countZh(s) >= 15;
 
+  const zhCount = countZh(text);
+  const latinCount = countLatin(text);
   const lines = text.split('\n');
+
   const pureLangZhHeadingRe =
-    /^(?:#{1,4}\s*(?:简体中文|繁體中文|中文(?:\s*(?:版|版本|说明|更新|日志|[(（](?!.*english)[^)）]*[)）]))?)|\*\*(?:简体中文|繁體中文|中文)\*\*[:：]?)\s*$/i;
+    /^(?:#{1,4}\s*(?:(?:简体中文|繁體中文|中文)(?:\s*(?:版|版本|说明|更新|日志|[(（](?!.*english)[^)）]*[)）]))?|\[(?:CN|ZH|ZH-CN|中文|简体中文)\])|\*\*(?:简体中文|繁體中文|中文|CN|ZH)\*\*[:：]?|\[(?:CN|ZH|ZH-CN|中文|简体中文)\][:：]?)\s*$/i;
   const changelogZhHeadingRe =
     /^(?:#{1,4}\s*(?:更新内容|更新日志|更新说明|发行说明|主要更新|核心修复与优化)|\*\*(?:更新内容|更新日志|更新说明)\*\*[:：]?)\s*$/i;
   const enHeadingRe =
-    /^(?:#{1,4}\s*)?(?:english(?:\s*(?:version|notes|changelog|[/／·|-].*))?|changelog\s*\(en\)|release\s+notes\s*\(en\)|what'?s\s+changed(?:\s*\(en\))?)[:\s]*$/i;
+    /^(?:#{1,4}\s*(?:english(?:\s*(?:version|notes|changelog|[/／·|-].*))?|\[(?:EN|English)\]|EN|changelog\s*\(en\)|release\s+notes\s*\(en\)|what'?s\s+changed(?:\s*\(en\))?)|\*\*(?:english|en)\*\*[:：]?|\[(?:EN|English)\][:：]?|(?:english(?:\s*(?:version|notes|changelog|[/／·|-].*))?|changelog\s*\(en\)|release\s+notes\s*\(en\)|what'?s\s+changed(?:\s*\(en\))?))[:\s]*$/i;
+
+  if (locale === 'en') {
+    if (latinCount < 25 || zhCount < 10) return text;
+
+    const findZhCutoff = (afterIdx: number): number => {
+      for (let j = afterIdx; j < lines.length; j++) {
+        const trimmedLine = lines[j].trim();
+        if (pureLangZhHeadingRe.test(trimmedLine) || changelogZhHeadingRe.test(trimmedLine)) {
+          return j;
+        }
+        if (/^[-*_]{3,}\s*$/.test(trimmedLine)) {
+          const rest = lines.slice(j + 1).join('\n');
+          if (isPredominantlyZh(rest)) {
+            return j;
+          }
+        }
+      }
+      return lines.length;
+    };
+
+    // Priority 1: Explicit English heading (`### English`, `[EN]`, `**English**`, `Changelog (EN)`, etc.)
+    const enIdx = lines.findIndex((l) => enHeadingRe.test(l.trim()));
+    if (enIdx !== -1) {
+      const endIdx = findZhCutoff(enIdx + 1);
+      const enBlock = lines
+        .slice(enIdx + 1, endIdx)
+        .join('\n')
+        .replace(/\n*[-*_]{3,}\s*$/, '')
+        .trim();
+      if (isPredominantlyEn(enBlock)) return enBlock;
+    }
+
+    // Priority 2: Explicit Chinese heading with an English block before it
+    const zhIdx = lines.findIndex(
+      (l) => pureLangZhHeadingRe.test(l.trim()) || changelogZhHeadingRe.test(l.trim())
+    );
+    if (zhIdx > 0) {
+      const beforeBlock = lines
+        .slice(0, zhIdx)
+        .join('\n')
+        .replace(/\n*[-*_]{3,}\s*$/, '')
+        .trim();
+      if (isPredominantlyEn(beforeBlock)) return beforeBlock;
+    }
+
+    // Priority 3: Horizontal rule splitting a Chinese section and an English section
+    for (let i = 0; i < lines.length; i++) {
+      if (!/^[-*_]{3,}\s*$/.test(lines[i].trim())) continue;
+      const before = lines.slice(0, i).join('\n').trim();
+      const after = lines.slice(i + 1).join('\n').trim();
+      if (isPredominantlyEn(before) && isPredominantlyZh(after)) {
+        return before;
+      }
+      if (isPredominantlyZh(before) && isPredominantlyEn(after)) {
+        return after;
+      }
+    }
+
+    return text;
+  }
+
+  if (zhCount < 15) return text;
 
   const findEnCutoff = (afterIdx: number): number => {
     for (let j = afterIdx; j < lines.length; j++) {
@@ -85,7 +158,7 @@ export function pickPreferredReleaseNotes(raw?: string): string {
       if (/^[-*_]{3,}\s*$/.test(trimmedLine)) {
         const rest = lines.slice(j + 1).join('\n');
         const restZh = countZh(rest);
-        const restLatin = (rest.match(/[A-Za-z]/g) || []).length;
+        const restLatin = countLatin(rest);
         if (restLatin >= 40 && restZh <= Math.max(5, restLatin * 0.06)) {
           return j;
         }
@@ -94,7 +167,7 @@ export function pickPreferredReleaseNotes(raw?: string): string {
     return lines.length;
   };
 
-  // Priority 1: Standalone `中文` / `简体中文` section heading -> directly slice body after it
+  // Priority 1: Standalone `中文` / `简体中文` / `[CN]` section heading -> directly slice body after it
   const langZhIdx = lines.findIndex((l) => pureLangZhHeadingRe.test(l.trim()));
   if (langZhIdx !== -1) {
     const endIdx = findEnCutoff(langZhIdx + 1);
@@ -111,7 +184,7 @@ export function pickPreferredReleaseNotes(raw?: string): string {
   if (changelogZhIdx !== -1) {
     const beforeLines = lines.slice(0, changelogZhIdx);
     const beforeText = beforeLines.join('\n');
-    const beforeLatin = (beforeText.match(/[A-Za-z]/g) || []).length;
+    const beforeLatin = countLatin(beforeText);
     const hasEarlierChineseSectionHeading = beforeLines.some(
       (l) => /^#{1,4}\s+/.test(l.trim()) && countZh(l) >= 2 && !/english/i.test(l)
     );
@@ -141,7 +214,7 @@ export function pickPreferredReleaseNotes(raw?: string): string {
     if (isEnSectionBoundary && zhSeenBeforeHeading >= 15) {
       const rest = lines.slice(i + 1).join('\n');
       const restZh = countZh(rest);
-      const restLatin = (rest.match(/[A-Za-z]/g) || []).length;
+      const restLatin = countLatin(rest);
       if (restLatin >= 40 && restZh <= Math.max(5, restLatin * 0.06)) {
         return lines.slice(0, i).join('\n').trim();
       }
@@ -162,19 +235,28 @@ export const GITHUB_ALERT_LABELS: Record<GitHubAlertKind, string> = {
   caution: '警示'
 };
 
+export const GITHUB_ALERT_LABELS_EN: Record<GitHubAlertKind, string> = {
+  note: 'Note',
+  tip: 'Tip',
+  important: 'Important',
+  warning: 'Warning',
+  caution: 'Caution'
+};
+
 /**
  * Parse a GitHub Alert marker (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`)
  * at the start of a blockquote line (case-insensitive).
  */
 export function parseGitHubAlertMarker(
-  line: string
+  line: string,
+  locale: ResolvedLocale = 'zh-CN'
 ): { kind: GitHubAlertKind; label: string; rest: string } | null {
   const match = line.trim().match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s+(.*))?$/i);
   if (!match) return null;
   const kind = match[1].toLowerCase() as GitHubAlertKind;
   return {
     kind,
-    label: GITHUB_ALERT_LABELS[kind],
+    label: locale === 'en' ? GITHUB_ALERT_LABELS_EN[kind] : GITHUB_ALERT_LABELS[kind],
     rest: (match[2] || '').trim()
   };
 }

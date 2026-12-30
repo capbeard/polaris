@@ -27,6 +27,7 @@ import {
 } from '@/lib/customSourceCache';
 import { formatGitHubStars, getAvatarInitial } from '@/lib/format';
 import { searchGitHubAltSources } from '@/lib/githubSearch';
+import { t as translateGlobal, useLocale } from '@/lib/i18n';
 import { formatVersionBadge } from '@/lib/mirror';
 import { triggerHaptic, type ShareImportPayload } from '@/lib/native';
 import {
@@ -48,6 +49,7 @@ import type {
   AppEntry,
   CustomSource,
   FavoriteRecord,
+  ResolvedLocale,
   SiteConfig,
   UserPrefs
 } from '@/types/contract';
@@ -111,10 +113,14 @@ function isTelegramBackedSource(name: string, url: string, apps?: AppEntry[]): b
   return tgCount / apps.length >= 0.6;
 }
 
-function getSourceEyebrow(src: CustomSource, apps?: AppEntry[]): string {
+function getSourceEyebrow(
+  src: CustomSource,
+  apps?: AppEntry[],
+  locale: ResolvedLocale = 'zh-CN'
+): string {
   const hasIos = (apps || []).some((a) => a.platform !== 'android');
   const hasAndroid = (apps || []).some((a) => a.platform === 'android');
-  if (hasIos && hasAndroid) return '双端';
+  if (hasIos && hasAndroid) return translateGlobal('sources.eyebrowDual', undefined, locale);
   if (hasAndroid) return 'ANDROID';
   return src.kind === 'fdroid' ? 'F-DROID' : 'ALTSOURCE';
 }
@@ -245,6 +251,9 @@ export default function CustomSourcesPanel({
   onCopy,
   onToast
 }: Props) {
+  const { locale, t } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [activeSourceId, setActiveSourceId] = useState<string>(() =>
     readSessionActiveSource(platform, customSources)
   );
@@ -413,7 +422,7 @@ export default function CustomSourcesPanel({
         Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
       );
       if (!getCustomSources().some((s) => s.id === src.id)) {
-        return { ok: false, count: 0, error: '该源已删除' };
+        return { ok: false, count: 0, error: tRef.current('sources.errDeleted') };
       }
       if (parsed.ok) {
         const nowMs = Date.now();
@@ -450,7 +459,12 @@ export default function CustomSourcesPanel({
         }));
         if (!silent && !suppressToast) {
           triggerHaptic('success');
-          onToast(`已刷新「${parsed.sourceName}」：共 ${parsed.apps.length} 款`);
+          onToast(
+            tRef.current('sources.refreshedOneToast', {
+              name: parsed.sourceName,
+              count: parsed.apps.length
+            })
+          );
         }
         return { ok: true, count: parsed.apps.length };
       }
@@ -496,11 +510,23 @@ export default function CustomSourcesPanel({
       const totalApps = okResults.reduce((acc, r) => acc + r.count, 0);
       if (failResults.length === 0) {
         triggerHaptic('success');
-        onToast(`已刷新全部 ${okResults.length} 个源：共 ${totalApps} 款`);
+        onToast(
+          tRef.current('sources.refreshedAllOk', {
+            sources: okResults.length,
+            apps: totalApps
+          })
+        );
       } else if (okResults.length > 0) {
-        onToast(`已刷新 ${okResults.length}/${customSources.length} 个源（共 ${totalApps} 款），${failResults.length} 个源暂不可达`);
+        onToast(
+          tRef.current('sources.refreshedAllPartial', {
+            ok: okResults.length,
+            total: customSources.length,
+            apps: totalApps,
+            failed: failResults.length
+          })
+        );
       } else {
-        onToast(failResults[0]?.error || '刷新失败，已保留本地缓存数据');
+        onToast(failResults[0]?.error || tRef.current('sources.refreshedAllFail'));
       }
     } finally {
       setRefreshingAll(false);
@@ -554,14 +580,14 @@ export default function CustomSourcesPanel({
     }
     const rawUrl = (pendingImport.url || '').trim();
     if (!rawUrl) {
-      setImportPreview({ loading: false, errorMsg: '未检测到有效的软件源链接。' });
+      setImportPreview({ loading: false, errorMsg: tRef.current('sources.errInvalidUrl') });
       return;
     }
     if (!isSafeSourceUrl(rawUrl)) {
       setImportPreview({
         loading: false,
         url: rawUrl,
-        errorMsg: '仅支持导入 https:// 或 http:// 开头的软件源链接。'
+        errorMsg: tRef.current('sources.errHttpOnly')
       });
       return;
     }
@@ -571,12 +597,12 @@ export default function CustomSourcesPanel({
         setImportPreview({
           loading: false,
           url: rawUrl,
-          errorMsg: '不支持导入 Telegram 频道链接，请分享 JSON 软件源地址。'
+          errorMsg: tRef.current('sources.errNoTelegram')
         });
         return;
       }
     } catch {
-      setImportPreview({ loading: false, url: rawUrl, errorMsg: '链接格式无效，请检查后重试。' });
+      setImportPreview({ loading: false, url: rawUrl, errorMsg: tRef.current('sources.errFormat') });
       return;
     }
 
@@ -633,7 +659,7 @@ export default function CustomSourcesPanel({
       return;
     }
     if (importPreview.duplicate) {
-      onToast('该软件源已在列表中');
+      onToast(t('sources.errDuplicate'));
       closeImportPreview();
       return;
     }
@@ -680,7 +706,12 @@ export default function CustomSourcesPanel({
     requestAnimationFrame(() =>
       selectActiveSource(targetId, { scrollCarousel: true, haptic: false })
     );
-    onToast(`已加入「${importPreview.sourceName || res.source.name}」（${importPreview.apps.length} 款应用）`);
+    onToast(
+      t('sources.toastJoinedCount', {
+        name: importPreview.sourceName || res.source.name,
+        count: importPreview.apps.length
+      })
+    );
     closeImportPreview();
   };
 
@@ -712,9 +743,9 @@ export default function CustomSourcesPanel({
       selectActiveSource(res.source.id, { scrollCarousel: true, haptic: false })
     );
     if (result.ok && result.count > 0) {
-      onToast(`已添加「${preset.name}」（${result.count} 款应用）`);
+      onToast(t('sources.toastPresetAddedCount', { name: preset.name, count: result.count }));
     } else {
-      onToast(`已添加「${preset.name}」`);
+      onToast(t('sources.toastPresetAdded', { name: preset.name }));
     }
   };
 
@@ -828,7 +859,7 @@ export default function CustomSourcesPanel({
     setSourceError(null);
     const trimmed = sourceInput.trim();
     if (!trimmed) {
-      setSourceError('请先粘贴源地址');
+      setSourceError(t('sources.errEmptyUrl'));
       return;
     }
 
@@ -853,9 +884,9 @@ export default function CustomSourcesPanel({
     );
     if (result.ok && result.count > 0) {
       setSubCardOpen(false);
-      onToast(`已添加软件源，解析出 ${result.count} 个应用`);
+      onToast(t('sources.toastAddedCount', { count: result.count }));
     } else {
-      onToast('已保存源地址，可在下方复制或检查跨域限制');
+      onToast(t('sources.toastSavedFallback'));
     }
   };
 
@@ -863,11 +894,11 @@ export default function CustomSourcesPanel({
     (rawUrl: string) => {
       const trimmed = rawUrl.trim();
       if (!trimmed) {
-        onToast('剪贴板为空，请先复制软件源链接');
+        onToast(tRef.current('sources.clipboardEmpty'));
         return;
       }
       if (!isSafeSourceUrl(trimmed)) {
-        setSourceError('仅支持导入 https:// 或 http:// 开头的软件源链接');
+        setSourceError(tRef.current('sources.errHttpOnly'));
         return;
       }
       setSourceInput(trimmed);
@@ -904,17 +935,17 @@ export default function CustomSourcesPanel({
   const handlePasteAndAdd = async () => {
     try {
       if (!navigator.clipboard?.readText) {
-        onToast('当前环境不支持一键读取剪贴板，请在输入框长按粘贴');
+        onToast(t('sources.clipboardUnsupported'));
         return;
       }
       const text = (await navigator.clipboard.readText()).trim();
       if (!text) {
-        onToast('剪贴板为空，请先复制软件源链接');
+        onToast(t('sources.clipboardEmpty'));
         return;
       }
       openPreviewForUrl(text);
     } catch {
-      onToast('无法读取剪贴板，请在输入框长按粘贴');
+      onToast(t('sources.clipboardDenied'));
     }
   };
 
@@ -1102,9 +1133,9 @@ export default function CustomSourcesPanel({
         writeSessionActiveSource(platform, nextFallback);
         requestAnimationFrame(() => scrollCarouselToSource(nextFallback, 'smooth'));
       }
-      onToast('已删除该软件源');
+      onToast(tRef.current('sources.deletedToast'));
     } else {
-      onToast('本地存储写入失败，请稍后重试');
+      onToast(tRef.current('common.storageWriteRetry'));
     }
   }, [activeSource, customSources, platform, scrollCarouselToSource, onToast]);
 
@@ -1196,16 +1227,19 @@ export default function CustomSourcesPanel({
     const isNext = !isSingle && offset === 1;
     const st = sourceStates[src.id];
     const displayName = st?.sourceName || src.name;
-    const eyebrow = getSourceEyebrow(src, st?.apps);
+    const eyebrow = getSourceEyebrow(src, st?.apps, locale);
     const hasTg = isTelegramBackedSource(displayName, src.url, st?.apps);
     const hasApps = Boolean(st?.apps);
-    const health = evaluateCustomSourceHealth({
-      hasApps,
-      lastStatus: st?.lastStatus,
-      lastLatencyMs: st?.lastLatencyMs,
-      lastError: st?.lastError || st?.errorMsg,
-      lastRefreshedAt: st?.lastRefreshedAt
-    });
+    const health = evaluateCustomSourceHealth(
+      {
+        hasApps,
+        lastStatus: st?.lastStatus,
+        lastLatencyMs: st?.lastLatencyMs,
+        lastError: st?.lastError || st?.errorMsg,
+        lastRefreshedAt: st?.lastRefreshedAt
+      },
+      locale
+    );
     const dotColor =
       health.level === 'healthy'
         ? 'var(--polaris-health-ok)'
@@ -1215,15 +1249,15 @@ export default function CustomSourcesPanel({
             ? 'var(--polaris-health-err)'
             : null;
     const rel = st?.lastRefreshedAt
-      ? formatRelativeTime(new Date(st.lastRefreshedAt).toISOString())
+      ? formatRelativeTime(new Date(st.lastRefreshedAt).toISOString(), locale)
       : '';
     const shortError = (st?.errorMsg || st?.lastError || '').trim();
     const statusText = st?.loading
-      ? '正在直连解析...'
+      ? t('sources.statusParsing')
       : st?.apps
-        ? `${st.apps.length} 款应用${
+        ? `${t('sources.statusAppCount', { count: st.apps.length })}${
             st.refreshing
-              ? ' · 刷新中…'
+              ? t('sources.statusRefreshing')
               : `${rel ? ` · ${rel}` : ''}${
                   health.level === 'degraded' && health.statusHint
                     ? ` · ${health.statusHint}`
@@ -1233,8 +1267,8 @@ export default function CustomSourcesPanel({
                 }`
           }`
         : health.level === 'error'
-          ? `无法访问${shortError ? ` · ${shortError}` : ''}`
-          : '等待加载应用列表';
+          ? `${t('sources.statusUnreachable')}${shortError ? ` · ${shortError}` : ''}`
+          : t('sources.statusPending');
 
     const dragActiveShift = (deckDragX * 0.45).toFixed(1);
     const dragSideShift = (deckDragX * 0.16).toFixed(1);
@@ -1304,7 +1338,7 @@ export default function CustomSourcesPanel({
                 <Send
                   size={10}
                   strokeWidth={1.75}
-                  aria-label="含 Telegram 源"
+                  aria-label={t('sources.tgBackedAria')}
                   className="shrink-0 opacity-85"
                 />
               )}
@@ -1355,7 +1389,7 @@ export default function CustomSourcesPanel({
         >
           <div
             role="tablist"
-            aria-label="快速切换软件源"
+            aria-label={t('sources.miniBarAria')}
             className="h-[38px] max-w-[calc(100vw-2rem)] px-2 rounded-full polaris-wallet-glass-btn flex items-center gap-1.5 overflow-x-auto polaris-scroll-hide"
           >
             {customSources.map((src) => {
@@ -1368,7 +1402,7 @@ export default function CustomSourcesPanel({
                   type="button"
                   role="tab"
                   aria-selected={isSelected}
-                  aria-label={`切换到 ${name}`}
+                  aria-label={t('sources.switchToAria', { name })}
                   title={name}
                   tabIndex={showMiniBar ? 0 : -1}
                   onClick={() =>
@@ -1408,16 +1442,16 @@ export default function CustomSourcesPanel({
               onPointerMove={handleDeckPointerMove}
               onPointerUp={handleDeckPointerEnd}
               onPointerCancel={handleDeckPointerEnd}
-              className="relative w-full overflow-hidden pt-1.5 pb-4 -mb-2.5 select-none touch-pan-y"
+              className="relative w-full overflow-x-clip pt-1.5 pb-4 -mb-2.5 select-none touch-pan-y"
             >
               {customSources.map((src, idx) => renderHeroSourceCard(src, idx, false))}
             </div>
           )}
 
           {/* 轮播下方控制行：左侧极简圆点指示器 + 右侧 Apple Wallet 液态玻璃控制组 */}
-          <div className="flex items-center justify-between gap-2 px-0.5">
+          <div className="relative z-10 flex items-center justify-between gap-2 px-0.5">
             {customSources.length >= 2 ? (
-              <div className="flex items-center gap-1" role="tablist" aria-label="软件源分页">
+              <div className="flex items-center gap-1" role="tablist" aria-label={t('sources.paginationAria')}>
                 {customSources.map((src) => {
                   const isActive = src.id === activeSource.id;
                   const name = sourceStates[src.id]?.sourceName || src.name;
@@ -1427,7 +1461,7 @@ export default function CustomSourcesPanel({
                       type="button"
                       role="tab"
                       aria-selected={isActive}
-                      aria-label={`切换到 ${name}`}
+                      aria-label={t('sources.switchToAria', { name })}
                       onClick={() => selectActiveSource(src.id, { scrollCarousel: true })}
                       className="py-1.5 px-0.5 inline-flex items-center justify-center"
                     >
@@ -1452,9 +1486,9 @@ export default function CustomSourcesPanel({
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                aria-label={subCardOpen ? '收起添加软件源面板' : '添加软件源'}
+                aria-label={subCardOpen ? t('sources.addBtnCloseAria') : t('sources.addBtnAria')}
                 aria-expanded={subCardOpen}
-                title={subCardOpen ? '收起添加源' : '添加软件源'}
+                title={subCardOpen ? t('sources.addBtnCollapseTitle') : t('sources.addBtnAria')}
                 onClick={() => {
                   triggerHaptic('selection');
                   setSubCardOpen((prev) => !prev);
@@ -1472,8 +1506,8 @@ export default function CustomSourcesPanel({
                 <div className="h-8 rounded-full polaris-wallet-glass-btn inline-flex items-stretch overflow-hidden">
                   <button
                     type="button"
-                    aria-label="刷新当前软件源"
-                    title="刷新当前源"
+                    aria-label={t('sources.refreshCurrentAria')}
+                    title={t('sources.refreshCurrentTitle')}
                     disabled={Boolean(activeSourceState?.loading || activeSourceState?.refreshing)}
                     onClick={() =>
                       void refreshCustomSource(activeSource, { silent: false, bypassCache: true })
@@ -1499,8 +1533,8 @@ export default function CustomSourcesPanel({
                     type="button"
                     aria-haspopup="menu"
                     aria-expanded={moreMenuOpen}
-                    aria-label="更多软件源操作"
-                    title="更多操作"
+                    aria-label={t('sources.moreAria')}
+                    title={t('sources.moreTitle')}
                     onClick={() => {
                       triggerHaptic('selection');
                       setMoreMenuOpen((prev) => !prev);
@@ -1514,7 +1548,7 @@ export default function CustomSourcesPanel({
                 {moreMenuOpen && (
                   <div
                     role="menu"
-                    aria-label="软件源更多操作"
+                    aria-label={t('sources.moreMenuAria')}
                     className="absolute right-0 top-full mt-2 z-30 min-w-[176px] rounded-2xl border p-1.5 text-xs polaris-glass"
                     style={{
                       borderColor: 'var(--polaris-glass-border)',
@@ -1526,12 +1560,12 @@ export default function CustomSourcesPanel({
                       role="menuitem"
                       onClick={() => {
                         setMoreMenuOpen(false);
-                        onCopy(activeSource.url, '已复制源地址');
+                        onCopy(activeSource.url, t('sources.copiedUrl'));
                       }}
                       className="w-full px-2.5 py-2 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-80"
                     >
                       <Copy size={13} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} />
-                      <span>复制当前源地址</span>
+                      <span>{t('sources.copyUrl')}</span>
                     </button>
                     <button
                       type="button"
@@ -1549,7 +1583,7 @@ export default function CustomSourcesPanel({
                         className={refreshingAll ? 'animate-spin' : ''}
                         style={{ color: 'var(--polaris-muted)' }}
                       />
-                      <span>刷新全部软件源</span>
+                      <span>{t('sources.refreshAll')}</span>
                     </button>
                     {customSources.length >= 2 && (
                       <button
@@ -1563,7 +1597,7 @@ export default function CustomSourcesPanel({
                           strokeWidth={1.75}
                           style={{ color: 'var(--polaris-muted)' }}
                         />
-                        <span>调整顺序</span>
+                        <span>{t('sources.reorder')}</span>
                       </button>
                     )}
                     <div
@@ -1578,7 +1612,7 @@ export default function CustomSourcesPanel({
                       style={{ color: '#ef4444' }}
                     >
                       <Trash2 size={13} strokeWidth={1.75} />
-                      <span>删除当前软件源</span>
+                      <span>{t('sources.deleteCurrent')}</span>
                     </button>
                   </div>
                 )}
@@ -1594,11 +1628,11 @@ export default function CustomSourcesPanel({
       {(customSources.length === 0 || subCardOpen) && (
       <section className="polaris-card border p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">添加软件源</h3>
+          <h3 className="text-sm font-semibold">{t('sources.addPanelTitle')}</h3>
           {customSources.length > 0 && (
             <button
               type="button"
-              aria-label="关闭添加软件源面板"
+              aria-label={t('sources.addPanelCloseAria')}
               onClick={() => setSubCardOpen(false)}
               className="p-1 -mr-1 rounded-full transition-opacity hover:opacity-80 polaris-btn-press"
               style={{ color: 'var(--polaris-muted)' }}
@@ -1623,7 +1657,7 @@ export default function CustomSourcesPanel({
                     setAltSourceSearch(null);
                   }
                 }}
-                placeholder="粘贴 JSON 源链接或搜关键词"
+                placeholder={t('sources.inputPlaceholder')}
                 className="flex-1 min-w-0 h-9 px-3 rounded-xl border text-[16px] lg:text-xs outline-none"
                 style={{
                   backgroundColor: 'var(--polaris-bg)',
@@ -1641,7 +1675,7 @@ export default function CustomSourcesPanel({
                     color: 'var(--polaris-primary-fg)'
                   }}
                 >
-                  <span>{addingSource ? '解析中' : '添加'}</span>
+                  <span>{addingSource ? t('sources.parsing') : t('sources.add')}</span>
                 </button>
               ) : (
                 <button
@@ -1654,7 +1688,7 @@ export default function CustomSourcesPanel({
                   }}
                 >
                   <ClipboardPaste size={12} strokeWidth={1.75} />
-                  <span>粘贴并添加</span>
+                  <span>{t('sources.pasteAndAdd')}</span>
                 </button>
               )}
             </div>
@@ -1675,8 +1709,8 @@ export default function CustomSourcesPanel({
                   <Search size={11} strokeWidth={1.75} className="shrink-0" />
                   <span className="truncate">
                     {altSourceSearch?.loading
-                      ? '检索开源源中…'
-                      : `搜 GitHub 开源源「${sourceInput.trim()}」`}
+                      ? t('sources.searchingGh')
+                      : t('sources.searchGhBtn', { query: sourceInput.trim() })}
                   </span>
                 </button>
               </div>
@@ -1693,11 +1727,11 @@ export default function CustomSourcesPanel({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold truncate">
-                  GitHub 开源源：{altSourceSearch.query}
+                  {t('sources.ghHeading', { query: altSourceSearch.query })}
                 </span>
                 <button
                   type="button"
-                  aria-label="关闭检索结果"
+                  aria-label={t('sources.ghCloseAria')}
                   onClick={() => {
                     altSearchReqIdRef.current += 1;
                     setAltSourceSearch(null);
@@ -1710,7 +1744,7 @@ export default function CustomSourcesPanel({
               {altSourceSearch.errorMsg ? (
                 <p style={{ color: 'var(--polaris-muted)' }}>{altSourceSearch.errorMsg}</p>
               ) : altSourceSearch.items.length === 0 ? (
-                <p style={{ color: 'var(--polaris-muted)' }}>未检索到相关 AltSource 开源仓库。</p>
+                <p style={{ color: 'var(--polaris-muted)' }}>{t('sources.ghEmpty')}</p>
               ) : (
                 <div className="space-y-1.5">
                   {altSourceSearch.items.map((repo) => (
@@ -1747,7 +1781,7 @@ export default function CustomSourcesPanel({
                           color: 'var(--polaris-text)'
                         }}
                       >
-                        <span>查看</span>
+                        <span>{t('sources.view')}</span>
                         <ExternalLink size={10} />
                       </a>
                     </div>
@@ -1760,7 +1794,7 @@ export default function CustomSourcesPanel({
           {sourceError && <p className="text-xs text-red-400">{sourceError}</p>}
 
           <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
-            支持 AltSource / Polaris / TeleStore JSON，浏览器直连解析。
+            {t('sources.formatHint')}
           </p>
 
           {presetList.length > 0 && (
@@ -1769,7 +1803,7 @@ export default function CustomSourcesPanel({
                 className="text-[11px] font-semibold"
                 style={{ color: 'var(--polaris-muted)' }}
               >
-                推荐公开源
+                {t('sources.presetsTitle')}
               </div>
               <div
                 className="divide-y border-t"
@@ -1798,7 +1832,7 @@ export default function CustomSourcesPanel({
                           className="shrink-0 text-[11px] font-medium px-1.5"
                           style={{ color: 'var(--polaris-muted)' }}
                         >
-                          已添加
+                          {t('sources.added')}
                         </span>
                       ) : (
                         <button
@@ -1811,7 +1845,7 @@ export default function CustomSourcesPanel({
                             color: 'var(--polaris-primary-fg)'
                           }}
                         >
-                          {isAddingThis ? '添加中…' : '添加'}
+                          {isAddingThis ? t('sources.adding') : t('sources.add')}
                         </button>
                       )}
                     </div>
@@ -1833,7 +1867,7 @@ export default function CustomSourcesPanel({
               style={{ color: 'var(--polaris-muted)' }}
             >
               <RefreshCw size={16} strokeWidth={1.75} className="animate-spin mx-auto" />
-              <p>正在直连解析软件源应用列表...</p>
+              <p>{t('sources.loadingList')}</p>
             </div>
           ) : listSourceState?.errorMsg && (!listSourceState.apps || listSourceState.apps.length === 0) ? (
             <div
@@ -1844,11 +1878,11 @@ export default function CustomSourcesPanel({
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => onCopy(listSource.url, '已复制源地址')}
+                  onClick={() => onCopy(listSource.url, t('sources.copiedUrl'))}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium polaris-optical-btn polaris-btn-press"
                 >
                   <Copy size={11} strokeWidth={1.75} />
-                  <span>一键复制源地址</span>
+                  <span>{t('sources.copyUrlBtn')}</span>
                 </button>
                 <button
                   type="button"
@@ -1858,7 +1892,7 @@ export default function CustomSourcesPanel({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium polaris-optical-btn polaris-btn-press"
                 >
                   <RefreshCw size={11} strokeWidth={1.75} />
-                  <span>重试</span>
+                  <span>{t('common.retry')}</span>
                 </button>
               </div>
             </div>
@@ -1899,7 +1933,7 @@ export default function CustomSourcesPanel({
               className="polaris-card border p-6 text-center text-xs space-y-2.5"
               style={{ color: 'var(--polaris-muted)' }}
             >
-              <p>当前软件源暂无可展示的应用</p>
+              <p>{t('sources.emptyList')}</p>
               <button
                 type="button"
                 onClick={() =>
@@ -1908,7 +1942,7 @@ export default function CustomSourcesPanel({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium polaris-optical-btn polaris-btn-press"
               >
                 <RefreshCw size={11} strokeWidth={1.75} />
-                <span>重新刷新</span>
+                <span>{t('sources.refreshAgain')}</span>
               </button>
             </div>
           )}
@@ -1916,7 +1950,7 @@ export default function CustomSourcesPanel({
       )}
 
       <p className="text-center text-[11px] pt-1" style={{ color: 'var(--polaris-muted)' }}>
-        更多社区整理源可前往{' '}
+        {t('sources.communityPrefix')}{' '}
         <a
           href={sanitizeHttpsUrl(siteConfig?.telegramGroupUrl) || 'https://t.me/polaris_ipa_chat'}
           target="_blank"
@@ -1924,9 +1958,9 @@ export default function CustomSourcesPanel({
           className="underline underline-offset-2"
           style={{ color: 'var(--polaris-text)' }}
         >
-          Telegram 交流群
-        </a>{' '}
-        获取
+          {t('sources.communityLink')}
+        </a>
+        {t('sources.communitySuffix') ? ` ${t('sources.communitySuffix')}` : ''}
       </p>
 
       {importPreview && (
@@ -1942,7 +1976,7 @@ export default function CustomSourcesPanel({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="导入软件源预览"
+            aria-label={t('sources.previewTitle')}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-[480px] max-h-[84dvh] polaris-sheet sm:rounded-[24px] border p-4 pt-3 flex flex-col gap-3 overflow-hidden"
@@ -1957,7 +1991,7 @@ export default function CustomSourcesPanel({
               style={{ borderColor: 'var(--polaris-border)' }}
             >
               <div className="min-w-0">
-                <h3 className="text-sm font-semibold truncate">导入软件源预览</h3>
+                <h3 className="text-sm font-semibold truncate">{t('sources.previewTitle')}</h3>
                 {importPreview.url && (
                   <p className="text-[11px] truncate" style={{ color: 'var(--polaris-muted)' }}>
                     {importPreview.url}
@@ -1966,7 +2000,7 @@ export default function CustomSourcesPanel({
               </div>
               <button
                 type="button"
-                aria-label="关闭预览"
+                aria-label={t('sources.previewCloseAria')}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -1982,7 +2016,7 @@ export default function CustomSourcesPanel({
             <div className="flex-1 overflow-y-auto space-y-2.5 text-xs">
               {importPreview.loading && (
                 <div className="py-6 text-center space-y-2" style={{ color: 'var(--polaris-muted)' }}>
-                  <p>正在解析软件源并读取应用预览...</p>
+                  <p>{t('sources.previewLoading')}</p>
                 </div>
               )}
 
@@ -1998,10 +2032,10 @@ export default function CustomSourcesPanel({
                   <AlertTriangle size={14} className="shrink-0 mt-0.5" style={{ color: '#f87171' }} />
                   <div className="space-y-1.5 min-w-0">
                     <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                      未能导入此软件源
+                      {t('sources.previewFailedTitle')}
                     </div>
                     <p className="leading-relaxed break-words">{importPreview.errorMsg}</p>
-                    <p className="text-[11px]">未修改当前软件源列表，不会写入坏数据。</p>
+                    <p className="text-[11px]">{t('sources.previewFailedHint')}</p>
                   </div>
                 </div>
               )}
@@ -2016,10 +2050,10 @@ export default function CustomSourcesPanel({
                     }}
                   >
                     <span className="font-semibold truncate">
-                      {importPreview.sourceName || '未命名软件源'}
+                      {importPreview.sourceName || t('sources.unnamedSource')}
                     </span>
                     <span className="shrink-0 polaris-num" style={{ color: 'var(--polaris-gold)' }}>
-                      共 {importPreview.apps.length} 款
+                      {t('apps.statsCount', { count: importPreview.apps.length })}
                     </span>
                   </div>
 
@@ -2065,7 +2099,7 @@ export default function CustomSourcesPanel({
                     })}
                     {importPreview.apps.length > 6 && (
                       <p className="text-center text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                        仅预览前 6 款，确认加入后可查看全部 {importPreview.apps.length} 款
+                        {t('sources.previewMoreHint', { count: importPreview.apps.length })}
                       </p>
                     )}
                   </div>
@@ -2087,7 +2121,7 @@ export default function CustomSourcesPanel({
                   color: 'var(--polaris-text)'
                 }}
               >
-                {importPreview.errorMsg ? '知道了' : '取消'}
+                {importPreview.errorMsg ? t('common.gotIt') : t('common.cancel')}
               </button>
               {!importPreview.loading && !importPreview.errorMsg && importPreview.apps && (
                 <button
@@ -2100,7 +2134,7 @@ export default function CustomSourcesPanel({
                     color: 'var(--polaris-primary-fg)'
                   }}
                 >
-                  {importPreview.duplicate ? '已添加' : '确认加入软件源'}
+                  {importPreview.duplicate ? t('sources.added') : t('sources.previewConfirm')}
                 </button>
               )}
             </div>
@@ -2122,7 +2156,7 @@ export default function CustomSourcesPanel({
             <div
               role="dialog"
               aria-modal="true"
-              aria-label="调整软件源顺序"
+              aria-label={t('sources.reorderTitle')}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-[480px] max-h-[75dvh] polaris-sheet lg:rounded-3xl border-t lg:border p-4 pt-3 overflow-y-auto space-y-3.5"
@@ -2133,7 +2167,7 @@ export default function CustomSourcesPanel({
             >
               <div className="polaris-sheet-handle lg:hidden" />
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">调整软件源顺序</h3>
+                <h3 className="text-sm font-semibold">{t('sources.reorderTitle')}</h3>
                 <button
                   type="button"
                   onClick={closeReorderDrawer}
@@ -2143,7 +2177,7 @@ export default function CustomSourcesPanel({
                     color: 'var(--polaris-primary-fg)'
                   }}
                 >
-                  完成
+                  {t('common.done')}
                 </button>
               </div>
 
@@ -2194,13 +2228,15 @@ export default function CustomSourcesPanel({
                             className="text-[11px] polaris-num truncate"
                             style={{ color: 'var(--polaris-muted)' }}
                           >
-                            {typeof appCount === 'number' ? `${appCount} 款应用` : '未解析'}
+                            {typeof appCount === 'number'
+                              ? t('sources.statusAppCount', { count: appCount })
+                              : t('sources.reorderUnparsed')}
                           </div>
                         </div>
                       </div>
                       <button
                         type="button"
-                        aria-label={`拖拽调整 ${displayName} 顺序`}
+                        aria-label={t('sources.reorderDragAria', { name: displayName })}
                         onPointerDown={(e) => handleReorderPointerDown(e, src.id)}
                         onPointerMove={handleReorderPointerMove}
                         onPointerUp={handleReorderPointerEnd}

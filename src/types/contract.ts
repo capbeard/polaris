@@ -215,6 +215,8 @@ export interface CustomSource {
 }
 
 export type ThemeMode = 'dark' | 'light' | 'system';
+export type LanguagePref = 'auto' | 'zh-CN' | 'en';
+export type ResolvedLocale = 'zh-CN' | 'en';
 export type OnboardingStatus = 'pending' | 'done' | 'skipped';
 export type AppIconTheme = 'pro' | 'piggy';
 export type IosSignerId =
@@ -233,6 +235,7 @@ export interface CustomSignerConfig {
 
 export interface UserPrefs {
   theme: ThemeMode;
+  language?: LanguagePref;
   defaultHomeTab?: 'apps' | 'favorites';
   appIcon?: AppIconTheme;
   defaultSigner?: IosSignerId;

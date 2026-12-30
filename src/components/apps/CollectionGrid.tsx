@@ -1,5 +1,10 @@
 import { useMemo, useState } from 'react';
-import { resolveCollectionApps } from '@/lib/data';
+import {
+  getLocalizedCollectionText,
+  orderCollectionsForLocale,
+  resolveCollectionApps
+} from '@/lib/data';
+import { useLocale } from '@/lib/i18n';
 import { triggerHaptic } from '@/lib/native';
 import type { AppCollection, AppEntry } from '@/types/contract';
 
@@ -60,24 +65,27 @@ export default function CollectionGrid({
   activeCollectionId,
   onSelect
 }: Props) {
+  const { locale, t } = useLocale();
   const resolvedList = useMemo(
     () =>
-      collections.map((col) => {
+      orderCollectionsForLocale(collections, locale).map((col) => {
         const matched = resolveCollectionApps(col, apps, platform);
+        const localized = getLocalizedCollectionText(col, locale);
         return {
           col,
+          title: localized.title,
           matchedCount: matched.length > 0 ? matched.length : col.appIds.length,
           previewApps: matched.slice(0, 3)
         };
       }),
-    [collections, apps, platform]
+    [collections, apps, platform, locale]
   );
 
   if (resolvedList.length === 0) return null;
 
   return (
     <div className="grid grid-cols-2 gap-2.5">
-      {resolvedList.map(({ col, matchedCount, previewApps }) => {
+      {resolvedList.map(({ col, title, matchedCount, previewApps }) => {
         const isActive = activeCollectionId === col.id;
         return (
           <button
@@ -114,7 +122,7 @@ export default function CollectionGrid({
                         '--tw-ring-color': 'var(--polaris-card)'
                       } as React.CSSProperties}
                     >
-                      {col.title.charAt(0)}
+                      {title.charAt(0)}
                     </span>
                   ))}
             </div>
@@ -123,13 +131,13 @@ export default function CollectionGrid({
                 className="text-[13px] font-semibold leading-snug truncate"
                 style={{ color: isActive ? 'var(--polaris-gold)' : 'var(--polaris-text)' }}
               >
-                {col.title}
+                {title}
               </div>
               <div
                 className="text-[11px] leading-none polaris-num"
                 style={{ color: 'var(--polaris-muted)' }}
               >
-                {matchedCount} 款精选
+                {t('apps.collections.itemCount', { count: matchedCount })}
               </div>
             </div>
           </button>

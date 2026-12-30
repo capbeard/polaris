@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import ModalPortal from '@/components/ModalPortal';
 import {
   Bell,
@@ -13,6 +13,7 @@ import {
   Download,
   ExternalLink,
   Gauge,
+  Globe,
   Home,
   Info,
   KeyRound,
@@ -35,6 +36,7 @@ import {
   syncNowGist
 } from '@/lib/gistSync';
 import { verifyGitHubTokenRateLimit } from '@/lib/githubReleases';
+import { resolveLocale, t as translateGlobal, useLocale } from '@/lib/i18n';
 import {
   APP_UPDATE_EVENT,
   checkNativeAppUpdate,
@@ -77,6 +79,7 @@ import { sanitizeHttpsUrl } from '@/lib/url';
 import { APP_VERSION } from '@/lib/version';
 import type {
   CustomSignerConfig,
+  LanguagePref,
   Platform,
   SiteConfig,
   ThemeMode,
@@ -100,6 +103,9 @@ type SubmenuKey = 'backup' | 'notifications' | 'gistSync' | null;
 const STATIC_SITE_CONFIG = siteConfigJson as SiteConfig;
 
 export default function SettingsPanel() {
+  const { locale, t } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(STATIC_SITE_CONFIG);
   const [prefs, setPrefs] = useState<UserPrefs>(() => getPrefs());
   const [activeSubmenu, setActiveSubmenu] = useState<SubmenuKey>(null);
@@ -195,13 +201,16 @@ export default function SettingsPanel() {
       setPrefs(getPrefs());
       if (force && report) {
         if (!report.fastestId) {
-          showToast('全部镜像暂不可用，已自动回退直连');
+          showToast(tRef.current('settings.mirrorFallbackToast'));
         } else {
           const hit = report.results.find((r) => r.id === report.fastestId);
           showToast(
             hit && typeof hit.latencyMs === 'number'
-              ? `已选最快镜像：${hit.name}（${hit.latencyMs}ms）`
-              : '已完成镜像测速'
+              ? tRef.current('settings.mirrorFastestToast', {
+                  name: hit.name,
+                  ms: hit.latencyMs
+                })
+              : tRef.current('settings.mirrorDoneToast')
           );
         }
       }
@@ -264,7 +273,7 @@ export default function SettingsPanel() {
       triggerHaptic('light');
       showToast(msg);
     } catch {
-      showToast('已生成内容，请手动复制');
+      showToast(t('common.copiedManual'));
     }
   };
 
@@ -282,20 +291,43 @@ export default function SettingsPanel() {
       void runMirrorProbe(siteConfig, true);
     } else {
       setMirrorTesting(false);
-      showToast('已关闭加速，切换为官方直连');
+      showToast(t('settings.mirrorOffToast'));
     }
   };
 
   const handleThemeChange = (mode: ThemeMode) => {
     savePrefs({ theme: mode });
     triggerHaptic('selection');
-    showToast(mode === 'dark' ? '已切换深色模式' : mode === 'light' ? '已切换浅色模式' : '已设为跟随系统');
+    showToast(
+      mode === 'dark'
+        ? t('settings.themeDarkToast')
+        : mode === 'light'
+          ? t('settings.themeLightToast')
+          : t('settings.themeSystemToast')
+    );
+  };
+
+  const handleLanguageChange = (nextLang: LanguagePref) => {
+    savePrefs({ language: nextLang });
+    triggerHaptic('selection');
+    const nextResolved = resolveLocale(nextLang);
+    if (nextLang === 'auto') {
+      showToast(translateGlobal('settings.langAutoToast', undefined, nextResolved));
+    } else if (nextLang === 'zh-CN') {
+      showToast(translateGlobal('settings.langZhToast', undefined, 'zh-CN'));
+    } else {
+      showToast(translateGlobal('settings.langEnToast', undefined, 'en'));
+    }
   };
 
   const handleDefaultHomeChange = (home: 'apps' | 'favorites') => {
     savePrefs({ defaultHomeTab: home });
     triggerHaptic('selection');
-    showToast(home === 'favorites' ? '默认首页已设为「收藏」' : '默认首页已设为「应用」');
+    showToast(
+      home === 'favorites'
+        ? t('settings.defaultHomeFavsToast')
+        : t('settings.defaultHomeAppsToast')
+    );
   };
 
   const handlePlatformChange = (nextPlatform: Platform) => {
@@ -303,7 +335,11 @@ export default function SettingsPanel() {
     if (currentPlatform === nextPlatform) return;
     savePrefs({ platform: nextPlatform });
     triggerHaptic('selection');
-    showToast(nextPlatform === 'ios' ? '已切换至 iOS 应用' : '已切换至安卓应用');
+    showToast(
+      nextPlatform === 'ios'
+        ? t('settings.platformIosToast')
+        : t('settings.platformAndroidToast')
+    );
   };
 
   const handleOpenExport = () => {
@@ -320,7 +356,7 @@ export default function SettingsPanel() {
     a.download = `polaris-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('已下载 JSON 备份文件');
+    showToast(t('settings.downloadedJsonToast'));
   };
 
   const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -342,7 +378,7 @@ export default function SettingsPanel() {
   const handleConnectGistSync = async () => {
     const trimmed = gistTokenInput.trim();
     if (!trimmed) {
-      setGistFeedback({ kind: 'error', text: '请先粘贴 GitHub 同步令牌' });
+      setGistFeedback({ kind: 'error', text: t('settings.gistPasteFirst') });
       return;
     }
     setGistBusyAction('connect');
@@ -409,7 +445,7 @@ export default function SettingsPanel() {
     setGistFeedback(null);
     setGistEmergencyOpen(false);
     triggerHaptic('selection');
-    showToast('已断开本机同步（未删除云端私有 Gist）');
+    showToast(t('settings.gistDisconnectedToast'));
   };
 
   useEffect(() => {
@@ -428,11 +464,11 @@ export default function SettingsPanel() {
         const res = await checkNativeAppUpdate({ force: true });
         setNativeUpdate(res);
         if (res?.hasUpdate && res.latestVersion) {
-          showToast(`发现新版本 v${res.latestVersion}，可点击前往更新`);
+          showToast(t('settings.updateFoundToast', { version: res.latestVersion }));
         } else if (res) {
-          showToast(`当前已是最新版本 v${APP_VERSION}`);
+          showToast(t('settings.updateLatestToast', { version: APP_VERSION }));
         } else {
-          showToast('检查更新失败，请稍后重试');
+          showToast(t('settings.updateFailedToast'));
         }
         return;
       }
@@ -442,17 +478,17 @@ export default function SettingsPanel() {
       });
       setSiteConfig(latest);
       if (compareVersions(APP_VERSION, latest.appVersion) === 'update') {
-        showToast(`发现新版本 v${latest.appVersion}，正在刷新...`);
+        showToast(t('settings.updateReloadingToast', { version: latest.appVersion }));
         if ('serviceWorker' in navigator) {
           const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
           await Promise.all(regs.map((r) => r.update().catch(() => {})));
         }
         setTimeout(() => window.location.reload(), 900);
       } else {
-        showToast(`当前已是最新版本 v${APP_VERSION}`);
+        showToast(t('settings.updateLatestToast', { version: APP_VERSION }));
       }
     } catch {
-      showToast('检查更新失败，请稍后重试');
+      showToast(t('settings.updateFailedToast'));
     } finally {
       setCheckingUpdate(false);
     }
@@ -472,7 +508,7 @@ export default function SettingsPanel() {
           setTokenCheckState('idle');
           setTokenQuota(null);
           setTokenFeedback(null);
-          showToast('已清除本地 GitHub Token');
+          showToast(tRef.current('settings.tokenClearedToast'));
         }
         return;
       }
@@ -490,7 +526,10 @@ export default function SettingsPanel() {
         }
         setTokenCheckState('verified');
         setTokenQuota({ remaining: res.remaining, limit: res.limit });
-        const summaryText = `验证通过 · 剩余 ${res.remaining.toLocaleString()} / ${res.limit.toLocaleString()}`;
+        const summaryText = tRef.current('settings.tokenVerifiedToast', {
+          remaining: res.remaining.toLocaleString(),
+          limit: res.limit.toLocaleString()
+        });
         setTokenFeedback({ kind: 'ok', text: summaryText });
         if (mode !== 'silent') {
           showToast(summaryText);
@@ -508,10 +547,10 @@ export default function SettingsPanel() {
         }
         setTokenFeedback({
           kind: 'error',
-          text: 'Token 无效或已过期，请检查后重试'
+          text: tRef.current('settings.tokenInvalidDesc')
         });
         if (mode !== 'silent') {
-          showToast('Token 无效或已过期');
+          showToast(tRef.current('settings.tokenInvalidToast'));
         }
         return;
       }
@@ -524,7 +563,7 @@ export default function SettingsPanel() {
       }
       setTokenCheckState('unverified');
       setTokenQuota(null);
-      const warnText = '已存本地，当前网络暂未连通验证，可稍后点击测试';
+      const warnText = tRef.current('settings.tokenSavedUnverified');
       setTokenFeedback({ kind: 'warn', text: warnText });
       if (mode !== 'silent') {
         showToast(warnText);
@@ -544,8 +583,8 @@ export default function SettingsPanel() {
     }
   }, [activeSubmenu, readonlyTokenOpen, hasGhToken, tokenCheckState, checkTokenQuota]);
 
-  const mirrorStatusText = getMirrorRuntimeLabel(prefs, siteConfig, mirrorTesting);
-  const activeSigner = getSignerById(prefs.defaultSigner || 'lcsign', prefs.customSigner);
+  const mirrorStatusText = getMirrorRuntimeLabel(prefs, siteConfig, mirrorTesting, locale);
+  const activeSigner = getSignerById(prefs.defaultSigner || 'lcsign', prefs.customSigner, locale);
   const safeRepoUrl = sanitizeHttpsUrl(siteConfig.repoUrl || STATIC_SITE_CONFIG.repoUrl);
   const safeTelegramGroupUrl = sanitizeHttpsUrl(
     siteConfig.telegramGroupUrl || STATIC_SITE_CONFIG.telegramGroupUrl
@@ -564,11 +603,11 @@ export default function SettingsPanel() {
           className="text-[18px] font-bold tracking-tight leading-none"
           style={{ color: 'var(--polaris-text)' }}
         >
-          设置
+          {t('settings.title')}
         </h1>
       </div>
 
-      {/* 第 1 组（核心偏好）：默认签名工具 -> 镜像下载加速 -> 外观与偏好（+ 原生本地通知） */}
+      {/* 第 1 组（核心偏好）：默认签名工具 -> 镜像下载加速 -> 外观与通用（语言 / 默认首页 / 应用平台 / 通知） */}
       <section
         className="polaris-card border divide-y text-xs overflow-hidden"
         style={{ borderColor: 'var(--polaris-border)' }}
@@ -581,7 +620,7 @@ export default function SettingsPanel() {
         >
           <span className="inline-flex items-center gap-2.5 min-w-0">
             <Wrench size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-            <span className="font-medium text-sm">默认签名工具</span>
+            <span className="font-medium text-sm">{t('settings.defaultSigner')}</span>
           </span>
           <span className="inline-flex items-center gap-1.5 shrink-0" style={{ color: 'var(--polaris-muted)' }}>
             <span>{activeSigner.name}</span>
@@ -599,13 +638,13 @@ export default function SettingsPanel() {
                   style={{ color: prefs.mirror.enabled ? 'var(--polaris-gold)' : 'var(--polaris-muted)' }}
                   className="shrink-0"
                 />
-                <span>镜像下载加速</span>
+                <span>{t('settings.mirrorTitle')}</span>
               </div>
               <p className="text-[11px] polaris-num pl-[25px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
                 {mirrorStatusText}
               </p>
               <p className="text-[11px] pl-[25px] leading-relaxed opacity-85" style={{ color: 'var(--polaris-muted)' }}>
-                仅建议直连 GitHub 困难时开启，海外网络或已开启代理建议保持关闭
+                {t('settings.mirrorDesc')}
               </p>
             </div>
             <div className="shrink-0 flex items-center gap-1.5">
@@ -614,7 +653,7 @@ export default function SettingsPanel() {
                   type="button"
                   disabled={mirrorTesting}
                   onClick={() => void runMirrorProbe(siteConfig, true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium disabled:opacity-60"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium whitespace-nowrap disabled:opacity-60"
                   style={{
                     backgroundColor: 'var(--polaris-surface)',
                     borderColor: 'var(--polaris-border)',
@@ -622,14 +661,14 @@ export default function SettingsPanel() {
                   }}
                 >
                   <RefreshCw size={11} className={mirrorTesting ? 'animate-spin' : ''} />
-                  <span>重测</span>
+                  <span>{t('settings.mirrorRetest')}</span>
                 </button>
               )}
               <button
                 type="button"
                 role="switch"
                 aria-checked={prefs.mirror.enabled}
-                aria-label="镜像下载加速开关"
+                aria-label={t('settings.mirrorSwitchAria')}
                 onClick={handleToggleMirror}
                 className="relative inline-flex items-center w-11 h-6 rounded-full shrink-0 transition-colors duration-200 polaris-btn-press"
                 style={{
@@ -656,19 +695,19 @@ export default function SettingsPanel() {
         >
           <span className="inline-flex items-center gap-2.5 min-w-0">
             <Palette size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-            <span className="font-medium text-sm">外观</span>
+            <span className="font-medium text-sm">{t('settings.appearance')}</span>
           </span>
           <div
             role="group"
-            aria-label="外观模式"
+            aria-label={t('settings.appearanceAria')}
             className="shrink-0 inline-flex rounded-full p-0.5"
             style={{ backgroundColor: 'var(--polaris-segment-track-bg)' }}
           >
             {(
               [
-                { id: 'light', label: '浅色' },
-                { id: 'dark', label: '深色' },
-                { id: 'system', label: '系统' }
+                { id: 'light', label: t('settings.themeLight') },
+                { id: 'dark', label: t('settings.themeDark') },
+                { id: 'system', label: t('settings.themeSystem') }
               ] as const
             ).map((opt) => {
               const active = prefs.theme === opt.id;
@@ -677,7 +716,53 @@ export default function SettingsPanel() {
                   key={opt.id}
                   type="button"
                   onClick={() => handleThemeChange(opt.id)}
-                  className="px-2.5 py-1 rounded-full text-[11px] polaris-btn-press"
+                  className="px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap polaris-btn-press"
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--polaris-primary-bg)',
+                          color: 'var(--polaris-primary-fg)',
+                          fontWeight: 600
+                        }
+                      : { color: 'var(--polaris-muted)' }
+                  }
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 语言：内联 3 格无框分段选择器（跟随系统 | 简体中文 | English） */}
+        <div
+          className="px-4 py-3 flex items-center justify-between gap-2"
+          style={{ borderColor: 'var(--polaris-border)' }}
+        >
+          <span className="inline-flex items-center gap-2.5 min-w-0">
+            <Globe size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+            <span className="font-medium text-sm">{t('settings.language')}</span>
+          </span>
+          <div
+            role="group"
+            aria-label={t('settings.languageAria')}
+            className="shrink-0 inline-flex rounded-full p-0.5"
+            style={{ backgroundColor: 'var(--polaris-segment-track-bg)' }}
+          >
+            {(
+              [
+                { id: 'auto' as const, label: t('settings.langAuto') },
+                { id: 'zh-CN' as const, label: t('settings.langZh') },
+                { id: 'en' as const, label: t('settings.langEn') }
+              ] as const
+            ).map((opt) => {
+              const active = (prefs.language || 'auto') === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleLanguageChange(opt.id)}
+                  className="px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap polaris-btn-press"
                   style={
                     active
                       ? {
@@ -702,18 +787,18 @@ export default function SettingsPanel() {
         >
           <span className="inline-flex items-center gap-2.5 min-w-0">
             <Home size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-            <span className="font-medium text-sm">默认首页</span>
+            <span className="font-medium text-sm">{t('settings.defaultHome')}</span>
           </span>
           <div
             role="group"
-            aria-label="默认首页"
+            aria-label={t('settings.defaultHome')}
             className="shrink-0 inline-flex rounded-full p-0.5"
             style={{ backgroundColor: 'var(--polaris-segment-track-bg)' }}
           >
             {(
               [
-                { id: 'apps', label: '应用' },
-                { id: 'favorites', label: '收藏' }
+                { id: 'apps', label: t('nav.apps') },
+                { id: 'favorites', label: t('nav.favorites') }
               ] as const
             ).map((opt) => {
               const active = (prefs.defaultHomeTab || 'apps') === opt.id;
@@ -722,7 +807,7 @@ export default function SettingsPanel() {
                   key={opt.id}
                   type="button"
                   onClick={() => handleDefaultHomeChange(opt.id)}
-                  className="px-3 py-1 rounded-full text-[11px] polaris-btn-press"
+                  className="px-3 py-1 rounded-full text-[11px] whitespace-nowrap polaris-btn-press"
                   style={
                     active
                       ? {
@@ -747,18 +832,18 @@ export default function SettingsPanel() {
         >
           <span className="inline-flex items-center gap-2.5 min-w-0">
             <Smartphone size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-            <span className="font-medium text-sm">应用平台</span>
+            <span className="font-medium text-sm">{t('settings.platform')}</span>
           </span>
           <div
             role="group"
-            aria-label="应用平台"
+            aria-label={t('settings.platform')}
             className="shrink-0 inline-flex rounded-full p-0.5"
             style={{ backgroundColor: 'var(--polaris-segment-track-bg)' }}
           >
             {(
               [
-                { id: 'ios', label: 'iOS' },
-                { id: 'android', label: '安卓' }
+                { id: 'ios', label: t('common.platformIos') },
+                { id: 'android', label: t('common.platformAndroid') }
               ] as const
             ).map((opt) => {
               const active = (prefs.platform === 'android' ? 'android' : 'ios') === opt.id;
@@ -767,7 +852,7 @@ export default function SettingsPanel() {
                   key={opt.id}
                   type="button"
                   onClick={() => handlePlatformChange(opt.id)}
-                  className="px-3 py-1 rounded-full text-[11px] polaris-btn-press"
+                  className="px-3 py-1 rounded-full text-[11px] whitespace-nowrap polaris-btn-press"
                   style={
                     active
                       ? {
@@ -794,13 +879,13 @@ export default function SettingsPanel() {
           >
             <span className="inline-flex items-center gap-2.5 min-w-0">
               <Bell size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-              <span className="font-medium text-sm">通知与提醒</span>
+              <span className="font-medium text-sm">{t('settings.notifications')}</span>
             </span>
             <span
               className="inline-flex items-center gap-1.5 shrink-0 polaris-num"
               style={{ color: 'var(--polaris-muted)' }}
             >
-              <span>{prefs.resignReminderEnabled ? '已开启' : '未开启'}</span>
+              <span>{prefs.resignReminderEnabled ? t('settings.statusOn') : t('settings.statusOff')}</span>
               <ChevronRight size={14} />
             </span>
           </button>
@@ -835,7 +920,7 @@ export default function SettingsPanel() {
               }}
               className="shrink-0"
             />
-            <span className="font-medium text-sm truncate">云端同步与 GitHub 令牌</span>
+            <span className="font-medium text-sm truncate">{t('settings.cloudSync')}</span>
           </span>
           <span
             className="inline-flex items-center gap-1.5 shrink-0 polaris-num"
@@ -844,15 +929,17 @@ export default function SettingsPanel() {
             <span>
               {hasGistSync
                 ? gistSyncMeta?.lastSyncedAt
-                  ? `上次同步 ${formatRelativeTime(gistSyncMeta.lastSyncedAt)}`
-                  : '已连接'
+                  ? t('settings.cloudSyncLast', {
+                      time: formatRelativeTime(gistSyncMeta.lastSyncedAt, locale)
+                    })
+                  : t('settings.cloudSyncConnected')
                 : hasGhToken
                   ? tokenCheckState === 'checking'
-                    ? '验证中…'
+                    ? t('settings.tokenChecking')
                     : tokenCheckState === 'invalid'
-                      ? '令牌已失效'
-                      : '仅只读提额 · 5,000 次/时'
-                  : '未配置'}
+                      ? t('settings.tokenInvalidShort')
+                      : t('settings.cloudSyncReadonly')
+                  : t('signer.notConfigured')}
             </span>
             <ChevronRight size={14} />
           </span>
@@ -866,10 +953,10 @@ export default function SettingsPanel() {
         >
           <span className="inline-flex items-center gap-2.5 min-w-0">
             <Download size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-            <span className="font-medium text-sm">备份与恢复</span>
+            <span className="font-medium text-sm">{t('settings.backupRestore')}</span>
           </span>
           <span className="inline-flex items-center gap-1.5 shrink-0" style={{ color: 'var(--polaris-muted)' }}>
-            <span>JSON 导入 / 导出</span>
+            <span>{t('settings.backupSummary')}</span>
             <ChevronRight size={14} />
           </span>
         </button>
@@ -890,7 +977,7 @@ export default function SettingsPanel() {
           >
             <span className="inline-flex items-center gap-2.5 min-w-0">
               <Send size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-              <span className="font-medium text-sm">Telegram 交流反馈群</span>
+              <span className="font-medium text-sm">{t('settings.telegramGroup')}</span>
             </span>
             <ExternalLink size={13} style={{ color: 'var(--polaris-muted)' }} />
           </a>
@@ -912,7 +999,7 @@ export default function SettingsPanel() {
               className={checkingUpdate ? 'animate-spin shrink-0' : 'shrink-0'}
               style={{ color: hasNativeUpdate ? 'var(--polaris-amber)' : 'var(--polaris-muted)' }}
             />
-            <span className="text-sm truncate">检查更新</span>
+            <span className="text-sm truncate">{t('settings.checkUpdate')}</span>
             {hasNativeUpdate && nativeUpdate?.latestVersion && (
               <span
                 className="shrink-0 inline-flex items-center gap-1.5 text-[11px] font-medium polaris-num"
@@ -923,7 +1010,7 @@ export default function SettingsPanel() {
                   className="w-1.5 h-1.5 rounded-full shrink-0"
                   style={{ backgroundColor: 'var(--polaris-amber)' }}
                 />
-                <span>发现新版本 v{nativeUpdate.latestVersion}</span>
+                <span>{t('settings.updateFoundBadge', { version: nativeUpdate.latestVersion })}</span>
               </span>
             )}
           </button>
@@ -932,13 +1019,13 @@ export default function SettingsPanel() {
               href={nativeUpdateUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold polaris-btn-press"
+              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap polaris-btn-press"
               style={{
                 backgroundColor: 'var(--polaris-primary-bg)',
                 color: 'var(--polaris-primary-fg)'
               }}
             >
-              <span>前往更新</span>
+              <span>{t('settings.updateGo')}</span>
               <ExternalLink size={11} />
             </a>
           ) : (
@@ -946,7 +1033,7 @@ export default function SettingsPanel() {
               className="shrink-0 text-[11px] polaris-num"
               style={{ color: 'var(--polaris-muted)' }}
             >
-              {checkingUpdate ? '检查中...' : `v${APP_VERSION}`}
+              {checkingUpdate ? t('settings.checkingUpdate') : `v${APP_VERSION}`}
             </span>
           )}
         </div>
@@ -959,7 +1046,7 @@ export default function SettingsPanel() {
         >
           <span className="inline-flex items-center gap-2.5 min-w-0">
             <Info size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-            <span className="font-medium text-sm">关于 Polaris</span>
+            <span className="font-medium text-sm">{t('settings.aboutTitle')}</span>
           </span>
           <ChevronRight size={14} style={{ color: 'var(--polaris-muted)' }} />
         </button>
@@ -997,7 +1084,7 @@ export default function SettingsPanel() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="设置详情"
+            aria-label={t('settings.detailDialogAria')}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-[480px] max-h-[84dvh] polaris-sheet lg:rounded-3xl border-t lg:border p-4 pt-3 overflow-y-auto space-y-4"
@@ -1013,14 +1100,14 @@ export default function SettingsPanel() {
             >
               <h3 className="text-sm font-semibold">
                 {activeSubmenu === 'notifications'
-                  ? '通知与提醒'
+                  ? t('settings.notifications')
                   : activeSubmenu === 'gistSync'
-                    ? '云端同步与 GitHub 令牌'
-                    : '备份与恢复'}
+                    ? t('settings.cloudSync')
+                    : t('settings.backupRestore')}
               </h3>
               <button
                 type="button"
-                aria-label="关闭"
+                aria-label={t('common.close')}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -1046,21 +1133,23 @@ export default function SettingsPanel() {
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-2 text-sm font-medium">
                         <Clock size={14} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-                        <span>6 天重签提醒</span>
+                        <span>{t('settings.resignTitle')}</span>
                       </div>
                       <p
                         className="text-[11px] pl-[22px] leading-relaxed"
                         style={{ color: 'var(--polaris-muted)' }}
                       >
                         {prefs.lastSignedAt
-                          ? `适用于 SideStore / AltStore 免费 7 天签名（上次转签 ${formatCacheTimestamp(prefs.lastSignedAt)}）`
-                          : '适用于 SideStore / AltStore 免费 7 天签名'}
+                          ? t('settings.resignDescLast', {
+                              time: formatCacheTimestamp(prefs.lastSignedAt)
+                            })
+                          : t('settings.resignDesc')}
                       </p>
                     </div>
                     <button
                       type="button"
                       role="switch"
-                      aria-label="6 天重签提醒"
+                      aria-label={t('settings.resignTitle')}
                       aria-checked={Boolean(prefs.resignReminderEnabled)}
                       onClick={() => {
                         void (async () => {
@@ -1068,14 +1157,18 @@ export default function SettingsPanel() {
                           if (nextEnabled) {
                             const perm = await requestLocalNotifyPermission();
                             if (perm === 'denied') {
-                              showToast('未获得系统通知权限，可在 iOS 设置中开启');
+                              showToast(t('settings.resignPermDenied'));
                             }
                           }
                           const next = savePrefs({ resignReminderEnabled: nextEnabled });
                           setPrefs(next);
                           await syncResignReminderSchedule(nextEnabled, next.lastSignedAt);
                           triggerHaptic('selection');
-                          showToast(nextEnabled ? '已开启 6 天重签提醒' : '已关闭 6 天重签提醒');
+                          showToast(
+                            nextEnabled
+                              ? t('settings.resignOnToast')
+                              : t('settings.resignOffToast')
+                          );
                         })();
                       }}
                       className="shrink-0 px-3 py-1 rounded-full border text-[11px] font-semibold transition-colors polaris-btn-press"
@@ -1093,7 +1186,9 @@ export default function SettingsPanel() {
                             }
                       }
                     >
-                      {prefs.resignReminderEnabled ? '已开' : '已关'}
+                      {prefs.resignReminderEnabled
+                        ? t('settings.toggleOn')
+                        : t('settings.toggleOff')}
                     </button>
                   </div>
                 </div>
@@ -1122,11 +1217,11 @@ export default function SettingsPanel() {
                           color: 'var(--polaris-gold)'
                         }}
                       >
-                        <span>前往 GitHub 一键生成同步令牌</span>
+                        <span>{t('settings.gistGenerateBtn')}</span>
                         <ExternalLink size={12} />
                       </a>
                       <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
-                        页面已自动勾好最小 gist 权限并预选长期有效（也可按需自选期限），直接拉到底部生成并复制粘贴即可；同步数据仅存于你的私有 Gist，绝不包含令牌。
+                        {t('settings.gistGenerateDesc')}
                       </p>
                     </div>
 
@@ -1136,7 +1231,7 @@ export default function SettingsPanel() {
                         className="block text-[11px] font-medium"
                         style={{ color: 'var(--polaris-muted)' }}
                       >
-                        粘贴 GitHub 同步令牌（自动查找或新建私有 Gist，无需填写 Gist ID）
+                        {t('settings.gistInputLabel')}
                       </label>
                       <input
                         id="polaris-gist-token-input"
@@ -1148,7 +1243,7 @@ export default function SettingsPanel() {
                           setGistTokenInput(e.target.value);
                           if (gistFeedback?.kind === 'error') setGistFeedback(null);
                         }}
-                        placeholder="ghp_... 或 github_pat_..."
+                        placeholder={t('settings.tokenPlaceholder')}
                         className="w-full px-3 py-2 rounded-xl border font-mono text-[16px] lg:text-xs outline-none"
                         style={{
                           backgroundColor: 'var(--polaris-bg)',
@@ -1171,7 +1266,11 @@ export default function SettingsPanel() {
                           size={13}
                           className={gistBusyAction === 'connect' ? 'animate-spin' : ''}
                         />
-                        <span>{gistBusyAction === 'connect' ? '连接并同步中...' : '连接并同步'}</span>
+                        <span>
+                          {gistBusyAction === 'connect'
+                            ? t('settings.gistConnectingBtn')
+                            : t('settings.gistConnectBtn')}
+                        </span>
                       </button>
                     </div>
                   </>
@@ -1190,7 +1289,7 @@ export default function SettingsPanel() {
                           style={{ color: 'var(--polaris-text)' }}
                         >
                           <Check size={13} style={{ color: '#22c55e' }} />
-                          <span>已连接私有 GitHub Gist</span>
+                          <span>{t('settings.gistConnectedTitle')}</span>
                         </span>
                         {gistSyncMeta?.gistId && (
                           <a
@@ -1203,7 +1302,7 @@ export default function SettingsPanel() {
                             className="inline-flex items-center gap-1 text-[11px] font-medium hover:opacity-80"
                             style={{ color: 'var(--polaris-gold)' }}
                           >
-                            <span>查看 Gist</span>
+                            <span>{t('settings.gistViewLink')}</span>
                             <ExternalLink size={11} />
                           </a>
                         )}
@@ -1213,19 +1312,22 @@ export default function SettingsPanel() {
                         style={{ color: 'var(--polaris-muted)' }}
                       >
                         <div>
-                          上次同步：
-                          {gistSyncMeta?.lastSyncedAt
-                            ? formatRelativeTime(gistSyncMeta.lastSyncedAt)
-                            : '尚未记录'}
+                          {t('settings.gistLastSyncRow', {
+                            time: gistSyncMeta?.lastSyncedAt
+                              ? formatRelativeTime(gistSyncMeta.lastSyncedAt, locale)
+                              : t('settings.gistNeverSynced')
+                          })}
                         </div>
                         {typeof gistSyncMeta?.lastFavoritesCount === 'number' &&
                           typeof gistSyncMeta?.lastSourcesCount === 'number' && (
                             <div>
-                              最近快照：{gistSyncMeta.lastFavoritesCount} 条收藏 ·{' '}
-                              {gistSyncMeta.lastSourcesCount} 个软件源
+                              {t('settings.gistSnapshotRow', {
+                                favs: gistSyncMeta.lastFavoritesCount,
+                                sources: gistSyncMeta.lastSourcesCount
+                              })}
                             </div>
                           )}
-                        <div>同步仅包含收藏、软件源与偏好设置，令牌仅保存在当前设备本地；公开 API 请求已自动复用同步令牌（5,000 次/时）。</div>
+                        <div>{t('settings.gistSecurityHint')}</div>
                       </div>
                     </div>
 
@@ -1243,7 +1345,11 @@ export default function SettingsPanel() {
                         size={13}
                         className={gistBusyAction === 'sync' ? 'animate-spin' : ''}
                       />
-                      <span>{gistBusyAction === 'sync' ? '双向合并同步中...' : '立即同步'}</span>
+                      <span>
+                        {gistBusyAction === 'sync'
+                          ? t('settings.gistSyncing')
+                          : t('settings.gistSyncNow')}
+                      </span>
                     </button>
 
                     <div
@@ -1260,7 +1366,7 @@ export default function SettingsPanel() {
                         className="w-full px-3.5 py-2.5 flex items-center justify-between text-[11px] font-medium"
                         style={{ color: 'var(--polaris-muted)' }}
                       >
-                        <span>更多与应急操作</span>
+                        <span>{t('settings.gistMoreActions')}</span>
                         {gistEmergencyOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                       </button>
 
@@ -1282,7 +1388,9 @@ export default function SettingsPanel() {
                           >
                             <CloudDownload size={12} />
                             <span>
-                              {gistBusyAction === 'restore' ? '正在从云端恢复...' : '仅从云端恢复（合并）'}
+                              {gistBusyAction === 'restore'
+                                ? t('settings.gistRestoring')
+                                : t('settings.gistRestore')}
                             </span>
                           </button>
                           <button
@@ -1298,7 +1406,9 @@ export default function SettingsPanel() {
                           >
                             <CloudUpload size={12} />
                             <span>
-                              {gistBusyAction === 'overwrite' ? '正在覆盖云端...' : '以本机覆盖云端'}
+                              {gistBusyAction === 'overwrite'
+                                ? t('settings.gistOverwriting')
+                                : t('settings.gistOverwrite')}
                             </span>
                           </button>
                           <button
@@ -1313,7 +1423,7 @@ export default function SettingsPanel() {
                             }}
                           >
                             <Unlink size={12} />
-                            <span>断开同步（仅清本机，不删云端 Gist）</span>
+                            <span>{t('settings.gistDisconnect')}</span>
                           </button>
                         </div>
                       )}
@@ -1348,7 +1458,7 @@ export default function SettingsPanel() {
                   >
                     <span className="inline-flex items-center gap-1.5 min-w-0">
                       <KeyRound size={12} strokeWidth={1.75} className="shrink-0" />
-                      <span className="truncate">仅配置只读提额令牌（不开云端同步）</span>
+                      <span className="truncate">{t('settings.readonlyTokenToggle')}</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5 shrink-0 polaris-num">
                       {tokenSource !== 'none' && (
@@ -1360,18 +1470,22 @@ export default function SettingsPanel() {
                           }
                         >
                           {tokenCheckState === 'checking'
-                            ? '验证中…'
+                            ? t('settings.tokenChecking')
                             : tokenCheckState === 'invalid'
-                              ? '已失效'
+                              ? t('settings.tokenInvalidBadge')
                               : tokenSource === 'gist'
                                 ? tokenCheckState === 'verified' && tokenQuota
-                                  ? `已复用 · 剩余 ${tokenQuota.remaining.toLocaleString()}`
-                                  : '已复用'
+                                  ? t('settings.tokenReusedQuota', {
+                                      remaining: tokenQuota.remaining.toLocaleString()
+                                    })
+                                  : t('settings.tokenReused')
                                 : tokenCheckState === 'verified' && tokenQuota
-                                  ? `剩余 ${tokenQuota.remaining.toLocaleString()}`
+                                  ? t('settings.tokenQuotaLeft', {
+                                      remaining: tokenQuota.remaining.toLocaleString()
+                                    })
                                   : tokenCheckState === 'unverified'
-                                    ? '待验证'
-                                    : '已配置'}
+                                    ? t('settings.tokenUnverified')
+                                    : t('signer.configured')}
                         </span>
                       )}
                       {readonlyTokenOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
@@ -1389,15 +1503,18 @@ export default function SettingsPanel() {
                             className="text-[11px] leading-relaxed font-medium"
                             style={{ color: 'var(--polaris-gold)' }}
                           >
-                            已复用同步令牌 · 5,000 次/时
+                            {t('settings.readonlyReusedBanner')}
                           </p>
                         )}
                         <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
                           {tokenSource === 'gist'
-                            ? '当前公开 API 请求已自动复用云端同步令牌（不会回填明文）；如需独立只读令牌，可在下方单独保存覆盖。'
+                            ? t('settings.readonlyReusedDesc')
                             : hasGhToken && tokenCheckState === 'verified' && tokenQuota
-                              ? `当前真实剩余额度：${tokenQuota.remaining.toLocaleString()} / ${tokenQuota.limit.toLocaleString()} 次/小时（仅存当前设备本地，不随备份导出）。`
-                              : '可选配置，仅存当前设备本地（不随备份导出、不经任何服务器），将 GitHub 公开 API 配额由 60 次/时提升至 5,000 次/时。若已开启上方云端同步，会自动复用同步令牌，无需重复填写。'}
+                              ? t('settings.readonlyQuotaDesc', {
+                                  remaining: tokenQuota.remaining.toLocaleString(),
+                                  limit: tokenQuota.limit.toLocaleString()
+                                })
+                              : t('settings.readonlyDefaultDesc')}
                         </p>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 text-[11px]">
                           <a
@@ -1407,11 +1524,11 @@ export default function SettingsPanel() {
                             className="inline-flex items-center gap-1 font-medium underline underline-offset-4 transition-opacity hover:opacity-80"
                             style={{ color: 'var(--polaris-gold)' }}
                           >
-                            <span>前往 GitHub 创建令牌</span>
+                            <span>{t('settings.readonlyCreateLink')}</span>
                             <ExternalLink size={11} />
                           </a>
                           <span style={{ color: 'var(--polaris-muted)' }}>
-                            无需勾选权限 · 已预选长期有效，也可按需自选期限
+                            {t('settings.readonlyCreateHint')}
                           </span>
                         </div>
                       </div>
@@ -1424,7 +1541,7 @@ export default function SettingsPanel() {
                             setGhTokenInput(e.target.value);
                             if (tokenFeedback?.kind === 'error') setTokenFeedback(null);
                           }}
-                          placeholder="ghp_... 或 github_pat_..."
+                          placeholder={t('settings.tokenPlaceholder')}
                           className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border font-mono text-[16px] lg:text-xs outline-none"
                           style={{
                             backgroundColor: 'var(--polaris-bg)',
@@ -1443,7 +1560,9 @@ export default function SettingsPanel() {
                             color: 'var(--polaris-primary-fg)'
                           }}
                         >
-                          {tokenCheckState === 'checking' ? '验证中' : '保存'}
+                          {tokenCheckState === 'checking'
+                            ? t('settings.tokenVerifying')
+                            : t('common.save')}
                         </button>
                         {tokenSource !== 'none' && (
                           <button
@@ -1457,7 +1576,7 @@ export default function SettingsPanel() {
                               color: 'var(--polaris-text)'
                             }}
                           >
-                            测试
+                            {t('settings.tokenTest')}
                           </button>
                         )}
                         {hasGhToken && (
@@ -1475,8 +1594,8 @@ export default function SettingsPanel() {
                               setTokenFeedback(null);
                               showToast(
                                 nextSource === 'gist'
-                                  ? '已清除独立 Token，当前自动复用同步令牌'
-                                  : '已清除本地 GitHub Token'
+                                  ? t('settings.tokenClearedFallbackToast')
+                                  : t('settings.tokenClearedToast')
                               );
                             }}
                             className="shrink-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium disabled:opacity-60"
@@ -1486,7 +1605,7 @@ export default function SettingsPanel() {
                               color: 'var(--polaris-muted)'
                             }}
                           >
-                            清除
+                            {t('common.clear')}
                           </button>
                         )}
                       </div>
@@ -1514,7 +1633,7 @@ export default function SettingsPanel() {
             {activeSubmenu === 'backup' && (
               <div className="space-y-3 text-xs">
                 <p style={{ color: 'var(--polaris-muted)' }}>
-                  导出完整 JSON 备份你的收藏夹、软件源与外观设置（升级至 v0.3.0 新包名 app.polaris.ios 前请务必先导出备份）。
+                  {t('settings.backupDesc')}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -1528,7 +1647,7 @@ export default function SettingsPanel() {
                     }}
                   >
                     <Download size={13} />
-                    <span>导出备份</span>
+                    <span>{t('settings.exportBtn')}</span>
                   </button>
                   <button
                     type="button"
@@ -1545,7 +1664,7 @@ export default function SettingsPanel() {
                     }}
                   >
                     <Upload size={13} />
-                    <span>导入恢复</span>
+                    <span>{t('settings.importBtn')}</span>
                   </button>
                 </div>
               </div>
@@ -1565,7 +1684,11 @@ export default function SettingsPanel() {
             savePrefs({ defaultSigner: chosenId });
             setLastUsedSigner(chosenId);
             setShowSignerPicker(false);
-            showToast(`默认签名工具已设为 ${getSignerById(chosenId, prefs.customSigner).name}`);
+            showToast(
+              t('settings.defaultSignerToast', {
+                name: getSignerById(chosenId, prefs.customSigner, locale).name
+              })
+            );
           }}
           onSaveCustomSigner={(config: CustomSignerConfig | null) => {
             const wasCustom = prefs.defaultSigner === 'custom';
@@ -1573,12 +1696,16 @@ export default function SettingsPanel() {
             setPrefs(next);
             triggerHaptic('selection');
             if (config) {
-              showToast(`已保存自定义安装器：${next.customSigner?.name || '自定义'}`);
+              showToast(
+                t('settings.customSignerSaved', {
+                  name: next.customSigner?.name || t('signer.customDefaultName')
+                })
+              );
             } else {
               showToast(
                 wasCustom
-                  ? '已清除自定义安装器，默认签名工具已回退为 LCSign'
-                  : '已清除自定义安装器'
+                  ? t('settings.customSignerClearedFallback')
+                  : t('settings.customSignerCleared')
               );
             }
           }}

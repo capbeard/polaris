@@ -1,4 +1,5 @@
-import type { MirrorSource, SiteConfig, UserPrefs } from '@/types/contract';
+import type { MirrorSource, ResolvedLocale, SiteConfig, UserPrefs } from '@/types/contract';
+import { t } from './i18n';
 import { getPrefs, savePrefs } from './storage';
 import { isSafeHttpsUrl } from './url';
 
@@ -53,11 +54,12 @@ export function isMirrorRuntimeFallbackDirect(): boolean {
 export function getMirrorRuntimeLabel(
   prefs: UserPrefs,
   config: SiteConfig | null,
-  isTesting = false
+  isTesting = false,
+  locale: ResolvedLocale = 'zh-CN'
 ): string {
-  if (!prefs.mirror.enabled) return '已关闭 · 官方直连';
-  if (isTesting) return '自动择优 · 测速中…';
-  if (runtimeFallbackDirect) return '全部镜像暂不可用 · 已自动回退直连';
+  if (!prefs.mirror.enabled) return t('settings.mirrorRuntimeOff', undefined, locale);
+  if (isTesting) return t('settings.mirrorRuntimeTesting', undefined, locale);
+  if (runtimeFallbackDirect) return t('settings.mirrorRuntimeFallback', undefined, locale);
   const resolved = resolveMirrorConfig(prefs, config);
   if (resolved.enabled && resolved.prefix) {
     const latency =
@@ -65,10 +67,10 @@ export function getMirrorRuntimeLabel(
         ? lastFastestLatencyMs
         : getCachedMirrorBenchmark().latencyMs;
     return latency !== null
-      ? `自动择优 · ${resolved.label} · ${latency}ms`
-      : `自动择优 · ${resolved.label}`;
+      ? t('settings.mirrorRuntimeAutoLatency', { label: resolved.label, ms: latency }, locale)
+      : t('settings.mirrorRuntimeAuto', { label: resolved.label }, locale);
   }
-  return '自动择优 · 官方直连';
+  return t('settings.mirrorRuntimeDirect', undefined, locale);
 }
 
 export interface MirrorProbeResult {

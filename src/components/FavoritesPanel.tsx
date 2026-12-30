@@ -23,6 +23,7 @@ import {
   type LiveReleaseInfo
 } from '@/lib/githubReleases';
 import { compareVersions, isVersionUpdatePending } from '@/lib/mirror';
+import { t as translateGlobal, useLocale } from '@/lib/i18n';
 import { isNativeApp, triggerHaptic } from '@/lib/native';
 import {
   STORAGE_CHANGE_EVENT,
@@ -49,6 +50,7 @@ import type {
   AppCategory,
   AppEntry,
   FavoriteRecord,
+  ResolvedLocale,
   SiteConfig,
   UserPrefs
 } from '@/types/contract';
@@ -69,7 +71,7 @@ function isValidAppCategory(cat?: string): cat is AppCategory {
   );
 }
 
-function buildFallbackAppEntry(fav: FavoriteRecord): AppEntry {
+function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh-CN'): AppEntry {
   const platform: 'ios' | 'android' = fav.canonicalId.startsWith('android:')
     ? 'android'
     : 'ios';
@@ -93,7 +95,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord): AppEntry {
     ...(repoUrl ? { repoUrl } : {}),
     ...(fav.snapshot.telegramUrl ? { telegramUrl: fav.snapshot.telegramUrl } : {}),
     ...(iconUrl ? { iconUrl } : {}),
-    summary: fav.snapshot.summary || '来自软件源或 GitHub 搜索的收藏应用。',
+    summary: fav.snapshot.summary || translateGlobal('card.fallbackFavSummary', undefined, locale),
     category: isValidAppCategory(fav.snapshot.category) ? fav.snapshot.category : 'other',
     featured: false,
     isOfficial: typeof fav.snapshot.isOfficial === 'boolean' ? fav.snapshot.isOfficial : Boolean(repoUrl),
@@ -106,7 +108,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord): AppEntry {
           {
             kind: repoUrl ? 'official' : 'altsource',
             action: isIpa ? 'ipa' : isApk ? 'apk' : 'page',
-            label: repoUrl ? 'GitHub' : '收藏直链',
+            label: repoUrl ? 'GitHub' : translateGlobal('card.favDirectLabel', undefined, locale),
             url: safeUrl,
             ...(resolvedVer ? { version: resolvedVer } : {}),
             ...(typeof fav.snapshot.sizeBytes === 'number' && fav.snapshot.sizeBytes > 0
@@ -122,6 +124,9 @@ function buildFallbackAppEntry(fav: FavoriteRecord): AppEntry {
 }
 
 export default function FavoritesPanel() {
+  const { locale, t } = useLocale();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [favorites, setFavorites] = useState<FavoriteRecord[]>(() => getFavorites());
   const [prefs, setPrefs] = useState<UserPrefs>(() => getPrefs());
   const [siteConfig, setSiteConfig] = useState<SiteConfig | null>(null);
@@ -235,7 +240,7 @@ export default function FavoritesPanel() {
         }
       }
       if (targets.length === 0) {
-        if (force) showToast('收藏列表中暂无可核对的 GitHub 仓库');
+        if (force) showToast(tRef.current('favorites.toastNoRepos'));
         return;
       }
       setCheckingLive(true);
@@ -245,15 +250,15 @@ export default function FavoritesPanel() {
         setLiveCheckedAt(res.checkedAt);
         if (force) {
           if (res.tokenInvalid) {
-            showToast('本地 GitHub Token 已失效，请前往设置→进阶重新配置或清除');
+            showToast(tRef.current('favorites.toastTokenInvalid'));
           } else if (res.rateLimited) {
-            showToast('已达 GitHub 限额（60 次/时），可在设置→进阶配置本地 Token');
+            showToast(tRef.current('favorites.toastRateLimited'));
           } else {
             triggerHaptic('success');
             showToast(
               res.updatedCount > 0
-                ? `已实时核对 GitHub 最新版本（刷新 ${res.updatedCount} 项）`
-                : '已实时核对 GitHub 最新版本'
+                ? tRef.current('favorites.toastCheckedUpdated', { count: res.updatedCount })
+                : tRef.current('favorites.toastCheckedClean')
             );
           }
         }
@@ -321,7 +326,7 @@ export default function FavoritesPanel() {
             }
           : catalogEntry;
       } else {
-        base = catalogEntry || customEntry || buildFallbackAppEntry(fav);
+        base = catalogEntry || customEntry || buildFallbackAppEntry(fav, locale);
       }
       const repoKey =
         extractGitHubRepoKey(base.repoUrl) ||
@@ -332,7 +337,7 @@ export default function FavoritesPanel() {
       const live = repoKey ? liveReleases[repoKey] : undefined;
       return overlayLiveReleaseOnApp(base, live);
     },
-    [appCatalog, appCatalogRepoMap, customCatalog, customCatalogRepoMap, liveReleases]
+    [appCatalog, appCatalogRepoMap, customCatalog, customCatalogRepoMap, liveReleases, locale]
   );
 
   const resolveLatestVersion = useCallback(
@@ -459,7 +464,7 @@ export default function FavoritesPanel() {
         triggerHaptic('light');
         showToast(msg);
       } catch {
-        showToast('已生成内容，请手动复制');
+        showToast(tRef.current('common.copiedManual'));
       }
     },
     [showToast]
@@ -475,13 +480,13 @@ export default function FavoritesPanel() {
         snapshot: buildAppFavoriteSnapshot(app)
       });
       if (saved === null) {
-        showToast('本地存储空间不足，可清理部分软件源后重试');
+        showToast(tRef.current('common.storageFull'));
         return;
       }
       setPopId(app.canonicalId);
       triggerHaptic('light');
       setTimeout(() => setPopId((prev) => (prev === app.canonicalId ? null : prev)), 260);
-      showToast(saved ? '已加入收藏夹' : '已取消收藏');
+      showToast(saved ? tRef.current('favorites.toastAdded') : tRef.current('apps.toast.favRemoved'));
     },
     [showToast]
   );
@@ -496,9 +501,9 @@ export default function FavoritesPanel() {
     const updated = markAllFavoritesInstalled(entries);
     if (updated > 0) {
       triggerHaptic('medium');
-      showToast(`已将 ${updated} 款应用标为已装`);
+      showToast(t('favorites.markedAllToast', { count: updated }));
     } else if (updated < 0) {
-      showToast('本地存储空间不足，操作未保存');
+      showToast(t('common.storageWriteFailed'));
     }
   };
 
@@ -540,7 +545,7 @@ export default function FavoritesPanel() {
     }
 
     const safeUrl = sanitizeHttpsUrl(fav.snapshot.url);
-    const savedRel = formatRelativeTime(fav.savedAt);
+    const savedRel = formatRelativeTime(fav.savedAt, locale);
     return (
       <article
         key={fav.canonicalId}
@@ -564,7 +569,7 @@ export default function FavoritesPanel() {
                   color: 'var(--polaris-muted)'
                 }}
               >
-                {fav.type === 'feed' ? '动态' : '收藏'}
+                {fav.type === 'feed' ? t('favorites.typeFeed') : t('favorites.typeSaved')}
               </span>
             </div>
             {fav.snapshot.summary && (
@@ -575,12 +580,12 @@ export default function FavoritesPanel() {
           </div>
           <button
             type="button"
-            aria-label={`移除 ${fav.snapshot.title}`}
+            aria-label={t('favorites.removeAria', { name: fav.snapshot.title })}
             onClick={() => {
               if (removeFavorite(fav.type, fav.id)) {
-                showToast('已取消收藏');
+                showToast(t('apps.toast.favRemoved'));
               } else {
-                showToast('本地存储空间不足，操作未保存');
+                showToast(t('common.storageWriteFailed'));
               }
             }}
             className="shrink-0 p-1.5 rounded-lg border"
@@ -601,7 +606,7 @@ export default function FavoritesPanel() {
               className="underline underline-offset-4"
               style={{ color: 'var(--polaris-text)' }}
             >
-              回顾快照
+              {t('favorites.reviewSnapshot')}
             </button>
             {safeUrl && (
               <a
@@ -611,7 +616,7 @@ export default function FavoritesPanel() {
                 className="inline-flex items-center gap-0.5 underline underline-offset-4"
                 style={{ color: 'var(--polaris-text)' }}
               >
-                <span>原链接</span>
+                <span>{t('favorites.originalLink')}</span>
                 <ExternalLink size={10} />
               </a>
             )}
@@ -675,10 +680,10 @@ export default function FavoritesPanel() {
         >
           <div className="space-y-1">
             <p className="text-sm font-semibold" style={{ color: 'var(--polaris-text)' }}>
-              还没有收藏应用
+              {t('favorites.emptyTitle')}
             </p>
             <p className="leading-relaxed">
-              去「应用」点亮星标或下载，即可在这里实时追踪 GitHub 新版本。
+              {t('favorites.emptyDesc')}
             </p>
           </div>
           <a
@@ -689,7 +694,7 @@ export default function FavoritesPanel() {
               color: 'var(--polaris-primary-fg)'
             }}
           >
-            前往应用目录
+            {t('favorites.emptyCta')}
           </a>
         </section>
       ) : (
@@ -700,26 +705,28 @@ export default function FavoritesPanel() {
               className="text-[18px] font-bold tracking-tight leading-none shrink-0"
               style={{ color: 'var(--polaris-text)' }}
             >
-              收藏
+              {t('favorites.title')}
             </h1>
 
             <button
               type="button"
-              aria-label="刷新更新"
+              aria-label={t('favorites.refreshAria')}
               aria-busy={checkingLive}
               title={
                 checkingLive
-                  ? '正在检查更新…'
+                  ? t('favorites.refreshTitleBusy')
                   : liveCheckedAt
-                    ? `上次核对：${formatRelativeTime(new Date(liveCheckedAt).toISOString())}（点击立即刷新）`
-                    : '刷新（ETag 实时核对 GitHub 与订阅源）'
+                    ? t('favorites.refreshTitleLast', {
+                        time: formatRelativeTime(new Date(liveCheckedAt).toISOString(), locale)
+                      })
+                    : t('favorites.refreshTitleDefault')
               }
               disabled={checkingLive}
               onClick={() => void runLiveCheck(true)}
               className="shrink-0 inline-flex items-center gap-1.5 px-3 h-8 rounded-full text-xs font-medium polaris-wallet-glass-btn polaris-btn-press disabled:opacity-60"
             >
               <RefreshCw size={13} strokeWidth={1.75} className={checkingLive ? 'animate-spin' : ''} />
-              <span>{checkingLive ? '刷新中' : '刷新'}</span>
+              <span>{checkingLive ? t('favorites.refreshing') : t('favorites.refresh')}</span>
             </button>
           </div>
 
@@ -733,7 +740,7 @@ export default function FavoritesPanel() {
                       className="text-xs font-semibold polaris-num"
                       style={{ color: 'var(--polaris-gold)' }}
                     >
-                      有新版本 · {updatableSectionItems.length}
+                      {t('favorites.updatableHeading', { count: updatableSectionItems.length })}
                     </h2>
                     <button
                       type="button"
@@ -741,7 +748,7 @@ export default function FavoritesPanel() {
                       className="shrink-0 px-2 py-0.5 text-[11px] font-medium hover:opacity-80 polaris-btn-press"
                       style={{ color: 'var(--polaris-muted)' }}
                     >
-                      全部标为已装
+                      {t('favorites.markAllInstalled')}
                     </button>
                   </div>
                   <div className="polaris-updatable-group lg:grid lg:grid-cols-2 lg:gap-3 lg:items-start">
@@ -756,7 +763,7 @@ export default function FavoritesPanel() {
                         className="text-xs font-medium polaris-num"
                         style={{ color: 'var(--polaris-muted)' }}
                       >
-                        其他收藏 · {regularSectionItems.length}
+                        {t('favorites.otherHeading', { count: regularSectionItems.length })}
                       </h2>
                     </div>
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">

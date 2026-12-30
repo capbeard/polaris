@@ -55,6 +55,7 @@ import {
   toggleFavoriteTrackingPaused
 } from '@/lib/storage';
 import { formatGitHubStars, getAvatarInitial } from '@/lib/format';
+import { getCategoryLabel, t as translateGlobal, useLocale } from '@/lib/i18n';
 import { formatRelativeTime } from '@/lib/time';
 import {
   isGitHubAvatarUrl,
@@ -66,11 +67,11 @@ import {
 } from '@/lib/url';
 import { APP_VERSION } from '@/lib/version';
 import {
-  APP_CATEGORY_META,
   SUPPORTED_PLATFORM_LABELS,
   type AppEntry,
   type FavoriteRecord,
   type IosSignerId,
+  type ResolvedLocale,
   type SiteConfig,
   type UserPrefs
 } from '@/types/contract';
@@ -106,9 +107,9 @@ export function formatCompactSize(bytes?: number): string | null {
   return `${mb.toFixed(1)} MB`;
 }
 
-export function formatShortDate(iso?: string): string {
+export function formatShortDate(iso?: string, locale: ResolvedLocale = 'zh-CN'): string {
   if (!iso) return '';
-  const rel = formatRelativeTime(iso);
+  const rel = formatRelativeTime(iso, locale);
   if (rel) return rel;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
@@ -126,12 +127,12 @@ export function extractFileNameFromUrl(url: string, fallbackName: string, ext: s
   return clean.toLowerCase().endsWith(ext) ? clean : `${clean}${ext}`;
 }
 
-function getStaleWarningLabel(iso?: string): string | null {
+function getStaleWarningLabel(iso?: string, locale: ResolvedLocale = 'zh-CN'): string | null {
   if (!iso) return null;
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return null;
   const days = (Date.now() - ms) / (24 * 60 * 60 * 1000);
-  if (days > 365) return '超 1 年未更新';
+  if (days > 365) return translateGlobal('card.staleOverYear', undefined, locale);
   return null;
 }
 
@@ -139,6 +140,7 @@ const COLLAPSED_NOTES_MAX_PX = 320;
 const COLLAPSED_NOTES_THRESHOLD_PX = COLLAPSED_NOTES_MAX_PX + 20;
 
 export function CollapsibleReleaseNotes({ text }: { text: string }) {
+  const { t } = useLocale();
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [notesExpanded, setNotesExpanded] = useState(false);
   const [isOverflowing, setIsOverflowing] = useState(false);
@@ -189,7 +191,7 @@ export function CollapsibleReleaseNotes({ text }: { text: string }) {
             className="inline-flex items-center justify-center gap-1 px-3 py-1 rounded-full text-[11px] font-medium transition-opacity hover:opacity-80 polaris-btn-press"
             style={{ color: 'var(--polaris-gold)' }}
           >
-            <span>{notesExpanded ? '收起' : '展开全文'}</span>
+            <span>{notesExpanded ? t('card.collapse') : t('card.expandFull')}</span>
             {notesExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           </button>
         </div>
@@ -218,13 +220,14 @@ function AppCard({
   showDownloadedBanner = false,
   initialExpanded = false
 }: Props) {
+  const { locale, t } = useLocale();
   const [expanded, setExpanded] = useState(initialExpanded);
   const [hasOpened, setHasOpened] = useState(initialExpanded);
   const [lazyNotesEntry, setLazyNotesEntry] = useState<{ key: string; text: string } | null>(null);
   const [notesStatus, setNotesStatus] = useState<'idle' | 'loading' | 'success' | 'empty' | 'error'>(() =>
     liveReleaseNotes || app.releaseNotes ? 'success' : 'idle'
   );
-  const [notesErrorMsg, setNotesErrorMsg] = useState<string>('更新说明加载失败');
+  const [notesErrorMsg, setNotesErrorMsg] = useState<string>('');
   const [notesRetryCount, setNotesRetryCount] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -329,7 +332,7 @@ function AppCard({
 
       if (app.hasReleaseNotes) {
         setNotesStatus('loading');
-        setNotesErrorMsg('更新说明加载失败');
+        setNotesErrorMsg('');
         const idxRes = await fetchReleaseNotesWithStatus(app.platform, app.canonicalId);
         if (!active) return;
         if (idxRes.status === 'success') {
@@ -367,7 +370,7 @@ function AppCard({
 
       if (stableRepoKey) {
         setNotesStatus('loading');
-        setNotesErrorMsg('更新说明加载失败');
+        setNotesErrorMsg('');
         const ghRes = await fetchLatestGitHubReleaseBody(stableRepoKey, {
           bypassCache: bypass,
           releaseTag: stableReleaseTag
@@ -394,7 +397,7 @@ function AppCard({
     };
   }, [expanded, hasInlineNotes, lazyNotes, app.hasReleaseNotes, app.platform, app.canonicalId, stableRepoKey, stableReleaseTag, notesVersionKey, notesRetryCount]);
 
-  const catMeta = APP_CATEGORY_META[app.category] || APP_CATEGORY_META.other;
+  const catLabel = getCategoryLabel(app.category, locale);
   const safeIcon =
     isPolarisSelf && isGitHubAvatarUrl(app.iconUrl)
       ? isLightTheme
@@ -432,11 +435,15 @@ function AppCard({
     );
   const isDirectPackage = isIosIpa || isAndroidApk;
 
-  // Android without .apk direct link must show 「发布页」, never 「下载」
+  // Android without .apk direct link must show 「发布页」/「Releases」, never 「下载」
   const primaryButtonLabel =
-    app.platform === 'android' && !isAndroidApk ? '发布页' : isDirectPackage ? '下载' : '打开';
+    app.platform === 'android' && !isAndroidApk
+      ? t('card.releasePage')
+      : isDirectPackage
+        ? t('card.download')
+        : t('card.open');
 
-  const activeSigner = getSignerById(getLastUsedSigner(prefs), prefs.customSigner);
+  const activeSigner = getSignerById(getLastUsedSigner(prefs), prefs.customSigner, locale);
   const ipaFileName = isIosIpa && mirroredAction
     ? extractFileNameFromUrl(mirroredAction.originalUrl, app.name, '.ipa')
     : '';
@@ -511,9 +518,9 @@ function AppCard({
   const sizeText = formatCompactSize(primary?.sizeBytes);
 
   const releaseDateSource = app.versionDate || app.updatedAt || primary?.releasedAt;
-  const staleWarning = showDownloadedBanner ? getStaleWarningLabel(releaseDateSource) : null;
+  const staleWarning = showDownloadedBanner ? getStaleWarningLabel(releaseDateSource, locale) : null;
   const timeSource = releaseDateSource || primary?.lastCheckedAt;
-  const dateRight = staleWarning || formatShortDate(timeSource);
+  const dateRight = staleWarning || formatShortDate(timeSource, locale);
   const starsText = formatGitHubStars(app.stars);
   const historyRepoKey =
     app.platform === 'ios' || app.platform === 'android'
@@ -547,7 +554,7 @@ function AppCard({
       snapshot: buildAppFavoriteSnapshot(app)
     });
     if (onToast && mirroredAction?.mirrored) {
-      onToast(`已通过 ${mirroredAction.mirrorLabel} 打开`);
+      onToast(t('card.openedViaMirror', { mirror: mirroredAction.mirrorLabel }));
     }
   };
 
@@ -626,8 +633,8 @@ function AppCard({
               href={resolvedRepoUrl}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={`打开 ${app.name} 官方仓库`}
-              title="查看官方仓库"
+              aria-label={t('card.openRepoAria', { name: app.name })}
+              title={t('card.viewRepoTitle')}
               onClick={(e) => e.stopPropagation()}
               className="shrink-0 transition-opacity hover:opacity-85"
             >
@@ -642,8 +649,8 @@ function AppCard({
               <h2 className="text-sm font-semibold leading-snug">{app.name}</h2>
               {app.isOfficial ? (
                 <span
-                  title="开发者官方源"
-                  aria-label="开发者官方源"
+                  title={t('card.officialSource')}
+                  aria-label={t('card.officialSource')}
                   className="inline-flex items-center shrink-0"
                   style={{ color: 'var(--polaris-muted)' }}
                 >
@@ -652,8 +659,8 @@ function AppCard({
               ) : (
                 safeTelegramUrl && (
                   <span
-                    title="含 Telegram 源/直达"
-                    aria-label="含 Telegram 源/直达"
+                    title={t('card.hasTelegram')}
+                    aria-label={t('card.hasTelegram')}
                     className="inline-flex items-center shrink-0"
                     style={{ color: 'var(--polaris-muted)' }}
                   >
@@ -663,8 +670,8 @@ function AppCard({
               )}
               {isRisingBadge && (
                 <span
-                  title="近期蹿升"
-                  aria-label="近期蹿升"
+                  title={t('card.rising')}
+                  aria-label={t('card.rising')}
                   className="inline-flex items-center shrink-0"
                   style={{ color: 'var(--polaris-flame)' }}
                 >
@@ -692,7 +699,7 @@ function AppCard({
                     color: 'var(--polaris-gold)'
                   }}
                 >
-                  可更新
+                  {t('card.updatable')}
                 </span>
               )}
             </div>
@@ -720,16 +727,16 @@ function AppCard({
           {showPinButton && favRecord?.pinned && (
             <button
               type="button"
-              aria-label={`取消置顶 ${app.name}`}
-              title="取消置顶"
+              aria-label={t('card.unpinAria', { name: app.name })}
+              title={t('card.unpin')}
               onClick={(e) => {
                 e.stopPropagation();
                 if (toggleFavoritePin(favRecord.canonicalId) === null) {
-                  onToast?.('本地存储空间不足，操作未保存');
+                  onToast?.(t('common.storageWriteFailed'));
                   return;
                 }
                 triggerHaptic('light');
-                onToast?.(`已取消置顶 ${app.name}`);
+                onToast?.(t('card.unpinnedToast', { name: app.name }));
               }}
               className="w-6 h-6 rounded-full border inline-flex items-center justify-center transition-colors"
               style={{
@@ -745,7 +752,7 @@ function AppCard({
             <span
               className="shrink-0 inline-flex items-center gap-0.5 text-[11px] font-medium polaris-num"
               style={{ color: 'var(--polaris-star-fg)' }}
-              title={`GitHub 星标 ${starsText}`}
+              title={t('card.starsTitle', { count: starsText })}
             >
               <Star
                 size={11}
@@ -778,9 +785,9 @@ function AppCard({
               setHasOpened(true);
             }}
             className="min-w-0 truncate text-left underline decoration-dotted underline-offset-2 font-medium"
-            title="点击查看更新日志"
+            title={t('card.clickReleaseNotes')}
           >
-            有新版本 {trackedVerText} → {versionText}
+            {t('card.newVersionBanner', { from: trackedVerText, to: versionText })}
           </button>
           {rawVersion && (
             <div className="shrink-0 flex items-center gap-1.5">
@@ -789,11 +796,11 @@ function AppCard({
                 onClick={(e) => {
                   e.stopPropagation();
                   if (!markFavoriteInstalled(favRecord.canonicalId, rawVersion)) {
-                    onToast?.('本地存储空间不足，操作未保存');
+                    onToast?.(t('common.storageWriteFailed'));
                     return;
                   }
                   triggerHaptic('medium');
-                  onToast?.(`已标为最新 ${versionText}`);
+                  onToast?.(t('card.markedLatestToast', { version: versionText }));
                 }}
                 className="px-2 py-0.5 rounded-full border text-[10px] font-medium whitespace-nowrap polaris-btn-press"
                 style={{
@@ -802,18 +809,18 @@ function AppCard({
                   color: 'var(--polaris-gold)'
                 }}
               >
-                标记已更
+                {t('card.markUpdated')}
               </button>
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   if (!skipFavoriteVersion(favRecord.canonicalId, rawVersion)) {
-                    onToast?.('本地存储空间不足，操作未保存');
+                    onToast?.(t('common.storageWriteFailed'));
                     return;
                   }
                   triggerHaptic('light');
-                  onToast?.(`已跳过 ${versionText}，下个新版将自动提醒`);
+                  onToast?.(t('card.skippedToast', { version: versionText }));
                 }}
                 className="px-2 py-0.5 rounded-full border text-[10px] font-medium whitespace-nowrap transition-opacity hover:opacity-85"
                 style={{
@@ -822,7 +829,7 @@ function AppCard({
                   color: 'var(--polaris-muted)'
                 }}
               >
-                跳过
+                {t('card.skip')}
               </button>
             </div>
           )}
@@ -839,8 +846,8 @@ function AppCard({
               ? 'APK'
               : 'IPA'
             : '',
-          sourceBadgeLabel ? `来自 ${sourceBadgeLabel}` : '',
-          showCategoryBadge ? catMeta.label : ''
+          sourceBadgeLabel ? t('card.fromSource', { name: sourceBadgeLabel }) : '',
+          showCategoryBadge ? catLabel : ''
         ].filter(Boolean);
         const afterVerParts = [sizeText].filter(Boolean);
         const coreParts = [...beforeVerParts, versionText, ...afterVerParts].filter(Boolean);
@@ -865,7 +872,7 @@ function AppCard({
                     color: 'var(--polaris-amber)'
                   }}
                 >
-                  测试版
+                  {t('card.prerelease')}
                 </span>
                 {afterVerParts.length > 0 && (
                   <span className="truncate">{`· ${afterVerParts.join(' · ')}`}</span>
@@ -902,17 +909,21 @@ function AppCard({
       >
         {(() => {
           const hasSplitSigner = Boolean(signerHref && mirroredAction);
+          const pillPad = locale === 'en' && hasSplitSigner ? 'px-2 py-1' : 'px-2.5 py-1';
+          const leftGap = nested || (locale === 'en' && hasSplitSigner) ? 'gap-1' : 'gap-1.5';
           return (
             <div className="flex items-center justify-between gap-1.5 flex-nowrap">
-              <div className={`flex items-center shrink-0 flex-nowrap ${nested ? 'gap-1' : 'gap-1.5'}`}>
+              <div className={`flex items-center shrink-0 flex-nowrap ${leftGap}`}>
                 <button
                   type="button"
-                  aria-label={isFav ? `取消收藏 ${app.name}` : `收藏 ${app.name}`}
-                  title={isFav ? '取消收藏' : '收藏'}
+                  aria-label={
+                    isFav
+                      ? t('card.unsaveAria', { name: app.name })
+                      : t('card.saveAria', { name: app.name })
+                  }
+                  title={isFav ? t('card.saved') : t('card.save')}
                   onClick={(e) => onToggleFavorite(e, app)}
-                  className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press ${
-                    nested ? 'px-2.5 py-1' : 'px-2.5 py-1'
-                  } ${isFav ? 'border border-transparent' : 'polaris-optical-btn'} ${isPopping ? 'polaris-pop' : ''}`}
+                  className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press ${pillPad} ${isFav ? 'border border-transparent' : 'polaris-optical-btn'} ${isPopping ? 'polaris-pop' : ''}`}
                   style={
                     isFav
                       ? {
@@ -923,27 +934,27 @@ function AppCard({
                   }
                 >
                   <Bookmark size={11} strokeWidth={1.75} fill={isFav ? 'currentColor' : 'none'} />
-                  <span>{isFav ? '已收藏' : '收藏'}</span>
+                  <span>{isFav ? t('card.saved') : t('card.save')}</span>
                 </button>
 
                 {copyTargetUrl && (
                   <button
                     type="button"
-                    aria-label={`复制 ${app.name} 直链`}
-                    title="复制下载直链"
+                    aria-label={t('card.copyAria', { name: app.name })}
+                    title={t('card.copyTitle')}
                     onClick={(e) => {
                       e.stopPropagation();
                       onCopy(
                         copyTargetUrl,
                         mirroredAction?.mirrored
-                          ? `已复制直链（${mirroredAction.mirrorLabel}）`
-                          : '已复制下载直链'
+                          ? t('card.copiedMirrored', { mirror: mirroredAction.mirrorLabel })
+                          : t('card.copiedDirect')
                       );
                     }}
-                    className="inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press px-2.5 py-1"
+                    className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press ${pillPad}`}
                   >
                     <Copy size={11} strokeWidth={1.75} />
-                    <span>复制</span>
+                    <span>{t('card.copy')}</span>
                   </button>
                 )}
 
@@ -956,7 +967,7 @@ function AppCard({
                       e.stopPropagation();
                       if (isDirectPackage) handleRecordDownload();
                     }}
-                    className="inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press px-2.5 py-1"
+                    className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press ${pillPad}`}
                   >
                     {isDirectPackage ? <Download size={11} strokeWidth={1.75} /> : <ExternalLink size={11} strokeWidth={1.75} />}
                     <span>{primaryButtonLabel}</span>
@@ -971,7 +982,7 @@ function AppCard({
                   >
                     <a
                       href={signerHref}
-                      title={`用 ${activeSigner.name} 打开（短按直接唤起，长按或点右侧箭头切换）`}
+                      title={t('card.signerOpenTitle', { signer: activeSigner.name })}
                       onPointerDown={(e) => {
                         if (e.button !== 0 && e.pointerType === 'mouse') return;
                         cancelLongPress();
@@ -1010,15 +1021,15 @@ function AppCard({
                         launchSigner(activeSigner.id);
                       }}
                       className={`inline-flex items-center py-1 text-[11px] font-semibold whitespace-nowrap touch-manipulation transition-opacity hover:opacity-90 ${
-                        nested ? 'pl-2 pr-1.5' : 'pl-2.5 pr-1.5'
+                        nested || locale === 'en' ? 'pl-2 pr-1.5' : 'pl-2.5 pr-1.5'
                       }`}
                     >
                       <span>{activeSigner.shortLabel}</span>
                     </a>
                     <button
                       type="button"
-                      aria-label="切换签名工具"
-                      title="切换默认签名工具"
+                      aria-label={t('card.signerSwitchAria')}
+                      title={t('card.signerSwitchTitle')}
                       onClick={(e) => {
                         e.stopPropagation();
                         triggerHaptic('medium');
@@ -1073,14 +1084,14 @@ function AppCard({
                     style={{ color: hasUpdate ? 'var(--polaris-gold)' : 'var(--polaris-muted)' }}
                   >
                     {isTrackingPaused
-                      ? '已暂停追踪'
+                      ? t('card.trackingPaused')
                       : hasUpdate && versionText
-                        ? `有新版本 ${trackedVerText} → ${versionText}`
+                        ? t('card.newVersionBanner', { from: trackedVerText, to: versionText })
                         : isSkippedThisVersion && versionText
-                          ? `已跳过 ${versionText}`
+                          ? t('card.skippedStatus', { version: versionText })
                           : trackedVerText
-                            ? `已追踪 ${trackedVerText}`
-                            : '已收藏'}
+                            ? t('card.trackedVersion', { version: trackedVerText })
+                            : t('card.saved')}
                   </span>
                   <div className="shrink-0 flex items-center gap-1.5">
                     <button
@@ -1089,11 +1100,15 @@ function AppCard({
                         e.stopPropagation();
                         const pinned = toggleFavoritePin(favRecord.canonicalId);
                         if (pinned === null) {
-                          onToast?.('本地存储空间不足，操作未保存');
+                          onToast?.(t('common.storageWriteFailed'));
                           return;
                         }
                         triggerHaptic('light');
-                        onToast?.(pinned ? `已置顶 ${app.name}` : `已取消置顶 ${app.name}`);
+                        onToast?.(
+                          pinned
+                            ? t('card.pinnedToast', { name: app.name })
+                            : t('card.unpinnedToast', { name: app.name })
+                        );
                       }}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium whitespace-nowrap transition-colors"
                       style={
@@ -1111,7 +1126,7 @@ function AppCard({
                       }
                     >
                       <Pin size={10} fill={favRecord.pinned ? 'currentColor' : 'none'} />
-                      <span>{favRecord.pinned ? '取消置顶' : '置顶'}</span>
+                      <span>{favRecord.pinned ? t('card.unpin') : t('card.pin')}</span>
                     </button>
                     <button
                       type="button"
@@ -1119,11 +1134,11 @@ function AppCard({
                         e.stopPropagation();
                         const paused = toggleFavoriteTrackingPaused(favRecord.canonicalId);
                         if (paused === null) {
-                          onToast?.('本地存储空间不足，操作未保存');
+                          onToast?.(t('common.storageWriteFailed'));
                           return;
                         }
                         triggerHaptic('light');
-                        onToast?.(paused ? '已暂停更新提醒' : '已恢复更新追踪');
+                        onToast?.(paused ? t('card.pausedToast') : t('card.resumedToast'));
                       }}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium whitespace-nowrap transition-colors"
                       style={
@@ -1141,13 +1156,15 @@ function AppCard({
                       }
                     >
                       {isTrackingPaused ? <Bell size={10} /> : <BellOff size={10} />}
-                      <span>{isTrackingPaused ? '恢复追踪' : '暂停追踪'}</span>
+                      <span>
+                        {isTrackingPaused ? t('card.resumeTracking') : t('card.pauseTracking')}
+                      </span>
                     </button>
                   </div>
                 </div>
               )}
               <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                更新说明
+                {t('card.releaseNotes')}
               </div>
               {notesStatus === 'loading' ? (
                 <div className="space-y-1.5 py-1 animate-pulse">
@@ -1156,7 +1173,9 @@ function AppCard({
                 </div>
               ) : notesStatus === 'error' ? (
                 <div className="flex items-center justify-between gap-2 py-0.5 text-[11px]">
-                  <span style={{ color: 'var(--polaris-muted)' }}>{notesErrorMsg}</span>
+                  <span style={{ color: 'var(--polaris-muted)' }}>
+                    {notesErrorMsg || t('card.notesLoadFailed')}
+                  </span>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -1170,7 +1189,7 @@ function AppCard({
                       color: 'var(--polaris-text)'
                     }}
                   >
-                    重试
+                    {t('common.retry')}
                   </button>
                 </div>
               ) : (() => {
@@ -1178,7 +1197,7 @@ function AppCard({
                 if (notesStatus === 'empty' || !cleanedNotes) {
                   return (
                     <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                      该版本暂无更新说明
+                      {t('card.noReleaseNotes')}
                     </p>
                   );
                 }
@@ -1190,10 +1209,11 @@ function AppCard({
                   className="text-[11px] leading-relaxed"
                   style={{ color: 'var(--polaris-muted)' }}
                 >
-                  支持平台：
-                  {app.supportedPlatforms
-                    .map((p) => SUPPORTED_PLATFORM_LABELS[p] || p)
-                    .join(' · ')}
+                  {t('card.supportedPlatforms', {
+                    platforms: app.supportedPlatforms
+                      .map((p) => SUPPORTED_PLATFORM_LABELS[p] || p)
+                      .join(' · ')
+                  })}
                 </p>
               )}
 
@@ -1208,7 +1228,7 @@ function AppCard({
                         className="inline-flex items-center gap-1 py-1 text-xs font-medium no-underline whitespace-nowrap transition-opacity hover:opacity-80"
                         style={{ color: historyOpen ? 'var(--polaris-text)' : 'var(--polaris-muted)' }}
                       >
-                        <span>历史版本</span>
+                        <span>{t('card.historyVersions')}</span>
                         {historyOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                       </button>
                     ) : (
@@ -1246,7 +1266,7 @@ function AppCard({
                             className="inline-flex items-center gap-1 py-1 text-xs font-medium no-underline whitespace-nowrap transition-opacity hover:opacity-80"
                             style={{ color: 'var(--polaris-muted)' }}
                           >
-                            <span>官方仓库</span>
+                            <span>{t('card.officialRepo')}</span>
                             <ExternalLink size={12} />
                           </a>
                         )}
@@ -1258,7 +1278,7 @@ function AppCard({
                     <div className="space-y-1.5">
                       {historyLoading && (
                         <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                          正在读取最近 5 个 Release 资产...
+                          {t('card.historyLoading')}
                         </p>
                       )}
                       {!historyLoading && historyError && (
@@ -1268,7 +1288,7 @@ function AppCard({
                       )}
                       {!historyLoading && !historyError && historyItems && historyItems.length === 0 && (
                         <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                          最近 5 个 Release 中暂无匹配安装包资产。
+                          {t('card.historyEmpty')}
                         </p>
                       )}
                       {!historyLoading && historyItems && historyItems.length > 0 && (
@@ -1295,7 +1315,7 @@ function AppCard({
                                   )}
                                   {rel.publishedAt && (
                                     <span className="truncate opacity-80" style={{ color: 'var(--polaris-muted)' }}>
-                                      {formatShortDate(rel.publishedAt)}
+                                      {formatShortDate(rel.publishedAt, locale)}
                                     </span>
                                   )}
                                 </div>
@@ -1313,7 +1333,7 @@ function AppCard({
                                         color: 'var(--polaris-primary-fg)'
                                       }}
                                     >
-                                      转签
+                                      {t('card.sign')}
                                     </button>
                                   )}
                                   <a
@@ -1330,7 +1350,7 @@ function AppCard({
                                       color: 'var(--polaris-text)'
                                     }}
                                   >
-                                    下载
+                                    {t('card.download')}
                                   </a>
                                 </div>
                               </div>
@@ -1359,15 +1379,15 @@ function AppCard({
         onSetDefault={(chosenId) => {
           savePrefs({ defaultSigner: chosenId });
           setLastUsedSigner(chosenId);
-          const chosen = getSignerById(chosenId, prefs.customSigner);
-          onToast?.(`已设为默认签名工具：${chosen.name}`);
+          const chosen = getSignerById(chosenId, prefs.customSigner, locale);
+          onToast?.(t('card.signerSetDefaultToast', { name: chosen.name }));
         }}
         onSelect={(chosenId) => {
           savePrefs({ defaultSigner: chosenId });
           setLastUsedSigner(chosenId);
           setShowSignerPicker(false);
-          const chosen = getSignerById(chosenId, prefs.customSigner);
-          onToast?.(`已设为默认签名工具：${chosen.name}`);
+          const chosen = getSignerById(chosenId, prefs.customSigner, locale);
+          onToast?.(t('card.signerSetDefaultToast', { name: chosen.name }));
           launchSigner(chosenId);
         }}
       />

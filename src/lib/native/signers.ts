@@ -1,5 +1,6 @@
 import { AppLauncher } from '@capacitor/app-launcher';
-import type { CustomSignerConfig, IosSignerId } from '@/types/contract';
+import type { CustomSignerConfig, IosSignerId, ResolvedLocale } from '@/types/contract';
+import { t } from '../i18n';
 import { getNativeCapabilities, isNativeApp } from './platform';
 
 export interface IosSignerDef {
@@ -40,30 +41,58 @@ const BLOCKED_CUSTOM_SIGNER_SCHEMES = new Set([
  * - 严格拒绝 http/https/javascript/data/vbscript/file/blob/about 等危险或非自定义协议
  * - 必须包含 {url} 或 {rawUrl} 占位符，且不含空白或控制字符
  */
-export function validateCustomSignerTemplate(template: string): CustomSignerTemplateValidation {
+export function validateCustomSignerTemplate(
+  template: string,
+  locale: ResolvedLocale = 'zh-CN'
+): CustomSignerTemplateValidation {
+  const isEn = locale === 'en';
   const trimmed = typeof template === 'string' ? template.trim() : '';
   if (!trimmed) {
-    return { valid: false, reason: '请填写 URL Scheme 模板' };
+    return {
+      valid: false,
+      reason: isEn ? 'Enter a URL scheme template' : '请填写 URL Scheme 模板'
+    };
   }
   if (trimmed.length > 512) {
-    return { valid: false, reason: '模板长度不能超过 512 个字符' };
+    return {
+      valid: false,
+      reason: isEn ? 'Template must be 512 characters or fewer' : '模板长度不能超过 512 个字符'
+    };
   }
   if (/[\s\x00-\x1f\x7f]/.test(trimmed)) {
-    return { valid: false, reason: '模板不能包含空格或换行符' };
+    return {
+      valid: false,
+      reason: isEn ? 'Template cannot contain spaces or line breaks' : '模板不能包含空格或换行符'
+    };
   }
 
   const schemeMatch = CUSTOM_SCHEME_PREFIX_RE.exec(trimmed);
   if (!schemeMatch) {
-    return { valid: false, reason: '必须以自定义协议开头（例如 gonix://install?url={url}）' };
+    return {
+      valid: false,
+      reason: isEn
+        ? 'Must start with a custom scheme (e.g. gonix://install?url={url})'
+        : '必须以自定义协议开头（例如 gonix://install?url={url}）'
+    };
   }
 
   const schemeName = schemeMatch[1].toLowerCase();
   if (BLOCKED_CUSTOM_SIGNER_SCHEMES.has(schemeName)) {
-    return { valid: false, reason: `不允许使用 ${schemeName}:// 协议，请填写应用自定义 URL Scheme` };
+    return {
+      valid: false,
+      reason: isEn
+        ? `${schemeName}:// is not allowed — use an app URL scheme`
+        : `不允许使用 ${schemeName}:// 协议，请填写应用自定义 URL Scheme`
+    };
   }
 
   if (!trimmed.includes('{url}') && !trimmed.includes('{rawUrl}')) {
-    return { valid: false, reason: '模板必须包含 {url} 或 {rawUrl} 占位符' };
+    return {
+      valid: false,
+      reason: isEn
+        ? 'Template must include {url} or {rawUrl}'
+        : '模板必须包含 {url} 或 {rawUrl} 占位符'
+    };
   }
 
   return { valid: true, scheme: `${schemeName}://` };
@@ -72,9 +101,13 @@ export function validateCustomSignerTemplate(template: string): CustomSignerTemp
 /**
  * 卡片主按钮防折行短名截断：中文/宽字符最多 4 字，英文/ASCII 最多 8 字符，缺省为「自定义」。
  */
-export function formatCustomSignerShortLabel(name?: string | null): string {
+export function formatCustomSignerShortLabel(
+  name?: string | null,
+  locale: ResolvedLocale = 'zh-CN'
+): string {
+  const fallback = locale === 'en' ? 'Custom' : '自定义';
   const cleaned = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : '';
-  if (!cleaned) return '自定义';
+  if (!cleaned) return fallback;
 
   let units = 0;
   let out = '';
@@ -85,7 +118,7 @@ export function formatCustomSignerShortLabel(name?: string | null): string {
     out += ch;
     units += width;
   }
-  return out.trim() || '自定义';
+  return out.trim() || fallback;
 }
 
 export function sanitizeCustomSigner(raw: unknown): CustomSignerConfig | null {
@@ -154,34 +187,63 @@ export const IOS_SIGNERS: readonly IosSignerDef[] = [
   }
 ] as const;
 
-function buildCustomSignerDef(customSigner?: CustomSignerConfig | null): IosSignerDef | null {
+function localizeBuiltinSigner(signer: IosSignerDef, locale: ResolvedLocale): IosSignerDef {
+  if (locale !== 'en') return signer;
+  switch (signer.id) {
+    case 'lcsign':
+      return { ...signer, note: t('signer.note.lcsign', undefined, 'en') };
+    case 'feather':
+      return { ...signer, note: t('signer.note.feather', undefined, 'en') };
+    case 'sidestore':
+      return { ...signer, note: t('signer.note.sidestore', undefined, 'en') };
+    case 'altstore':
+      return { ...signer, note: t('signer.note.altstore', undefined, 'en') };
+    case 'trollstore':
+      return { ...signer, shortLabel: 'Troll', note: t('signer.note.trollstore', undefined, 'en') };
+    case 'livecontainer':
+      return { ...signer, shortLabel: 'LC', note: t('signer.note.livecontainer', undefined, 'en') };
+    default:
+      return signer;
+  }
+}
+
+function buildCustomSignerDef(
+  customSigner?: CustomSignerConfig | null,
+  locale: ResolvedLocale = 'zh-CN'
+): IosSignerDef | null {
   const clean = sanitizeCustomSigner(customSigner);
   if (!clean) return null;
-  const check = validateCustomSignerTemplate(clean.template);
+  const check = validateCustomSignerTemplate(clean.template, locale);
   if (!check.valid || !check.scheme) return null;
   return {
     id: 'custom',
     name: clean.name,
-    shortLabel: formatCustomSignerShortLabel(clean.name),
+    shortLabel: formatCustomSignerShortLabel(clean.name, locale),
     scheme: check.scheme,
     note: clean.template
   };
 }
 
-export function getAvailableSigners(customSigner?: CustomSignerConfig | null): IosSignerDef[] {
-  const customDef = buildCustomSignerDef(customSigner);
-  return customDef ? [...IOS_SIGNERS, customDef] : [...IOS_SIGNERS];
+export function getAvailableSigners(
+  customSigner?: CustomSignerConfig | null,
+  locale: ResolvedLocale = 'zh-CN'
+): IosSignerDef[] {
+  const base = IOS_SIGNERS.map((s) => localizeBuiltinSigner(s, locale));
+  const customDef = buildCustomSignerDef(customSigner, locale);
+  return customDef ? [...base, customDef] : base;
 }
 
 export function getSignerById(
   id?: IosSignerId | string | null,
-  customSigner?: CustomSignerConfig | null
+  customSigner?: CustomSignerConfig | null,
+  locale: ResolvedLocale = 'zh-CN'
 ): IosSignerDef {
   if (id === 'custom') {
-    const customDef = buildCustomSignerDef(customSigner);
+    const customDef = buildCustomSignerDef(customSigner, locale);
     if (customDef) return customDef;
   }
-  return IOS_SIGNERS.find((s) => s.id === id) || IOS_SIGNERS[0];
+  const hit = IOS_SIGNERS.find((s) => s.id === id) || IOS_SIGNERS[0];
+  return localizeBuiltinSigner(hit, locale);
 }
 
 export function buildSignerUrl(
@@ -241,7 +303,7 @@ export async function openInSignerWithFallback({
   if (!ipaUrl) return;
   const signer = getSignerById(signerId, customSigner);
   const targetUrl = buildSignerUrl(signer.id, ipaUrl, fileName, customSigner);
-  const fallbackMsg = `未检测到 ${signer.name}，已复制 .ipa 直链，请在签名工具中粘贴导入`;
+  const fallbackMsg = t('card.signerFallbackCopy', { name: signer.name });
 
   const caps = getNativeCapabilities();
   if (isNativeApp() && caps.appLauncher) {

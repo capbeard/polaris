@@ -14,6 +14,8 @@ import {
   fetchCollectionsConfig,
   fetchIosApps,
   fetchSiteConfig,
+  getLocalizedCollectionText,
+  orderCollectionsForLocale,
   resolveCollectionApps,
   sortAppsByDownloads,
   sortAppsByHeat,
@@ -27,6 +29,7 @@ import {
   githubHitToAppEntry,
   type GitHubRepoHit
 } from '@/lib/githubSearch';
+import { getCategoryLabel, useLocale } from '@/lib/i18n';
 import { ensureAutoMirrorSpeedtest } from '@/lib/mirror';
 import {
   SHARE_IMPORT_EVENT,
@@ -49,7 +52,6 @@ import {
 import { formatRelativeTime } from '@/lib/time';
 import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import {
-  APP_CATEGORY_META,
   type AppCategory,
   type AppCollection,
   type AppEntry,
@@ -68,16 +70,14 @@ const CustomSourcesPanel = lazy(() => import('./apps/CustomSourcesPanel'));
 type AppsTab = 'trending' | 'sources';
 type CatalogSort = 'heat' | 'updated' | 'downloads' | 'stars';
 
-const SORT_OPTIONS: Array<{ id: CatalogSort; label: string; triggerLabel: string }> = [
-  { id: 'heat', label: '综合推荐', triggerLabel: '综合推荐' },
-  { id: 'updated', label: '最近更新', triggerLabel: '最近更新' },
-  { id: 'downloads', label: '最多下载', triggerLabel: '最多下载' },
-  { id: 'stars', label: '最多星标', triggerLabel: '最多星标' }
-];
-
 const APPS_PAGE_SIZE = 20;
 
 export default function AppsHub() {
+  const { locale, t } = useLocale();
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+  const tRef = useRef(t);
+  tRef.current = t;
   const [hydrated, setHydrated] = useState(false);
   const [prefs, setPrefs] = useState<UserPrefs>(() => getDefaultPrefs());
   const [siteConfig, setSiteConfig] = useState<SiteConfig | null>(null);
@@ -214,7 +214,7 @@ export default function AppsHub() {
               loading: false,
               query: importRepo,
               items: [],
-              errorMsg: `未能读取 GitHub 仓库 ${importRepo}`,
+              errorMsg: tRef.current('apps.gh.readRepoFailed', { repo: importRepo }),
               fallbackUrl: `https://github.com/${importRepo}`
             });
           }
@@ -254,7 +254,7 @@ export default function AppsHub() {
               loading: false,
               query: repoName,
               items: [],
-              errorMsg: detail.error || `未能读取 GitHub 仓库 ${repoName}`,
+              errorMsg: detail.error || tRef.current('apps.gh.readRepoFailed', { repo: repoName }),
               fallbackUrl: `https://github.com/${repoName}`
             });
           }
@@ -333,11 +333,11 @@ export default function AppsHub() {
         }
         if (bypassCache) {
           triggerHaptic('success');
-          showToast('已刷新应用列表');
+          showToast(tRef.current('apps.refreshedToast'));
         }
       } catch (err) {
         if (reqId !== loadReqIdRef.current) return;
-        setError(err instanceof Error ? err.message : '加载应用数据失败');
+        setError(err instanceof Error ? err.message : tRef.current('apps.loadFailedDefault'));
       } finally {
         if (reqId === loadReqIdRef.current) {
           setLoading(false);
@@ -370,7 +370,7 @@ export default function AppsHub() {
         triggerHaptic('light');
         showToast(msg);
       } catch {
-        showToast('已生成内容，请手动复制');
+        showToast(tRef.current('common.copiedManual'));
       }
     },
     [showToast]
@@ -410,10 +410,13 @@ export default function AppsHub() {
 
   const platformCollections = useMemo<AppCollection[]>(
     () =>
-      platform === 'android'
-        ? collectionsConfig?.android || []
-        : collectionsConfig?.ios || [],
-    [collectionsConfig, platform]
+      orderCollectionsForLocale(
+        platform === 'android'
+          ? collectionsConfig?.android || []
+          : collectionsConfig?.ios || [],
+        locale
+      ),
+    [collectionsConfig, platform, locale]
   );
 
   const activeCollection = useMemo<AppCollection | null>(
@@ -422,6 +425,11 @@ export default function AppsHub() {
         ? platformCollections.find((c) => c.id === selectedCollectionId) || null
         : null,
     [platformCollections, selectedCollectionId]
+  );
+
+  const activeCollectionText = useMemo(
+    () => (activeCollection ? getLocalizedCollectionText(activeCollection, locale) : null),
+    [activeCollection, locale]
   );
 
   const activeCollectionIdSet = useMemo<Set<string> | null>(() => {
@@ -508,13 +516,13 @@ export default function AppsHub() {
         snapshot: buildAppFavoriteSnapshot(app)
       });
       if (saved === null) {
-        showToast('本地存储空间不足，可清理部分软件源后重试');
+        showToast(tRef.current('common.storageFull'));
         return;
       }
       triggerHaptic('light');
       setPopId(app.canonicalId);
       setTimeout(() => setPopId((prev) => (prev === app.canonicalId ? null : prev)), 260);
-      showToast(saved ? '已加入收藏夹（自动追踪新版）' : '已取消收藏');
+      showToast(saved ? tRef.current('apps.toast.favAdded') : tRef.current('apps.toast.favRemoved'));
     },
     [showToast]
   );
@@ -558,9 +566,19 @@ export default function AppsHub() {
     [platform]
   );
 
+  const sortOptions = useMemo<Array<{ id: CatalogSort; label: string; triggerLabel: string }>>(
+    () => [
+      { id: 'heat', label: t('apps.sort.heat'), triggerLabel: t('apps.sort.heatShort') },
+      { id: 'updated', label: t('apps.sort.updated'), triggerLabel: t('apps.sort.updatedShort') },
+      { id: 'downloads', label: t('apps.sort.downloads'), triggerLabel: t('apps.sort.downloadsShort') },
+      { id: 'stars', label: t('apps.sort.stars'), triggerLabel: t('apps.sort.starsShort') }
+    ],
+    [t]
+  );
+
   const tabOptions: Array<{ id: AppsTab; label: string }> = [
-    { id: 'trending', label: '开源库' },
-    { id: 'sources', label: '软件源' }
+    { id: 'trending', label: t('apps.tab.catalog') },
+    { id: 'sources', label: t('apps.tab.sources') }
   ];
 
   const primaryTabBarRef = useRef<HTMLDivElement | null>(null);
@@ -587,7 +605,11 @@ export default function AppsHub() {
         >
           <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
           <span>
-            {refreshing ? '正在刷新...' : readyToRefresh ? '松手立即刷新' : '继续下拉刷新'}
+            {refreshing
+              ? t('apps.pull.refreshing')
+              : readyToRefresh
+                ? t('apps.pull.release')
+                : t('apps.pull.keep')}
           </span>
         </div>
       )}
@@ -652,12 +674,12 @@ export default function AppsHub() {
             >
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <span className="font-semibold truncate min-w-0">
-                  GitHub 公开搜索：{ghState.query}
-                  {ghState.fromCache ? '（缓存）' : ''}
+                  {t('apps.gh.heading', { query: ghState.query })}
+                  {ghState.fromCache ? t('apps.gh.cachedSuffix') : ''}
                 </span>
                 <button
                   type="button"
-                  aria-label="关闭 GitHub 搜索结果"
+                  aria-label={t('apps.gh.closeAria')}
                   onClick={() => {
                     ghReqIdRef.current += 1;
                     setGhState(null);
@@ -671,7 +693,7 @@ export default function AppsHub() {
 
               {ghState.loading && (
                 <p style={{ color: 'var(--polaris-muted)' }}>
-                  正在直连 GitHub 检索仓库并检查最新 Release 资产...
+                  {t('apps.gh.loading')}
                 </p>
               )}
 
@@ -690,7 +712,7 @@ export default function AppsHub() {
                         color: 'var(--polaris-text)'
                       }}
                     >
-                      <span>前往 GitHub 网页搜索</span>
+                      <span>{t('apps.gh.openWeb')}</span>
                       <ExternalLink size={12} />
                     </a>
                   )}
@@ -698,7 +720,7 @@ export default function AppsHub() {
               )}
 
               {!ghState.loading && !ghState.errorMsg && ghState.items.length === 0 && (
-                <p style={{ color: 'var(--polaris-muted)' }}>未检索到相关开源仓库。</p>
+                <p style={{ color: 'var(--polaris-muted)' }}>{t('apps.gh.empty')}</p>
               )}
 
               {!ghState.loading && ghState.items.length > 0 && (() => {
@@ -718,7 +740,7 @@ export default function AppsHub() {
                       siteConfig={siteConfig}
                       favorites={favoritesList}
                       showCategoryBadge={false}
-                      auxBadgeLabel={getGitHubHitAuxBadge(hit, platform)}
+                      auxBadgeLabel={getGitHubHitAuxBadge(hit, platform, locale)}
                       showPlatformBadge={
                         hasHitPackage &&
                         (hasMixedGhPlatforms || Boolean(hit.hasIpa && hit.hasApk))
@@ -736,7 +758,7 @@ export default function AppsHub() {
                   <div className="space-y-2 min-w-0">
                     {primaryHits.length === 0 ? (
                       <p style={{ color: 'var(--polaris-muted)' }}>
-                        未找到直接匹配的移动端应用仓库，已折叠 {lowRelHits.length} 个 CLI / 包管理仓库。
+                        {t('apps.gh.onlyLowRel', { count: lowRelHits.length })}
                       </p>
                     ) : (
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
@@ -757,8 +779,8 @@ export default function AppsHub() {
                         >
                           <span>
                             {showLowRelGh
-                              ? `收起其他结果（规则源 / 跨平台包等）· ${lowRelHits.length}`
-                              : `查看其他结果（规则源 / 跨平台包等）· ${lowRelHits.length}`}
+                              ? t('apps.gh.hideOther', { count: lowRelHits.length })
+                              : t('apps.gh.showOther', { count: lowRelHits.length })}
                           </span>
                           {showLowRelGh ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                         </button>
@@ -784,14 +806,16 @@ export default function AppsHub() {
         >
           {availableCategories.map((cat) => {
             const active = selectedCategory === cat;
-            const label = cat === 'all' ? '全部' : APP_CATEGORY_META[cat].label;
+            const label = getCategoryLabel(cat, locale);
             return (
               <button
                 key={cat}
                 type="button"
                 data-active-pill={active ? 'true' : undefined}
                 onClick={() => setSelectedCategory(cat)}
-                className="min-h-[34px] py-1.5 px-1 lg:px-3 lg:shrink-0 rounded-full border text-[13px] lg:text-xs inline-flex items-center justify-center whitespace-nowrap transition-colors"
+                className={`min-h-[34px] py-1.5 px-1 lg:px-3 lg:shrink-0 rounded-full border inline-flex items-center justify-center whitespace-nowrap transition-colors ${
+                  locale === 'en' ? 'text-[11.5px] lg:text-xs' : 'text-[13px] lg:text-xs'
+                }`}
                 style={
                   active
                     ? {
@@ -835,7 +859,7 @@ export default function AppsHub() {
           className="rounded-2xl border p-5 text-center space-y-2.5"
           style={{ backgroundColor: 'var(--polaris-card)', borderColor: 'var(--polaris-border)' }}
         >
-          <p className="text-sm font-medium">应用列表加载失败</p>
+          <p className="text-sm font-medium">{t('apps.loadFailed')}</p>
           <p className="text-xs" style={{ color: 'var(--polaris-muted)' }}>
             {error}
           </p>
@@ -850,7 +874,7 @@ export default function AppsHub() {
             }}
           >
             <RotateCcw size={13} />
-            <span>重试</span>
+            <span>{t('common.retry')}</span>
           </button>
         </div>
       )}
@@ -860,10 +884,11 @@ export default function AppsHub() {
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2 text-xs" style={{ color: 'var(--polaris-muted)' }}>
             <span className="polaris-num min-w-0 truncate">
-              {platform === 'android' ? '安卓 · ' : ''}共 {trendingApps.length} 款
+              {platform === 'android' ? t('apps.statsAndroidPrefix') : ''}
+              {t('apps.statsCount', { count: trendingApps.length })}
               {(() => {
-                const rel = catalogUpdatedAt ? formatRelativeTime(catalogUpdatedAt) : '';
-                return rel ? ` · ${rel}同步` : '';
+                const rel = catalogUpdatedAt ? formatRelativeTime(catalogUpdatedAt, locale) : '';
+                return rel ? t('apps.statsSynced', { time: rel }) : '';
               })()}
             </span>
 
@@ -873,7 +898,7 @@ export default function AppsHub() {
                   type="button"
                   aria-haspopup="dialog"
                   aria-expanded={collectionSheetOpen}
-                  aria-label="选择场景专题"
+                  aria-label={t('apps.collections.aria')}
                   onClick={() => {
                     triggerHaptic('selection');
                     setSortMenuOpen(false);
@@ -891,7 +916,9 @@ export default function AppsHub() {
                   }
                 >
                   <Layers size={11} strokeWidth={1.75} className="shrink-0" />
-                  <span className="truncate">{activeCollection ? activeCollection.title : '专题'}</span>
+                  <span className="truncate">
+                    {activeCollectionText ? activeCollectionText.title : t('apps.collections.trigger')}
+                  </span>
                 </button>
               )}
 
@@ -900,12 +927,12 @@ export default function AppsHub() {
                   type="button"
                   aria-haspopup="menu"
                   aria-expanded={sortMenuOpen}
-                  aria-label="切换排序方式"
+                  aria-label={t('apps.sort.aria')}
                   onClick={() => setSortMenuOpen((prev) => !prev)}
                   className="inline-flex items-center gap-0.5 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-wallet-glass-btn polaris-btn-press"
                   style={sortMenuOpen ? { borderColor: 'var(--polaris-gold-border)' } : undefined}
                 >
-                  <span>{SORT_OPTIONS.find((o) => o.id === catalogSort)?.triggerLabel || '综合推荐'}</span>
+                  <span>{sortOptions.find((o) => o.id === catalogSort)?.triggerLabel || t('apps.sort.heatShort')}</span>
                   <ChevronDown
                     size={11}
                     strokeWidth={1.75}
@@ -917,13 +944,13 @@ export default function AppsHub() {
                 {sortMenuOpen && (
                   <div
                     role="menu"
-                    aria-label="排序方式"
-                    className="absolute right-0 top-full mt-1.5 z-40 min-w-[124px] rounded-xl border p-1 polaris-glass"
+                    aria-label={t('apps.sort.menuAria')}
+                    className="absolute right-0 top-full mt-1.5 z-40 min-w-[144px] rounded-xl border p-1 polaris-glass"
                     style={{
                       borderColor: 'var(--polaris-glass-border)'
                     }}
                   >
-                    {SORT_OPTIONS.map((opt) => {
+                    {sortOptions.map((opt) => {
                       const active = catalogSort === opt.id;
                       return (
                         <button
@@ -937,7 +964,7 @@ export default function AppsHub() {
                             triggerHaptic('selection');
                             setCatalogSort(opt.id);
                           }}
-                          className="w-full px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-between gap-2 text-left transition-colors"
+                          className="w-full px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-between gap-2 text-left whitespace-nowrap transition-colors"
                           style={
                             active
                               ? {
@@ -959,7 +986,7 @@ export default function AppsHub() {
             </div>
           </div>
 
-          {activeCollection && (
+          {activeCollection && activeCollectionText && (
             <div
               className="px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs"
               style={{
@@ -970,9 +997,9 @@ export default function AppsHub() {
             >
               <span className="min-w-0 truncate" style={{ color: 'var(--polaris-muted)' }}>
                 <strong className="font-semibold mr-1.5" style={{ color: 'var(--polaris-gold)' }}>
-                  {activeCollection.title}
+                  {activeCollectionText.title}
                 </strong>
-                {activeCollection.subtitle}
+                {activeCollectionText.subtitle}
               </span>
               <button
                 type="button"
@@ -984,7 +1011,7 @@ export default function AppsHub() {
                 style={{ color: 'var(--polaris-gold)' }}
               >
                 <X size={12} />
-                <span>清除</span>
+                <span>{t('common.clear')}</span>
               </button>
             </div>
           )}
@@ -999,9 +1026,9 @@ export default function AppsHub() {
               }}
             >
               <p className="font-medium" style={{ color: 'var(--polaris-text)' }}>
-                当前分类暂无应用
+                {t('apps.empty.title')}
               </p>
-              <p>可点击右下角搜索按钮查找全站或 GitHub 开源应用。</p>
+              <p>{t('apps.empty.hint')}</p>
             </div>
           ) : (
             <>
@@ -1014,7 +1041,9 @@ export default function AppsHub() {
                     color: 'var(--polaris-gold)'
                   }}
                 >
-                  <span className="truncate font-medium">已定位：{focusedApp.name}</span>
+                  <span className="truncate font-medium">
+                    {t('apps.focused.label', { name: focusedApp.name })}
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
@@ -1030,7 +1059,7 @@ export default function AppsHub() {
                     }}
                     className="shrink-0 underline underline-offset-2 font-semibold"
                   >
-                    显示全部
+                    {t('apps.focused.showAll')}
                   </button>
                 </div>
               )}
@@ -1063,11 +1092,14 @@ export default function AppsHub() {
                       color: 'var(--polaris-muted)'
                     }}
                   >
-                    加载更多应用（已展示 {displayedTrendingApps.length} / {trendingApps.length} 款）
+                    {t('apps.loadMore', {
+                      shown: displayedTrendingApps.length,
+                      total: trendingApps.length
+                    })}
                   </button>
                 ) : (
                   <p className="text-center py-2 text-xs" style={{ color: 'var(--polaris-muted)' }}>
-                    已展示全部 {trendingApps.length} 款应用
+                    {t('apps.allShown', { total: trendingApps.length })}
                   </p>
                 )}
               </div>
@@ -1099,7 +1131,7 @@ export default function AppsHub() {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="场景专题"
+            aria-label={t('apps.collections.title')}
             className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/55"
             onClick={() => setCollectionSheetOpen(false)}
           >
@@ -1122,15 +1154,17 @@ export default function AppsHub() {
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h2 className="text-[15px] font-bold leading-snug" style={{ color: 'var(--polaris-text)' }}>
-                    场景专题
+                    {t('apps.collections.title')}
                   </h2>
                   <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                    按使用场景快速筛选 {platform === 'android' ? 'Android' : 'iOS'} 精选开源应用
+                    {t('apps.collections.subtitle', {
+                      platform: platform === 'android' ? 'Android' : 'iOS'
+                    })}
                   </p>
                 </div>
                 <button
                   type="button"
-                  aria-label="关闭场景专题"
+                  aria-label={t('apps.collections.closeAria')}
                   onClick={() => setCollectionSheetOpen(false)}
                   className="w-7 h-7 rounded-full border inline-flex items-center justify-center shrink-0 polaris-btn-press"
                   style={{
@@ -1170,7 +1204,7 @@ export default function AppsHub() {
                     color: 'var(--polaris-muted)'
                   }}
                 >
-                  清除当前专题，显示全部应用
+                  {t('apps.collections.clearAll')}
                 </button>
               )}
             </div>

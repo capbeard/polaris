@@ -6,6 +6,7 @@ import {
   type GitHubAlertKind,
   type InlineMarkdownToken
 } from '@/lib/githubReleases';
+import { useLocale } from '@/lib/i18n';
 
 export { parseGitHubAlertMarker, pickPreferredReleaseNotes };
 
@@ -98,9 +99,10 @@ interface Props {
  * Never exposes raw `##`, `###`, `**`, or backtick markers.
  */
 export default function ReleaseNotesView({ text }: Props) {
-  const preferred = pickPreferredReleaseNotes(text);
+  const { locale, t } = useLocale();
+  const preferred = pickPreferredReleaseNotes(text, locale);
   if (!preferred) {
-    return <p style={{ color: 'var(--polaris-muted)' }}>暂无更新说明</p>;
+    return <p style={{ color: 'var(--polaris-muted)' }}>{t('card.noReleaseNotesShort')}</p>;
   }
 
   const lines = preferred.split('\n');
@@ -187,7 +189,7 @@ export default function ReleaseNotesView({ text }: Props) {
 
       const firstNonEmptyIdx = quoteLines.findIndex((l) => l.trim().length > 0);
       const alertInfo =
-        firstNonEmptyIdx !== -1 ? parseGitHubAlertMarker(quoteLines[firstNonEmptyIdx]) : null;
+        firstNonEmptyIdx !== -1 ? parseGitHubAlertMarker(quoteLines[firstNonEmptyIdx], locale) : null;
 
       if (alertInfo) {
         const accent = ALERT_ACCENT_COLORS[alertInfo.kind];

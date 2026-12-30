@@ -1,4 +1,5 @@
 import { App } from '@capacitor/app';
+import { LOCALE_CHANGE_EVENT, t } from '../i18n';
 import { normalizeRoutePathname } from './internalLinks';
 import {
   NETWORK_STATE_EVENT,
@@ -48,17 +49,17 @@ function renderBanner(state: OfflineBannerState, recoveredMsg?: string): void {
   }
 
   const ts = formatCacheTimestamp(state.cachedAt);
-  let msg = '当前离线 · 展示最近缓存数据';
+  let msg = t('shell.offlineDefault');
   if (state.reason === 'bundled-snapshot') {
     msg = ts
-      ? `网络不可用 · 展示内置快照（数据时间 ${ts}）`
-      : '网络不可用 · 展示内置快照数据';
+      ? t('shell.bundledSnapshotAt', { time: ts })
+      : t('shell.bundledSnapshot');
   } else if (state.reason === 'network-error' && !browserOffline) {
     msg = ts
-      ? `网络异常 · 展示缓存数据（缓存于 ${ts}）`
-      : '网络异常 · 展示最近缓存数据';
+      ? t('shell.networkErrorAt', { time: ts })
+      : t('shell.networkError');
   } else if (ts) {
-    msg = `当前离线 · 展示缓存数据（缓存于 ${ts}）`;
+    msg = t('shell.offlineCachedAt', { time: ts });
   }
 
   textEl.textContent = msg;
@@ -101,7 +102,7 @@ export function initOfflineBanner(): void {
     if (wasOffline) {
       wasOffline = false;
       reportNetworkOnline();
-      renderBanner(getOfflineBannerState(), '网络已恢复，正在自动刷新...');
+      renderBanner(getOfflineBannerState(), t('shell.networkRecovered'));
       triggerCurrentTabRefresh();
       recoverTimer = setTimeout(() => {
         recoverTimer = null;
@@ -113,9 +114,14 @@ export function initOfflineBanner(): void {
     }
   };
 
+  const handleLocaleChange = () => {
+    renderBanner(getOfflineBannerState());
+  };
+
   window.addEventListener(NETWORK_STATE_EVENT, handleStateUpdate);
   window.addEventListener('offline', handleOffline);
   window.addEventListener('online', handleOnline);
+  window.addEventListener(LOCALE_CHANGE_EVENT, handleLocaleChange);
 
   if (isNativeApp() && getNativeCapabilities().app) {
     void App.addListener('appStateChange', ({ isActive }) => {

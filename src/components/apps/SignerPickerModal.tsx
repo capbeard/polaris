@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Wrench, X } from 'lucide-react';
 import ModalPortal from '@/components/ModalPortal';
+import { useLocale } from '@/lib/i18n';
 import {
   formatCustomSignerShortLabel,
   getAvailableSigners,
@@ -29,6 +30,7 @@ export default function SignerPickerModal({
   onSaveCustomSigner,
   onClose
 }: Props) {
+  const { locale, t } = useLocale();
   const [customOpen, setCustomOpen] = useState(false);
   const [customNameInput, setCustomNameInput] = useState(() => customSigner?.name || '');
   const [customTemplateInput, setCustomTemplateInput] = useState(
@@ -46,10 +48,10 @@ export default function SignerPickerModal({
     return () => window.removeEventListener('polaris:escape', onEsc);
   }, [onClose]);
 
-  const signers = getAvailableSigners(customSigner);
+  const signers = getAvailableSigners(customSigner, locale);
   const trimmedTemplate = customTemplateInput.trim();
-  const validation = trimmedTemplate ? validateCustomSignerTemplate(trimmedTemplate) : null;
-  const previewShortLabel = formatCustomSignerShortLabel(customNameInput);
+  const validation = trimmedTemplate ? validateCustomSignerTemplate(trimmedTemplate, locale) : null;
+  const previewShortLabel = formatCustomSignerShortLabel(customNameInput, locale);
 
   return (
     <ModalPortal>
@@ -64,7 +66,7 @@ export default function SignerPickerModal({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="选择签名与安装工具"
+          aria-label={t('signer.dialogAria')}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
           className="w-full max-w-[480px] max-h-[82dvh] polaris-sheet lg:rounded-3xl border-t lg:border p-4 pt-3 overflow-y-auto space-y-3"
@@ -80,17 +82,17 @@ export default function SignerPickerModal({
           >
             <div className="min-w-0">
               <h3 className="text-sm font-semibold">
-                {mode === 'settings' ? '默认签名工具' : '选择签名工具'}
+                {mode === 'settings' ? t('signer.titleSettings') : t('signer.titleLaunch')}
               </h3>
               <p className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--polaris-muted)' }}>
                 {mode === 'settings'
-                  ? '点击任意工具设为应用卡片主按钮的默认唤起目标'
-                  : `导入 ${appName || 'IPA'} · 选择即打开并记住为默认`}
+                  ? t('signer.subtitleSettings')
+                  : t('signer.subtitleLaunch', { name: appName || 'IPA' })}
               </p>
             </div>
             <button
               type="button"
-              aria-label="关闭签名工具选择"
+              aria-label={t('signer.closeAria')}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
@@ -150,7 +152,7 @@ export default function SignerPickerModal({
                       }}
                     >
                       <Check size={11} />
-                      <span>默认</span>
+                      <span>{t('signer.badgeDefault')}</span>
                     </span>
                   ) : (
                     onSetDefault &&
@@ -168,7 +170,7 @@ export default function SignerPickerModal({
                           color: 'var(--polaris-muted)'
                         }}
                       >
-                        设为默认
+                        {t('signer.setDefault')}
                       </button>
                     )
                   )}
@@ -197,13 +199,13 @@ export default function SignerPickerModal({
                     className="shrink-0"
                     style={{ color: customSigner ? 'var(--polaris-gold)' : 'var(--polaris-muted)' }}
                   />
-                  <span className="font-medium truncate">自定义安装器（URL Scheme）</span>
+                  <span className="font-medium truncate">{t('signer.customTitle')}</span>
                 </span>
                 <span
                   className="inline-flex items-center gap-1 shrink-0 text-[11px]"
                   style={{ color: 'var(--polaris-muted)' }}
                 >
-                  <span>{customSigner ? '已配置' : '未配置'}</span>
+                  <span>{customSigner ? t('signer.configured') : t('signer.notConfigured')}</span>
                   {customOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                 </span>
               </button>
@@ -219,7 +221,7 @@ export default function SignerPickerModal({
                       maxLength={24}
                       value={customNameInput}
                       onChange={(e) => setCustomNameInput(e.target.value)}
-                      placeholder="名称（如 GoniX，留空默认“自定义”）"
+                      placeholder={t('signer.customNamePlaceholder')}
                       className="w-full px-3 py-1.5 rounded-xl border text-[16px] lg:text-xs outline-none"
                       style={{
                         backgroundColor: 'var(--polaris-bg)',
@@ -234,7 +236,7 @@ export default function SignerPickerModal({
                       spellCheck={false}
                       value={customTemplateInput}
                       onChange={(e) => setCustomTemplateInput(e.target.value)}
-                      placeholder="例如 gonix://install?url={url}"
+                      placeholder={t('signer.customTemplatePlaceholder')}
                       className="w-full px-3 py-1.5 rounded-xl border font-mono text-[16px] lg:text-xs outline-none"
                       style={{
                         backgroundColor: 'var(--polaris-bg)',
@@ -247,7 +249,7 @@ export default function SignerPickerModal({
                       className="text-[10.5px] leading-relaxed"
                       style={{ color: 'var(--polaris-muted)' }}
                     >
-                      支持占位符：{'{url}'}（编码直链）、{'{rawUrl}'}（原始直链）、{'{name}'}（文件名）
+                      {t('signer.customPlaceholdersHint')}
                     </p>
                   </div>
 
@@ -257,7 +259,10 @@ export default function SignerPickerModal({
                       style={{ color: validation.valid ? 'var(--polaris-gold)' : '#f87171' }}
                     >
                       {validation.valid
-                        ? `校验通过（${validation.scheme}）· 卡片按钮显示「${previewShortLabel}」`
+                        ? t('signer.customValid', {
+                            scheme: validation.scheme || '',
+                            label: previewShortLabel
+                          })
                         : validation.reason}
                     </p>
                   )}
@@ -269,7 +274,7 @@ export default function SignerPickerModal({
                       onClick={() => {
                         if (!validation?.valid) return;
                         onSaveCustomSigner({
-                          name: customNameInput.trim() || '自定义',
+                          name: customNameInput.trim() || t('signer.customDefaultName'),
                           template: trimmedTemplate
                         });
                         setCustomOpen(false);
@@ -280,7 +285,7 @@ export default function SignerPickerModal({
                         color: 'var(--polaris-primary-fg)'
                       }}
                     >
-                      保存
+                      {t('common.save')}
                     </button>
                     {customSigner && (
                       <button
@@ -298,7 +303,7 @@ export default function SignerPickerModal({
                           color: 'var(--polaris-muted)'
                         }}
                       >
-                        清除
+                        {t('common.clear')}
                       </button>
                     )}
                   </div>
