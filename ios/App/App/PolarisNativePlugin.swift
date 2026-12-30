@@ -355,12 +355,13 @@ public class PolarisNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "consumePendingShortcut", returnType: CAPPluginReturnPromise)
     ]
 
+    // Intentionally exclude "trollstore" ("apple-magnifier://"): Apple's stock Magnifier app
+    // registers the same scheme on standard iOS devices, causing false-positive "Installed" badges.
     private static let signerSchemes: [(id: String, schemeUrl: String)] = [
         ("lcsign", "loadcontroller://"),
         ("feather", "feather://"),
         ("sidestore", "sidestore://"),
         ("altstore", "altstore://"),
-        ("trollstore", "apple-magnifier://"),
         ("livecontainer", "livecontainer://")
     ]
 

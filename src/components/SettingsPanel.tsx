@@ -794,9 +794,9 @@ export default function SettingsPanel() {
           >
             {(
               [
-                { id: 'auto' as const, label: t('settings.langAuto') },
                 { id: 'zh-CN' as const, label: t('settings.langZh') },
-                { id: 'en' as const, label: t('settings.langEn') }
+                { id: 'en' as const, label: t('settings.langEn') },
+                { id: 'auto' as const, label: t('settings.langAuto') }
               ] as const
             ).map((opt) => {
               const active = (prefs.language || 'auto') === opt.id;

@@ -227,6 +227,7 @@ export async function detectInstalledSigners(
       const res = await plugin.detectInstalledSigners();
       if (res?.signers && typeof res.signers === 'object') {
         for (const s of IOS_SIGNERS) {
+          if (s.id === 'trollstore') continue;
           if (typeof res.signers[s.id] === 'boolean') {
             map[s.id] = res.signers[s.id];
           }
@@ -242,7 +243,7 @@ export async function detectInstalledSigners(
   const caps = getNativeCapabilities();
   if (caps.appLauncher) {
     await Promise.all(
-      IOS_SIGNERS.map(async (s) => {
+      IOS_SIGNERS.filter((s) => s.id !== 'trollstore').map(async (s) => {
         try {
           const check = await AppLauncher.canOpenUrl({ url: s.scheme });
           map[s.id] = Boolean(check?.value);

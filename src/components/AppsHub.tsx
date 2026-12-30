@@ -979,9 +979,10 @@ export default function AppsHub() {
                   <div
                     role="menu"
                     aria-label={t('apps.sort.menuAria')}
-                    className="absolute right-0 top-full mt-1.5 z-40 w-[228px] rounded-xl border p-1 polaris-glass"
+                    className="absolute right-0 top-full mt-1.5 z-40 w-[228px] rounded-xl border p-1 shadow-lg"
                     style={{
-                      borderColor: 'var(--polaris-glass-border)'
+                      backgroundColor: 'var(--polaris-card)',
+                      borderColor: 'var(--polaris-border)'
                     }}
                   >
                     {sortOptions.map((opt) => {

@@ -3007,11 +3007,11 @@ describe('21. v0.8.0 第二批：零依赖中英双语底座、专题排序、�
 });
 
 describe('22. v0.8.0 第三批：顶栏/切源滚动修复、语言简写、summaryEn 管线与 4 项轻量 iOS 原生能力', () => {
-  it('设置页语言分段文案简写为 自动 / 中文 / EN（英文态 Auto / 中文 / EN）', () => {
-    assert.equal(LOCALE_MESSAGES['zh-CN']['settings.langAuto'], '自动');
+  it('设置页语言分段文案简写为 中文 / EN / 系统（英文态 中文 / EN / System）', () => {
+    assert.equal(LOCALE_MESSAGES['zh-CN']['settings.langAuto'], '系统');
     assert.equal(LOCALE_MESSAGES['zh-CN']['settings.langZh'], '中文');
     assert.equal(LOCALE_MESSAGES['zh-CN']['settings.langEn'], 'EN');
-    assert.equal(LOCALE_MESSAGES.en['settings.langAuto'], 'Auto');
+    assert.equal(LOCALE_MESSAGES.en['settings.langAuto'], 'System');
     assert.equal(LOCALE_MESSAGES.en['settings.langZh'], '中文');
     assert.equal(LOCALE_MESSAGES.en['settings.langEn'], 'EN');
   });

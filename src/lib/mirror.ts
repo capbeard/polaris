@@ -51,6 +51,13 @@ export function isMirrorRuntimeFallbackDirect(): boolean {
   return runtimeFallbackDirect;
 }
 
+function localizeMirrorLabel(label: string, locale: ResolvedLocale): string {
+  if (locale !== 'en') return label;
+  if (label === '自定义镜像') return 'Custom Mirror';
+  if (label === '官方直连') return 'Direct';
+  return label.replace(/\s*镜像站$/, ' Mirror').replace(/\s*镜像$/, ' Mirror');
+}
+
 export function getMirrorRuntimeLabel(
   prefs: UserPrefs,
   config: SiteConfig | null,
@@ -62,13 +69,14 @@ export function getMirrorRuntimeLabel(
   if (runtimeFallbackDirect) return t('settings.mirrorRuntimeFallback', undefined, locale);
   const resolved = resolveMirrorConfig(prefs, config);
   if (resolved.enabled && resolved.prefix) {
+    const localizedLabel = localizeMirrorLabel(resolved.label, locale);
     const latency =
       typeof lastFastestLatencyMs === 'number'
         ? lastFastestLatencyMs
         : getCachedMirrorBenchmark().latencyMs;
     return latency !== null
-      ? t('settings.mirrorRuntimeAutoLatency', { label: resolved.label, ms: latency }, locale)
-      : t('settings.mirrorRuntimeAuto', { label: resolved.label }, locale);
+      ? t('settings.mirrorRuntimeAutoLatency', { label: localizedLabel, ms: latency }, locale)
+      : t('settings.mirrorRuntimeAuto', { label: localizedLabel }, locale);
   }
   return t('settings.mirrorRuntimeDirect', undefined, locale);
 }

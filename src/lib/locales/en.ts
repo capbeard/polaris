@@ -393,7 +393,7 @@ export const en: Record<MessageKey, string> = {
   'settings.themeSystemToast': 'Theme set to Auto',
   'settings.language': 'Language',
   'settings.languageAria': 'App language',
-  'settings.langAuto': 'Auto',
+  'settings.langAuto': 'System',
   'settings.langZh': '中文',
   'settings.langEn': 'EN',
   'settings.langAutoToast': 'Language set to System',

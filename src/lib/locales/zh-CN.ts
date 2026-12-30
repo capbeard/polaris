@@ -391,7 +391,7 @@ export const zhCN = {
   'settings.themeSystemToast': '已设为跟随系统',
   'settings.language': '语言',
   'settings.languageAria': '界面语言',
-  'settings.langAuto': '自动',
+  'settings.langAuto': '系统',
   'settings.langZh': '中文',
   'settings.langEn': 'EN',
   'settings.langAutoToast': '语言已设为跟随系统',
