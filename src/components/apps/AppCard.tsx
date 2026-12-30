@@ -848,7 +848,17 @@ function AppCard({
           sourceBadgeLabel ? t('card.fromSource', { name: sourceBadgeLabel }) : '',
           showCategoryBadge ? catLabel : ''
         ].filter(Boolean);
-        const afterVerParts = [sizeText].filter(Boolean);
+        const rawMinOs = typeof app.minOsVersion === 'string' ? app.minOsVersion.trim() : '';
+        const minOsLabel = (() => {
+          if (!rawMinOs) return '';
+          if (/^(ios|ipados|android)\b/i.test(rawMinOs)) {
+            return rawMinOs.endsWith('+') ? rawMinOs : `${rawMinOs}+`;
+          }
+          const cleaned = rawMinOs.replace(/\.0$/, '');
+          const prefix = app.platform === 'android' ? 'Android' : 'iOS';
+          return `${prefix} ${cleaned}${cleaned.endsWith('+') ? '' : '+'}`;
+        })();
+        const afterVerParts = [sizeText, minOsLabel].filter(Boolean);
         const coreParts = [...beforeVerParts, versionText, ...afterVerParts].filter(Boolean);
         const dateText = !staleWarning ? dateRight : '';
         if (coreParts.length === 0 && !dateText && !staleWarning) return null;

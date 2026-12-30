@@ -301,6 +301,15 @@ function parseAltStoreApps(
         ? '/icons/icon-192.png?v=22'
         : rawIconUrl;
 
+    const rawMinOs =
+      (latestVerObj && typeof latestVerObj.minOSVersion === 'string' && latestVerObj.minOSVersion.trim()) ||
+      (latestVerObj && typeof latestVerObj.minOsVersion === 'string' && latestVerObj.minOsVersion.trim()) ||
+      (typeof obj.minOSVersion === 'string' && obj.minOSVersion.trim()) ||
+      (typeof obj.minOsVersion === 'string' && obj.minOsVersion.trim()) ||
+      '';
+    const minOsVersion =
+      rawMinOs && rawMinOs !== '0' && rawMinOs !== '0.0' ? rawMinOs.slice(0, 24) : undefined;
+
     parsed.push({
       canonicalId,
       platform: detectedPlatform,
@@ -308,6 +317,7 @@ function parseAltStoreApps(
       author,
       repoUrl,
       ...(telegramUrl ? { telegramUrl } : {}),
+      ...(minOsVersion ? { minOsVersion } : {}),
       bundleId,
       iconUrl: resolvedIconUrl,
       summary: summary.slice(0, 120),
