@@ -2,6 +2,7 @@ import { CapacitorHttp } from '@capacitor/core';
 import type { AppEntry, Channel, CustomSourceKind } from '@/types/contract';
 import { classifyAppCategory } from './classify';
 import { enforceChannelVersionSafety } from './githubReleases';
+import { t } from './i18n';
 import { isNativeApp } from './native/platform';
 import {
   isGitHubAvatarUrl,
@@ -213,8 +214,8 @@ function parseAltStoreApps(
       (typeof obj.localizedDescription === 'string' && obj.localizedDescription.trim()) ||
       (typeof obj.description === 'string' && obj.description.trim()) ||
       (typeof obj.versionDescription === 'string' && obj.versionDescription.trim()) ||
-      '来自社区软件源的应用';
-    const summary = cleanSourceSummary(rawSummary) || '来自社区软件源的应用';
+      t('altsource.fallbackCommunitySummary');
+    const summary = cleanSourceSummary(rawSummary) || t('altsource.fallbackCommunitySummary');
 
     const rawVer =
       (typeof obj.version === 'string' || typeof obj.version === 'number')
@@ -380,7 +381,11 @@ function parseNewWorldApps(
 
     const summary =
       (typeof obj.summary === 'string' && cleanSourceSummary(obj.summary)) ||
-      '来自自定义订阅源的应用';
+      t('altsource.fallbackCustomSummary');
+    const summaryEn =
+      typeof obj.summaryEn === 'string' && cleanSourceSummary(obj.summaryEn)
+        ? cleanSourceSummary(obj.summaryEn)
+        : undefined;
 
     const rawIconUrl = sanitizeSourceUrl(
       typeof obj.iconUrl === 'string'
@@ -422,6 +427,7 @@ function parseNewWorldApps(
         bundleId,
         iconUrl: resolvedIconUrl,
         summary,
+        ...(summaryEn ? { summaryEn } : {}),
         releaseNotes: cleanSourceNotes(obj.releaseNotes ?? obj.versionDescription),
         category: classifyAppCategory(name, summary, obj.category),
         featured: false,
@@ -454,6 +460,17 @@ function pickLocalizedText(val: unknown): string {
   }
   const first = Object.values(map).find((v) => typeof v === 'string' && v.trim());
   return typeof first === 'string' ? first.trim() : '';
+}
+
+function pickEnglishText(val: unknown): string | undefined {
+  if (!val || typeof val !== 'object') return undefined;
+  const map = val as Record<string, unknown>;
+  for (const k of ['en-US', 'en_US', 'en', 'en-GB']) {
+    if (typeof map[k] === 'string' && (map[k] as string).trim()) {
+      return (map[k] as string).trim();
+    }
+  }
+  return undefined;
 }
 
 function parseFDroidApps(
@@ -492,6 +509,7 @@ function parseFDroidApps(
     let repoUrl: string | undefined;
     let releaseNotes: string | undefined;
     let summary = '';
+    let summaryEn: string | undefined;
     let apkFileName = '';
     let version = '';
     let addedMs: number | undefined;
@@ -520,7 +538,8 @@ function parseFDroidApps(
       releaseNotes = cleanSourceNotes(meta ? pickLocalizedText(meta.whatsNew) : undefined);
       summary =
         (meta && (pickLocalizedText(meta.summary) || pickLocalizedText(meta.description))) ||
-        '来自 F-Droid 兼容软件源';
+        t('altsource.fallbackFdroidSummary');
+      summaryEn = meta ? pickEnglishText(meta.summary) || pickEnglishText(meta.description) : undefined;
       apkFileName = String(latestApk.apkName || '');
       version = typeof latestApk.versionName === 'string' ? latestApk.versionName : '';
       addedMs = typeof latestApk.added === 'number' ? latestApk.added : undefined;
@@ -562,7 +581,10 @@ function parseFDroidApps(
       releaseNotes = cleanSourceNotes(firstVer ? pickLocalizedText(firstVer.whatsNew) : undefined);
       summary =
         (metadata && (pickLocalizedText(metadata.summary) || pickLocalizedText(metadata.description))) ||
-        '来自 F-Droid 兼容软件源';
+        t('altsource.fallbackFdroidSummary');
+      summaryEn = metadata
+        ? pickEnglishText(metadata.summary) || pickEnglishText(metadata.description)
+        : undefined;
       apkFileName = fileObj.name.replace(/^\/+/, '');
       version = typeof manifest?.versionName === 'string' ? manifest.versionName : '';
       addedMs = typeof firstVer?.added === 'number' ? firstVer.added : undefined;
@@ -574,7 +596,8 @@ function parseFDroidApps(
     if (!downloadUrl) continue;
     const releasedAt = addedMs ? new Date(addedMs).toISOString() : undefined;
 
-    const cleanedSummary = cleanSourceSummary(summary) || '来自 F-Droid 兼容软件源';
+    const cleanedSummary = cleanSourceSummary(summary) || t('altsource.fallbackFdroidSummary');
+    const cleanedSummaryEn = summaryEn ? cleanSourceSummary(summaryEn).slice(0, 120) : undefined;
 
     parsed.push({
       canonicalId: `android:${pkgName}`,
@@ -584,6 +607,7 @@ function parseFDroidApps(
       repoUrl: repoUrl || deriveRepoFromUrl(downloadUrl),
       bundleId: pkgName,
       summary: cleanedSummary.slice(0, 90),
+      ...(cleanedSummaryEn ? { summaryEn: cleanedSummaryEn } : {}),
       releaseNotes,
       category: classifyAppCategory(name, `${cleanedSummary} ${String(rawCategory || '')}`),
       featured: false,
@@ -647,7 +671,7 @@ export function parseCustomSourcePayload(
       return {
         ok: false,
         errorType: 'format',
-        message: '该源返回内容不是有效的 JSON 格式（可能被拦截或指向网页），请复制源地址核对。'
+        message: t('altsource.errNotJson')
       };
     }
   } else if (rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput)) {
@@ -658,7 +682,7 @@ export function parseCustomSourcePayload(
     return {
       ok: false,
       errorType: 'format',
-      message: '该源返回内容不是有效的 JSON 结构，请一键复制源地址到常用工具中添加。'
+      message: t('altsource.errInvalidStructure')
     };
   }
 
@@ -694,7 +718,7 @@ export function parseCustomSourcePayload(
     return {
       ok: false,
       errorType: 'format',
-      message: '未识别到 AltSource、F-Droid 或 Polaris 标准 JSON 字段，请复制地址到客户端中添加。'
+      message: t('altsource.errUnrecognizedFields')
     };
   }
 
@@ -702,7 +726,7 @@ export function parseCustomSourcePayload(
     return {
       ok: false,
       errorType: 'empty',
-      message: '该源已连接成功，但其中暂无包含有效下载链接的应用条目。'
+      message: t('altsource.errEmptyApps')
     };
   }
 
@@ -725,7 +749,7 @@ export async function fetchAndParseAltSource(
     return {
       ok: false,
       errorType: 'format',
-      message: '仅支持 https:// 或 http:// 开头的源地址。'
+      message: t('sources.errHttpOnly')
     };
   }
 
@@ -788,14 +812,14 @@ export async function fetchAndParseAltSource(
       return {
         ok: false,
         errorType: 'cors',
-        message: `该源返回状态 ${status}，暂无法预览，请一键复制源地址到常用工具中添加。`
+        message: t('altsource.errHttpStatus', { status })
       };
     }
     if (!json || typeof json !== 'object') {
       return {
         ok: false,
         errorType: 'format',
-        message: '该源返回内容不是有效的 JSON 结构，请一键复制源地址到常用工具中添加。'
+        message: t('altsource.errInvalidStructure')
       };
     }
 
@@ -805,14 +829,14 @@ export async function fetchAndParseAltSource(
       return {
         ok: false,
         errorType: 'cors',
-        message: '请求该软件源超时（6 秒），可稍后重试或复制源地址到常用工具中添加。'
+        message: t('altsource.errTimeout')
       };
     }
     if (err instanceof SyntaxError) {
       return {
         ok: false,
         errorType: 'format',
-        message: '该源返回内容不是有效的 JSON 格式（可能被拦截或指向网页），请复制源地址核对。'
+        message: t('altsource.errNotJson')
       };
     }
     if (
@@ -824,14 +848,13 @@ export async function fetchAndParseAltSource(
       return {
         ok: false,
         errorType: 'cors',
-        message:
-          'HTTPS 网页版受浏览器安全策略限制无法直连 HTTP 源。请使用 Polaris iOS 客户端（IPA）订阅，或为你的源开启 HTTPS（如 Tailscale Serve / Cloudflare Tunnel）并配置 CORS。'
+        message: t('altsource.errMixedHttp')
       };
     }
     return {
       ok: false,
       errorType: 'cors',
-      message: '无法在浏览器中直接读取该源（目标站点可能未开启 CORS 跨域或网络不可达）。Polaris 无服务端代理，已为你保留一键复制源地址，可直接粘贴到常用工具中。'
+      message: t('altsource.errCors')
     };
   } finally {
     clearTimeout(timer);

@@ -11,6 +11,7 @@ import {
   Flame,
   Pin,
   Send,
+  Share,
   ShieldCheck,
   Star
 } from 'lucide-react';
@@ -30,6 +31,7 @@ import {
   openInSignerWithFallback,
   openTelegramUrl,
   recordSignerLaunchAndScheduleResignReminder,
+  shareContent,
   triggerHaptic
 } from '@/lib/native';
 import {
@@ -710,14 +712,14 @@ function AppCard({
               </div>
             )}
 
-            {app.summary && (
+            {(locale === 'en' ? app.summaryEn || app.summary : app.summary) && (
               <p
                 className={`text-xs leading-relaxed pt-0.5 break-words ${
                   expanded ? 'line-clamp-4' : 'line-clamp-2'
                 }`}
                 style={{ color: 'var(--polaris-muted)' }}
               >
-                {app.summary}
+                {locale === 'en' ? app.summaryEn || app.summary : app.summary}
               </p>
             )}
           </div>
@@ -909,8 +911,10 @@ function AppCard({
       >
         {(() => {
           const hasSplitSigner = Boolean(signerHref && mirroredAction);
-          const pillPad = locale === 'en' && hasSplitSigner ? 'px-2 py-1' : 'px-2.5 py-1';
+          const pillPad = locale === 'en' && hasSplitSigner ? 'px-1.5 py-1' : 'px-2.5 py-1';
           const leftGap = nested || (locale === 'en' && hasSplitSigner) ? 'gap-1' : 'gap-1.5';
+          const shareTargetUrl = copyTargetUrl || resolvedRepoUrl;
+          const localizedSummary = locale === 'en' ? app.summaryEn || app.summary : app.summary;
           return (
             <div className="flex items-center justify-between gap-1.5 flex-nowrap">
               <div className={`flex items-center shrink-0 flex-nowrap ${leftGap}`}>
@@ -955,6 +959,33 @@ function AppCard({
                   >
                     <Copy size={11} strokeWidth={1.75} />
                     <span>{t('card.copy')}</span>
+                  </button>
+                )}
+
+                {shareTargetUrl && (
+                  <button
+                    type="button"
+                    aria-label={t('card.shareAria', { name: app.name })}
+                    title={t('card.shareTitle')}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      triggerHaptic('selection');
+                      const shareDesc = `${app.name}${versionText ? ` ${versionText}` : ''}${
+                        localizedSummary ? ` — ${localizedSummary}` : ''
+                      }`;
+                      void shareContent({
+                        title: app.name,
+                        text: shareDesc,
+                        url: shareTargetUrl
+                      }).then((res) => {
+                        if (res.outcome === 'copied') {
+                          onToast?.(t('card.copiedDirect'));
+                        }
+                      });
+                    }}
+                    className="w-[26px] h-[26px] rounded-full inline-flex items-center justify-center shrink-0 polaris-optical-btn polaris-btn-press"
+                  >
+                    <Share size={11} strokeWidth={1.75} />
                   </button>
                 )}
 

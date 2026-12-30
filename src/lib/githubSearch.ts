@@ -46,7 +46,6 @@ const LEGACY_CACHE_KEYS = [
   'nw:gh-search-cache:v1'
 ] as const;
 const CACHE_TTL_MS = 20 * 60 * 1000;
-const GITHUB_TOKEN_INVALID_MSG = '本地 GitHub Token 已失效，请前往设置→进阶重新配置或清除';
 
 const NOISE_TOPICS = new Set([
   'homebrew',
@@ -390,7 +389,7 @@ export async function fetchGitHubRepoByFullName(
       description:
         typeof item.description === 'string' && item.description.trim()
           ? item.description.trim()
-          : '暂无仓库简介',
+          : t('gh.noRepoDescription'),
       htmlUrl,
       stars: typeof item.stargazers_count === 'number' ? item.stargazers_count : 0,
       updatedAt: typeof item.updated_at === 'string' ? item.updated_at : '',
@@ -438,7 +437,7 @@ export function githubHitToAppEntry(
     name: hit.name,
     ...(owner ? { author: owner, iconUrl: `https://github.com/${owner}.png?size=80` } : {}),
     repoUrl: hit.htmlUrl,
-    summary: hit.description || '来自 GitHub 公开搜索的开源仓库。',
+    summary: hit.description || t('gh.fallbackRepoSummary'),
     ...(hit.releaseNotes ? { releaseNotes: hit.releaseNotes } : {}),
     hasReleaseNotes: Boolean(hit.releaseNotes),
     category: classifyAppCategory(hit.name, hit.description),
@@ -452,7 +451,7 @@ export function githubHitToAppEntry(
       {
         kind: 'official',
         action,
-        label: action === 'page' ? 'GitHub 仓库' : 'GitHub Releases',
+        label: action === 'page' ? t('gh.repoLabel') : 'GitHub Releases',
         url: channelUrl,
         ...(hit.releaseUrl ? { releaseUrl: hit.releaseUrl } : {}),
         ...(hit.latestVersion ? { version: hit.latestVersion } : {}),
@@ -475,7 +474,7 @@ export async function searchGitHubAltSources(
   | { ok: false; message: string }
 > {
   const q = rawKeyword.trim();
-  if (!q) return { ok: false, message: '请输入关键词' };
+  if (!q) return { ok: false, message: t('gh.enterKeyword') };
   const query = `${q} (topic:altsource OR topic:altstore-source OR altstore-source)`;
   try {
     const res = await fetchWithTimeout(
@@ -483,13 +482,13 @@ export async function searchGitHubAltSources(
       7000
     );
     if (res.status === 401) {
-      return { ok: false, message: GITHUB_TOKEN_INVALID_MSG };
+      return { ok: false, message: t('favorites.toastTokenInvalid') };
     }
     if (res.status === 403 || res.status === 429) {
-      return { ok: false, message: 'GitHub 公开搜索频率达临时上限，请稍后再试' };
+      return { ok: false, message: t('gh.altSourceRateLimited') };
     }
     if (!res.ok) {
-      return { ok: false, message: `检索失败（HTTP ${res.status}）` };
+      return { ok: false, message: t('gh.altSourceHttpError', { status: res.status }) };
     }
     const data = (await res.json()) as {
       items?: Array<{
@@ -507,7 +506,7 @@ export async function searchGitHubAltSources(
         return {
           id: it.id,
           fullName: it.full_name,
-          description: (it.description || '开源 AltSource 软件源仓库').trim(),
+          description: (it.description || t('gh.fallbackAltSourceDesc')).trim(),
           stars: typeof it.stargazers_count === 'number' ? it.stargazers_count : 0,
           htmlUrl
         };
@@ -515,7 +514,7 @@ export async function searchGitHubAltSources(
       .filter((x): x is { id: number; fullName: string; description: string; stars: number; htmlUrl: string } => x !== null);
     return { ok: true, items };
   } catch {
-    return { ok: false, message: '网络请求超时，请稍后再试' };
+    return { ok: false, message: t('gh.networkTimeout') };
   }
 }
 
@@ -530,7 +529,7 @@ export async function searchGitHubRepos(
     return {
       ok: false,
       rateLimited: false,
-      message: '请输入关键词后再搜索 GitHub',
+      message: t('gh.enterKeywordForGithub'),
       fallbackUrl
     };
   }
@@ -553,7 +552,7 @@ export async function searchGitHubRepos(
       return {
         ok: false,
         rateLimited: false,
-        message: GITHUB_TOKEN_INVALID_MSG,
+        message: t('favorites.toastTokenInvalid'),
         fallbackUrl
       };
     }
@@ -561,7 +560,7 @@ export async function searchGitHubRepos(
       return {
         ok: false,
         rateLimited: true,
-        message: 'GitHub 公开搜索请求频率已达临时上限，可点击下方按钮直接在 GitHub 网页搜索。',
+        message: t('gh.repoRateLimited'),
         fallbackUrl
       };
     }
@@ -569,7 +568,7 @@ export async function searchGitHubRepos(
       return {
         ok: false,
         rateLimited: false,
-        message: `GitHub 搜索暂不可用（HTTP ${res.status}）`,
+        message: t('gh.repoHttpError', { status: res.status }),
         fallbackUrl
       };
     }
@@ -599,7 +598,7 @@ export async function searchGitHubRepos(
           id: item.id,
           fullName: item.full_name,
           name,
-          description: desc || '暂无仓库简介',
+          description: desc || t('gh.noRepoDescription'),
           htmlUrl,
           stars: typeof item.stargazers_count === 'number' ? item.stargazers_count : 0,
           updatedAt: typeof item.updated_at === 'string' ? item.updated_at : '',
@@ -668,7 +667,7 @@ export async function searchGitHubRepos(
     return {
       ok: false,
       rateLimited: false,
-      message: '请求 GitHub 搜索超时或网络受限，可直接使用网页搜索。',
+      message: t('gh.repoTimeout'),
       fallbackUrl
     };
   }

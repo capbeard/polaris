@@ -24,6 +24,15 @@ async function main() {
   }
   const summariesZh =
     (await readJsonSafe(path.join(PIPELINE_DIR, 'android-summaries-zh.json'), {})) || {};
+  const summariesEn =
+    (await readJsonSafe(path.join(PIPELINE_DIR, 'android-summaries-en.json'), {})) || {};
+  const isEnglishSummaryCandidate = (raw) => {
+    const clean = stripEmoji(String(raw || '')).trim();
+    if (!clean) return false;
+    const cjkCount = (clean.match(/[\u3400-\u9fff]/g) || []).length;
+    const latinCount = (clean.match(/[A-Za-z]/g) || []).length;
+    return cjkCount === 0 && latinCount >= 6;
+  };
   const pickSummaryZh = (spec, fallbackRaw) => {
     const cid = typeof spec?.canonicalId === 'string' ? spec.canonicalId.trim() : '';
     const pkg = typeof spec?.bundleId === 'string' ? spec.bundleId.trim() : '';
@@ -33,6 +42,23 @@ async function main() {
         ? summariesZh[`android:${pkg}`].trim()
         : '');
     return hit || stripEmoji(fallbackRaw || '');
+  };
+  const pickSummaryEn = (spec, ...fallbackCandidates) => {
+    const cid = typeof spec?.canonicalId === 'string' ? spec.canonicalId.trim() : '';
+    const pkg = typeof spec?.bundleId === 'string' ? spec.bundleId.trim() : '';
+    const hit =
+      (cid && typeof summariesEn[cid] === 'string' ? summariesEn[cid].trim() : '') ||
+      (pkg && typeof summariesEn[`android:${pkg}`] === 'string'
+        ? summariesEn[`android:${pkg}`].trim()
+        : '') ||
+      (pkg && typeof summariesEn[pkg] === 'string' ? summariesEn[pkg].trim() : '');
+    if (hit) return stripEmoji(hit);
+    for (const cand of fallbackCandidates) {
+      if (isEnglishSummaryCandidate(cand)) {
+        return stripEmoji(String(cand)).slice(0, 140);
+      }
+    }
+    return '';
   };
 
   const targetPath = path.join(DATA_DIR, 'apps', 'android.json');
@@ -125,6 +151,13 @@ async function main() {
       (canAcceptRelNotes ? rel?.releaseNotes : undefined) || prev.releaseNotes || undefined;
     const cleanName = stripEmoji(spec.name);
     const cleanSummary = pickSummaryZh(spec, spec.summary);
+    const cleanSummaryEn = pickSummaryEn(
+      spec,
+      prev.summaryEn,
+      spec.summaryEn,
+      ghRepo?.description,
+      spec.summary
+    );
     const owner =
       typeof spec.githubOwnerRepo === 'string' && spec.githubOwnerRepo.includes('/')
         ? spec.githubOwnerRepo.split('/')[0].trim()
@@ -157,6 +190,7 @@ async function main() {
       bundleId: spec.bundleId,
       ...(resolvedIcon ? { iconUrl: resolvedIcon } : {}),
       summary: cleanSummary,
+      ...(cleanSummaryEn ? { summaryEn: cleanSummaryEn } : {}),
       ...(releaseNotes ? { releaseNotes } : {}),
       category: classifyAppCategoryNode(cleanName, cleanSummary, spec.category),
       featured: Boolean(spec.featured),

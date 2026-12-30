@@ -38,13 +38,37 @@ function isSafeHttpsGitHubUrl(url) {
 async function main() {
   const cfg = await readJsonSafe(path.join(PIPELINE_DIR, 'sources.config.json'));
   const summariesZh = (await readJsonSafe(path.join(PIPELINE_DIR, 'ios-summaries-zh.json'), {})) || {};
+  const summariesEn = (await readJsonSafe(path.join(PIPELINE_DIR, 'ios-summaries-en.json'), {})) || {};
+  const isEnglishSummaryCandidate = (raw) => {
+    const clean = stripEmoji(String(raw || '')).trim();
+    if (!clean) return false;
+    const cjkCount = (clean.match(/[\u3400-\u9fff]/g) || []).length;
+    const latinCount = (clean.match(/[A-Za-z]/g) || []).length;
+    return cjkCount === 0 && latinCount >= 6;
+  };
   const pickSummaryZh = (item, fallbackRaw) => {
     const cid = typeof item?.canonicalId === 'string' ? item.canonicalId.trim() : '';
     const bid = typeof item?.bundleId === 'string' ? item.bundleId.trim() : '';
     const hit =
       (cid && typeof summariesZh[cid] === 'string' ? summariesZh[cid].trim() : '') ||
-      (bid && typeof summariesZh[`ios:${bid}`] === 'string' ? summariesZh[`ios:${bid}`].trim() : '');
+      (bid && typeof summariesZh[`ios:${bid}`] === 'string' ? summariesZh[`ios:${bid}`].trim() : '') ||
+      (bid && typeof summariesZh[bid] === 'string' ? summariesZh[bid].trim() : '');
     return hit || stripEmoji(fallbackRaw || '');
+  };
+  const pickSummaryEn = (item, ...fallbackCandidates) => {
+    const cid = typeof item?.canonicalId === 'string' ? item.canonicalId.trim() : '';
+    const bid = typeof item?.bundleId === 'string' ? item.bundleId.trim() : '';
+    const hit =
+      (cid && typeof summariesEn[cid] === 'string' ? summariesEn[cid].trim() : '') ||
+      (bid && typeof summariesEn[`ios:${bid}`] === 'string' ? summariesEn[`ios:${bid}`].trim() : '') ||
+      (bid && typeof summariesEn[bid] === 'string' ? summariesEn[bid].trim() : '');
+    if (hit) return stripEmoji(hit);
+    for (const cand of [item?.summaryEn, ...fallbackCandidates]) {
+      if (isEnglishSummaryCandidate(cand)) {
+        return stripEmoji(String(cand)).slice(0, 140);
+      }
+    }
+    return '';
   };
   const upstreamUrl = cfg?.iosUpstreamUrl;
   const altGalleryUrl = cfg?.iosExtraSources?.altGalleryUrl;
@@ -122,7 +146,8 @@ async function main() {
         ''
     );
 
-    const info = { date, ver, dlUrl, sizeBytes, notes };
+    const rawDesc = stripEmoji(String(app.subtitle || app.localizedDescription || '')).slice(0, 140);
+    const info = { date, ver, dlUrl, sizeBytes, notes, rawDesc };
     if (bid) byBundle.set(bid, info);
     if (name) byName.set(name, info);
   }
@@ -142,6 +167,7 @@ async function main() {
     const hit = byBundle.get(bid) || byBundle.get(cid) || byName.get(nameKey);
     const cleanName = stripEmoji(item.name || '');
     const cleanSummary = pickSummaryZh(item, item.summary || '');
+    const cleanSummaryEn = pickSummaryEn(item, hit?.rawDesc);
     const normalizedCat = classifyAppCategoryNode(cleanName, cleanSummary, item.category);
 
     // Explicitly protect LCSign from ever being marked official automatically
@@ -173,6 +199,7 @@ async function main() {
       ...item,
       name: cleanName || item.name,
       summary: cleanSummary || item.summary,
+      ...(cleanSummaryEn ? { summaryEn: cleanSummaryEn } : {}),
       category: normalizedCat,
       ...(isLcSign ? { isOfficial: false } : {}),
       ...(hit?.ver ? { latestVersion: hit.ver } : {}),
@@ -212,6 +239,7 @@ async function main() {
     const summary =
       pickSummaryZh({ canonicalId, bundleId: bid }, rawDesc) ||
       `${rawName} 开源 iOS 应用（来自 GitHub Releases 公开直链）。`;
+    const summaryEn = pickSummaryEn({ canonicalId, bundleId: bid }, rawDesc);
     const releaseNotes = cleanReleaseBody(firstVer.localizedDescription || app.versionDescription || '');
     const iconUrl = typeof app.iconURL === 'string' && app.iconURL.startsWith('https://')
       ? app.iconURL.trim()
@@ -228,6 +256,7 @@ async function main() {
       bundleId: bid,
       ...(iconUrl ? { iconUrl } : {}),
       summary,
+      ...(summaryEn ? { summaryEn } : {}),
       ...(releaseNotes ? { releaseNotes } : {}),
       category: classifyAppCategoryNode(rawName, summary, app.category),
       featured: false,
@@ -299,6 +328,7 @@ async function main() {
     const summary =
       pickSummaryZh({ canonicalId, bundleId: bid }, spec.summary || '') ||
       `${displayName} 开源 iOS 应用（来自 GitHub Releases 公开直链）。`;
+    const summaryEn = pickSummaryEn({ canonicalId, bundleId: bid }, spec.summaryEn, spec.summary);
     const verDate = rel.publishedAt || rel.updatedAt || nowIso;
     const iconUrl =
       typeof spec.iconUrl === 'string' && spec.iconUrl.startsWith('https://')
@@ -321,6 +351,7 @@ async function main() {
       bundleId: bid,
       ...(iconUrl ? { iconUrl } : {}),
       summary,
+      ...(summaryEn ? { summaryEn } : {}),
       ...(rel.releaseNotes ? { releaseNotes: rel.releaseNotes } : {}),
       category: classifyAppCategoryNode(displayName, summary, spec.category),
       featured: featuredRepoSet.has(repoLower),
@@ -503,6 +534,12 @@ async function main() {
 
     const nextSummary = pickSummaryZh(rest, rest.summary || '');
     if (nextSummary) rest.summary = nextSummary;
+    const nextSummaryEn = pickSummaryEn(rest, gh?.description);
+    if (nextSummaryEn) {
+      rest.summaryEn = nextSummaryEn;
+    } else {
+      delete rest.summaryEn;
+    }
 
     if (rest.releaseNotes) notesEnriched += 1;
     finalItems.push(rest);

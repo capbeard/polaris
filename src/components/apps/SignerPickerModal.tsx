@@ -3,6 +3,7 @@ import { Check, ChevronDown, ChevronUp, Wrench, X } from 'lucide-react';
 import ModalPortal from '@/components/ModalPortal';
 import { useLocale } from '@/lib/i18n';
 import {
+  detectInstalledSigners,
   formatCustomSignerShortLabel,
   getAvailableSigners,
   validateCustomSignerTemplate
@@ -36,6 +37,27 @@ export default function SignerPickerModal({
   const [customTemplateInput, setCustomTemplateInput] = useState(
     () => customSigner?.template || ''
   );
+  const [installedSigners, setInstalledSigners] = useState<Partial<Record<IosSignerId, boolean>>>(
+    {}
+  );
+
+  useEffect(() => {
+    let active = true;
+    const loadInstalled = (force = false) => {
+      void detectInstalledSigners(force).then((map) => {
+        if (active) setInstalledSigners(map);
+      });
+    };
+    loadInstalled(false);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') loadInstalled(true);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
 
   useEffect(() => {
     setCustomNameInput(customSigner?.name || '');
@@ -129,6 +151,18 @@ export default function SignerPickerModal({
                       >
                         {signer.name}
                       </span>
+                      {installedSigners[signer.id] && (
+                        <span
+                          className="shrink-0 px-1.5 py-0.5 rounded-full border text-[9.5px] font-medium leading-none"
+                          style={{
+                            backgroundColor: 'var(--polaris-gold-soft)',
+                            borderColor: 'var(--polaris-gold-border)',
+                            color: 'var(--polaris-gold)'
+                          }}
+                        >
+                          {t('signer.badgeInstalled')}
+                        </span>
+                      )}
                       <span
                         className="text-[10px] font-mono shrink-0"
                         style={{ color: 'var(--polaris-muted)' }}

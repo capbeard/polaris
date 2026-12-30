@@ -13,6 +13,7 @@ import type {
   UserPrefs
 } from '@/types/contract';
 import { detectCustomSourceKind } from './altsource';
+import { t } from './i18n';
 import { compareVersions } from './mirror';
 import { sanitizeCustomSigner } from './native/signers';
 import {
@@ -192,6 +193,9 @@ function sanitizeFavoriteRecord(raw: unknown): FavoriteRecord | null {
     snapshot: {
       title: typeof snapRaw.title === 'string' && snapRaw.title.trim() ? snapRaw.title.trim() : id,
       summary: typeof snapRaw.summary === 'string' ? snapRaw.summary : '',
+      ...(typeof snapRaw.summaryEn === 'string' && snapRaw.summaryEn.trim()
+        ? { summaryEn: snapRaw.summaryEn.trim() }
+        : {}),
       category: typeof snapRaw.category === 'string' && snapRaw.category ? snapRaw.category : 'other',
       ...(rawUrl && isSafeSourceUrl(rawUrl) ? { url: rawUrl } : {}),
       ...(rawIconUrl && sanitizeAvatarSrc(rawIconUrl) ? { iconUrl: sanitizeAvatarSrc(rawIconUrl) } : {}),
@@ -546,6 +550,9 @@ function mergeTwoFavorites(local: FavoriteRecord, remote: FavoriteRecord): Favor
     ...primarySnap,
     title: primarySnap.title || secondarySnap.title,
     summary: primarySnap.summary || secondarySnap.summary,
+    ...(primarySnap.summaryEn || secondarySnap.summaryEn
+      ? { summaryEn: primarySnap.summaryEn || secondarySnap.summaryEn }
+      : {}),
     category:
       primarySnap.category && primarySnap.category !== 'other'
         ? primarySnap.category
@@ -880,31 +887,28 @@ async function fetchGitHubApi<T>(
       return {
         ok: false,
         status: 401,
-        message: '令牌无效或已过期，请检查后重新生成同步令牌'
+        message: t('gist.errTokenInvalid')
       };
     }
     if (res.status === 403) {
       return {
         ok: false,
         status: 403,
-        message: '令牌缺少 gist 权限或触发限流，请确认已勾选 gist 权限'
+        message: t('gist.errTokenScopeOrRate')
       };
     }
     if (res.status === 404) {
       return {
         ok: false,
         status: 404,
-        message:
-          init.method === 'POST'
-            ? '令牌缺少 gist 权限，无法创建私有 Gist，请勾选 gist 权限后重试'
-            : '未找到云端同步 Gist'
+        message: init.method === 'POST' ? t('gist.errCreateNoScope') : t('gist.errNotFound')
       };
     }
     if (!res.ok) {
       return {
         ok: false,
         status: res.status,
-        message: `GitHub 接口返回异常（HTTP ${res.status}），请稍后重试`
+        message: t('gist.errHttp', { status: res.status })
       };
     }
 
@@ -915,13 +919,13 @@ async function fetchGitHubApi<T>(
       return {
         ok: false,
         status: 0,
-        message: '连接 GitHub 超时，请检查网络或代理后重试'
+        message: t('gist.errTimeout')
       };
     }
     return {
       ok: false,
       status: 0,
-      message: '网络连接失败，无法访问 GitHub API'
+      message: t('gist.errNetwork')
     };
   } finally {
     clearTimeout(timer);
@@ -950,7 +954,7 @@ async function discoverPrivateSyncGist(
   const res = await fetchGitHubApi<GistApiRecord[]>(`${GIST_API_BASE}?per_page=100`, token);
   if (!res.ok) return res;
   if (!Array.isArray(res.data)) {
-    return { ok: false, status: 500, message: 'GitHub 返回的 Gist 列表格式异常' };
+    return { ok: false, status: 500, message: t('gist.errBadList') };
   }
   const match =
     res.data.find(
@@ -982,7 +986,7 @@ async function fetchRemoteBackupByGistId(
     return {
       ok: false,
       status: 404,
-      message: `远端 Gist 中未找到 ${GIST_BACKUP_FILENAME}`
+      message: t('gist.errMissingFile', { file: GIST_BACKUP_FILENAME })
     };
   }
 
@@ -1003,7 +1007,7 @@ async function fetchRemoteBackupByGistId(
     return {
       ok: false,
       status: 422,
-      message: '云端同步文件 JSON 格式损坏，已保护本机数据不被覆盖'
+      message: t('gist.errCorruptJson')
     };
   }
 }
@@ -1027,7 +1031,7 @@ async function createPrivateSyncGist(
   if (!res.ok) return res;
   const id = typeof res.data.id === 'string' ? res.data.id.trim() : '';
   if (!id) {
-    return { ok: false, status: 500, message: '创建私有 Gist 失败：未返回 Gist ID' };
+    return { ok: false, status: 500, message: t('gist.errCreateNoId') };
   }
   return { ok: true, gistId: id, htmlUrl: res.data.html_url };
 }
@@ -1099,7 +1103,7 @@ async function runDiscoverAndTwoWaySync(
 
     const applied = applyMergedBackupPayload(merged);
     if (!applied.ok) {
-      return { ok: false, message: '本地存储空间不足，合并结果未能写入本机' };
+      return { ok: false, message: t('gist.errStorageFull') };
     }
 
     if (persistTokenOnSuccess) {
@@ -1114,7 +1118,10 @@ async function runDiscoverAndTwoWaySync(
     return {
       ok: true,
       action: 'merged',
-      message: `同步完成：已合并 ${applied.favoritesCount} 条收藏与 ${applied.sourcesCount} 个软件源`,
+      message: t('gist.okMergedFull', {
+        favs: applied.favoritesCount,
+        sources: applied.sourcesCount
+      }),
       meta,
       favoritesCount: applied.favoritesCount,
       sourcesCount: applied.sourcesCount
@@ -1133,7 +1140,10 @@ async function runDiscoverAndTwoWaySync(
   return {
     ok: true,
     action: 'created',
-    message: `已创建私有 Gist 并上传 ${localBackup.favorites.length} 条收藏与 ${localBackup.customSources.length} 个软件源`,
+    message: t('gist.okCreated', {
+      favs: localBackup.favorites.length,
+      sources: localBackup.customSources.length
+    }),
     meta,
     favoritesCount: localBackup.favorites.length,
     sourcesCount: localBackup.customSources.length
@@ -1147,7 +1157,7 @@ async function runDiscoverAndTwoWaySync(
 export async function connectAndSyncGist(rawToken: string): Promise<GistSyncResult> {
   const token = rawToken.trim();
   if (!token) {
-    return { ok: false, message: '请先粘贴 GitHub 同步令牌' };
+    return { ok: false, message: t('settings.gistPasteFirst') };
   }
   return runDiscoverAndTwoWaySync(token, true);
 }
@@ -1159,7 +1169,7 @@ export async function connectAndSyncGist(rawToken: string): Promise<GistSyncResu
 export async function syncNowGist(): Promise<GistSyncResult> {
   const token = getGistSyncToken();
   if (!token) {
-    return { ok: false, message: '尚未配置同步令牌，请先连接 GitHub' };
+    return { ok: false, message: t('gist.errNoTokenConnect') };
   }
 
   const savedMeta = getGistSyncMeta();
@@ -1188,7 +1198,7 @@ export async function syncNowGist(): Promise<GistSyncResult> {
 
   const applied = applyMergedBackupPayload(merged);
   if (!applied.ok) {
-    return { ok: false, message: '本地存储空间不足，合并结果未能写入本机' };
+    return { ok: false, message: t('gist.errStorageFull') };
   }
 
   const meta = buildMetaAndCommit(
@@ -1200,7 +1210,10 @@ export async function syncNowGist(): Promise<GistSyncResult> {
   return {
     ok: true,
     action: 'merged',
-    message: `同步完成：${applied.favoritesCount} 条收藏 · ${applied.sourcesCount} 个软件源`,
+    message: t('gist.okMergedShort', {
+      favs: applied.favoritesCount,
+      sources: applied.sourcesCount
+    }),
     meta,
     favoritesCount: applied.favoritesCount,
     sourcesCount: applied.sourcesCount
@@ -1211,7 +1224,7 @@ export async function syncNowGist(): Promise<GistSyncResult> {
 export async function restoreFromGistMerge(): Promise<GistSyncResult> {
   const token = getGistSyncToken();
   if (!token) {
-    return { ok: false, message: '尚未配置同步令牌' };
+    return { ok: false, message: t('gist.errNoToken') };
   }
 
   const nowIso = new Date().toISOString();
@@ -1222,7 +1235,7 @@ export async function restoreFromGistMerge(): Promise<GistSyncResult> {
     const discovered = await discoverPrivateSyncGist(token);
     if (!discovered.ok) return { ok: false, message: discovered.message };
     if (!discovered.gist?.id) {
-      return { ok: false, message: '云端暂未找到 Polaris 私有同步备份' };
+      return { ok: false, message: t('gist.errNoRemoteBackup') };
     }
     gistId = discovered.gist.id;
     remoteRes = await fetchRemoteBackupByGistId(token, gistId);
@@ -1236,14 +1249,17 @@ export async function restoreFromGistMerge(): Promise<GistSyncResult> {
   const merged = mergeSyncPayloads(localBackup, remoteRes.payload, nowIso);
   const applied = applyMergedBackupPayload(merged);
   if (!applied.ok) {
-    return { ok: false, message: '本地存储空间不足，未能写入恢复数据' };
+    return { ok: false, message: t('gist.errRestoreStorageFull') };
   }
 
   const meta = buildMetaAndCommit(remoteRes.gistId, nowIso, merged, remoteRes.htmlUrl);
   return {
     ok: true,
     action: 'restored',
-    message: `已从云端合并恢复：${applied.favoritesCount} 条收藏 · ${applied.sourcesCount} 个软件源`,
+    message: t('gist.okRestored', {
+      favs: applied.favoritesCount,
+      sources: applied.sourcesCount
+    }),
     meta,
     favoritesCount: applied.favoritesCount,
     sourcesCount: applied.sourcesCount
@@ -1254,7 +1270,7 @@ export async function restoreFromGistMerge(): Promise<GistSyncResult> {
 export async function overwriteGistWithLocal(): Promise<GistSyncResult> {
   const token = getGistSyncToken();
   if (!token) {
-    return { ok: false, message: '尚未配置同步令牌' };
+    return { ok: false, message: t('gist.errNoToken') };
   }
 
   const nowIso = new Date().toISOString();
@@ -1273,7 +1289,10 @@ export async function overwriteGistWithLocal(): Promise<GistSyncResult> {
       return {
         ok: true,
         action: 'overwritten',
-        message: `已用本机数据覆盖云端（${localBackup.favorites.length} 条收藏 · ${localBackup.customSources.length} 个软件源）`,
+        message: t('gist.okOverwritten', {
+          favs: localBackup.favorites.length,
+          sources: localBackup.customSources.length
+        }),
         meta,
         favoritesCount: localBackup.favorites.length,
         sourcesCount: localBackup.customSources.length
@@ -1299,7 +1318,10 @@ export async function overwriteGistWithLocal(): Promise<GistSyncResult> {
     return {
       ok: true,
       action: 'overwritten',
-      message: `已用本机数据覆盖云端（${localBackup.favorites.length} 条收藏 · ${localBackup.customSources.length} 个软件源）`,
+      message: t('gist.okOverwritten', {
+        favs: localBackup.favorites.length,
+        sources: localBackup.customSources.length
+      }),
       meta,
       favoritesCount: localBackup.favorites.length,
       sourcesCount: localBackup.customSources.length
@@ -1312,7 +1334,10 @@ export async function overwriteGistWithLocal(): Promise<GistSyncResult> {
   return {
     ok: true,
     action: 'created',
-    message: `已新建私有 Gist 并上传本机数据（${localBackup.favorites.length} 条收藏 · ${localBackup.customSources.length} 个软件源）`,
+    message: t('gist.okCreatedLocal', {
+      favs: localBackup.favorites.length,
+      sources: localBackup.customSources.length
+    }),
     meta,
     favoritesCount: localBackup.favorites.length,
     sourcesCount: localBackup.customSources.length

@@ -96,6 +96,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh
     ...(fav.snapshot.telegramUrl ? { telegramUrl: fav.snapshot.telegramUrl } : {}),
     ...(iconUrl ? { iconUrl } : {}),
     summary: fav.snapshot.summary || translateGlobal('card.fallbackFavSummary', undefined, locale),
+    ...(fav.snapshot.summaryEn ? { summaryEn: fav.snapshot.summaryEn } : {}),
     category: isValidAppCategory(fav.snapshot.category) ? fav.snapshot.category : 'other',
     featured: false,
     isOfficial: typeof fav.snapshot.isOfficial === 'boolean' ? fav.snapshot.isOfficial : Boolean(repoUrl),
@@ -291,6 +292,22 @@ export default function FavoritesPanel() {
   }, [favorites, appCatalog, liveReleases, buildLiveTargets, runLiveCheck]);
 
   useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('quickAction') === 'updates') {
+        params.delete('quickAction');
+        const nextQuery = params.toString();
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`
+        );
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        void runLiveCheck(true);
+      }
+    } catch {
+      // ignore
+    }
     const onTabRefresh = (e: Event) => {
       const detail = (e as CustomEvent<{ tab?: string }>).detail;
       if (!detail || detail.tab !== 'favorites') return;
@@ -319,6 +336,9 @@ export default function FavoritesPanel() {
               ...catalogEntry,
               ...customEntry,
               summary: catalogEntry.summary || customEntry.summary,
+              ...(catalogEntry.summaryEn || customEntry.summaryEn
+                ? { summaryEn: catalogEntry.summaryEn || customEntry.summaryEn }
+                : {}),
               repoUrl: customEntry.repoUrl || catalogEntry.repoUrl,
               stars: customEntry.stars ?? catalogEntry.stars,
               iconUrl: customEntry.iconUrl || catalogEntry.iconUrl,
@@ -572,9 +592,13 @@ export default function FavoritesPanel() {
                 {fav.type === 'feed' ? t('favorites.typeFeed') : t('favorites.typeSaved')}
               </span>
             </div>
-            {fav.snapshot.summary && (
+            {(locale === 'en'
+              ? fav.snapshot.summaryEn || fav.snapshot.summary
+              : fav.snapshot.summary) && (
               <p className="leading-relaxed line-clamp-2" style={{ color: 'var(--polaris-muted)' }}>
-                {fav.snapshot.summary}
+                {locale === 'en'
+                  ? fav.snapshot.summaryEn || fav.snapshot.summary
+                  : fav.snapshot.summary}
               </p>
             )}
           </div>

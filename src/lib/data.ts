@@ -10,6 +10,7 @@ import type {
 } from '@/types/contract';
 import { classifyAppCategory } from './classify';
 import { enforceChannelVersionSafety } from './githubReleases';
+import { t } from './i18n';
 import { nativeFetchJson } from './native/http';
 import {
   readCachedJson,
@@ -58,21 +59,24 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
       name: 'AltGallery 开源合集',
       url: 'https://raw.githubusercontent.com/bebound/AltGallery/master/all-apps.json',
       platform: 'ios',
-      summary: '社区公开维护的 AltSource 开源应用聚合源'
+      summary: '社区公开维护的 AltSource 开源应用聚合源',
+      summaryEn: 'Community-maintained AltSource directory of open-source iOS apps'
     },
     {
       id: 'preset-sidestore-community',
       name: 'SideStore 社区公开源',
       url: 'https://community-apps.sidestore.io/sidecommunity.json',
       platform: 'ios',
-      summary: 'SideStore 官方维护的社区开源应用聚合源'
+      summary: 'SideStore 官方维护的社区开源应用聚合源',
+      summaryEn: 'Official SideStore community repository of open-source iOS apps'
     },
     {
       id: 'preset-altstore-official',
       name: 'AltStore 官方公开源',
       url: 'https://cdn.altstore.io/file/altstore/apps.json',
       platform: 'ios',
-      summary: 'AltStore 官方发布的标杆应用源（Delta / Clip 等）'
+      summary: 'AltStore 官方发布的标杆应用源（Delta / Clip 等）',
+      summaryEn: 'Official AltStore source featuring Delta, Clip, and flagship apps'
     }
   ],
   aboutText:
@@ -137,14 +141,14 @@ export async function fetchJsonWithTimeout<T>(
 
     try {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        throw new Error('当前处于离线状态');
+        throw new Error(t('data.errOffline'));
       }
       const res = await fetch(url, {
         signal: controller.signal,
         cache: bypassCache ? 'no-store' : 'default'
       });
       if (!res.ok) {
-        throw new Error(`数据请求失败（HTTP ${res.status}）`);
+        throw new Error(t('data.errHttp', { status: res.status }));
       }
       const parsed = (await res.json()) as T;
       dataMemoryCache.set(cleanPath, {
@@ -165,9 +169,9 @@ export async function fetchJsonWithTimeout<T>(
         return cached.data;
       }
       if (err instanceof DOMException && err.name === 'AbortError') {
-        throw new Error('请求超时，请检查网络后重试');
+        throw new Error(t('data.errTimeout'));
       }
-      throw err instanceof Error ? err : new Error('数据加载失败');
+      throw err instanceof Error ? err : new Error(t('data.errLoadFailed'));
     } finally {
       clearTimeout(timer);
     }
@@ -419,9 +423,9 @@ export async function fetchReleaseNotesWithStatus(
     return hit ? { status: 'success', text: hit } : { status: 'empty' };
   } catch (err) {
     const msg =
-      err instanceof Error && /超时/.test(err.message)
-        ? '更新说明加载超时，请重试'
-        : '更新说明加载失败';
+      err instanceof Error && /(?:超时|timed out)/i.test(err.message)
+        ? t('card.notesLoadTimeout')
+        : t('card.notesLoadFailed');
     return { status: 'error', message: msg };
   }
 }
@@ -455,6 +459,10 @@ async function fetchPlatformApps(
     .map((item) => {
       const name = String(item.name ?? '');
       const summary = String(item.summary ?? '');
+      const summaryEn =
+        typeof item.summaryEn === 'string' && item.summaryEn.trim()
+          ? item.summaryEn.trim()
+          : undefined;
       const channels = Array.isArray(item.channels)
         ? item.channels
             .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
@@ -518,6 +526,7 @@ async function fetchPlatformApps(
         bundleId: typeof item.bundleId === 'string' ? item.bundleId : undefined,
         iconUrl: sanitizeHttpsUrl(typeof item.iconUrl === 'string' ? item.iconUrl : undefined),
         summary,
+        ...(summaryEn ? { summaryEn } : {}),
         releaseNotes,
         hasReleaseNotes:
           typeof item.hasReleaseNotes === 'boolean'
@@ -619,6 +628,15 @@ export async function fetchCollectionsConfig(bypassCache = false): Promise<Colle
   } catch {
     return DEFAULT_COLLECTIONS_CONFIG;
   }
+}
+
+/** Resolve localized one-line summary (`summaryEn` in English with fallback to `summary`). */
+export function getLocalizedSummary(
+  item: { summary: string; summaryEn?: string } | null | undefined,
+  locale: ResolvedLocale = 'zh-CN'
+): string {
+  if (!item) return '';
+  return locale === 'en' ? item.summaryEn || item.summary : item.summary;
 }
 
 /** Resolve localized title & subtitle for a curated collection. */

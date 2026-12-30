@@ -1,0 +1,594 @@
+import Foundation
+import UIKit
+import SwiftUI
+import Capacitor
+#if canImport(Translation)
+import Translation
+#endif
+
+extension Notification.Name {
+    static let polarisShortcutTriggered = Notification.Name("PolarisShortcutTriggered")
+}
+
+final class PolarisShortcutCenter {
+    static let shared = PolarisShortcutCenter()
+
+    static let searchType = "app.polaris.ios.shortcut.search"
+    static let updatesType = "app.polaris.ios.shortcut.updates"
+    static let addSourceType = "app.polaris.ios.shortcut.add-source"
+    private static let localeDefaultsKey = "polaris.quickActionsLocale"
+
+    private let lock = NSLock()
+    private var pendingAction: String?
+
+    private init() {}
+
+    static func mapShortcutTypeToAction(_ rawType: String) -> String? {
+        switch rawType {
+        case searchType, "search":
+            return "search"
+        case updatesType, "updates":
+            return "updates"
+        case addSourceType, "add-source":
+            return "add-source"
+        default:
+            return nil
+        }
+    }
+
+    func applyDynamicShortcuts(locale: String?) {
+        let trimmed = locale?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let trimmed = trimmed, !trimmed.isEmpty {
+            UserDefaults.standard.set(trimmed, forKey: Self.localeDefaultsKey)
+        }
+        let saved = UserDefaults.standard.string(forKey: Self.localeDefaultsKey) ?? ""
+        let effectiveLocale: String
+        if saved == "en" || saved == "zh-CN" {
+            effectiveLocale = saved
+        } else {
+            let sys = Locale.preferredLanguages.first?.lowercased() ?? ""
+            effectiveLocale = sys.hasPrefix("zh") ? "zh-CN" : "en"
+        }
+        let isEn = (effectiveLocale == "en")
+
+        let items: [UIApplicationShortcutItem] = [
+            UIApplicationShortcutItem(
+                type: Self.searchType,
+                localizedTitle: isEn ? "Search" : "全站搜索",
+                localizedSubtitle: nil,
+                icon: UIApplicationShortcutIcon(systemImageName: "magnifyingglass"),
+                userInfo: nil
+            ),
+            UIApplicationShortcutItem(
+                type: Self.updatesType,
+                localizedTitle: isEn ? "Updates" : "收藏更新",
+                localizedSubtitle: nil,
+                icon: UIApplicationShortcutIcon(systemImageName: "arrow.down.circle"),
+                userInfo: nil
+            ),
+            UIApplicationShortcutItem(
+                type: Self.addSourceType,
+                localizedTitle: isEn ? "Add Source" : "添加软件源",
+                localizedSubtitle: nil,
+                icon: UIApplicationShortcutIcon(systemImageName: "plus.circle"),
+                userInfo: nil
+            )
+        ]
+
+        if Thread.isMainThread {
+            UIApplication.shared.shortcutItems = items
+        } else {
+            DispatchQueue.main.async {
+                UIApplication.shared.shortcutItems = items
+            }
+        }
+    }
+
+    @discardableResult
+    func handle(shortcutItem: UIApplicationShortcutItem) -> Bool {
+        guard let action = Self.mapShortcutTypeToAction(shortcutItem.type) else {
+            return false
+        }
+        lock.lock()
+        pendingAction = action
+        lock.unlock()
+
+        let postBlock = {
+            NotificationCenter.default.post(
+                name: .polarisShortcutTriggered,
+                object: nil,
+                userInfo: ["action": action]
+            )
+        }
+        if Thread.isMainThread {
+            postBlock()
+        } else {
+            DispatchQueue.main.async(execute: postBlock)
+        }
+        return true
+    }
+
+    func consumePendingAction() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        let current = pendingAction
+        pendingAction = nil
+        return current
+    }
+}
+
+private final class PolarisOnceGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var completed = false
+
+    func tryAcquire() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if completed { return false }
+        completed = true
+        return true
+    }
+}
+
+private final class PolarisTranslationContext: @unchecked Sendable {
+    private let gate = PolarisOnceGate()
+    weak var plugin: PolarisNativePlugin?
+    let call: CAPPluginCall
+    let hostId: UUID
+
+    init(plugin: PolarisNativePlugin, call: CAPPluginCall, hostId: UUID) {
+        self.plugin = plugin
+        self.call = call
+        self.hostId = hostId
+    }
+
+    func completeSession(_ result: Result<String, Error>) {
+        guard gate.tryAcquire() else { return }
+        DispatchQueue.main.async { [weak plugin, call, hostId] in
+            plugin?.unmountTemporaryHost(hostId)
+            switch result {
+            case .success(let translatedText):
+                call.resolve([
+                    "supported": true,
+                    "mode": "session",
+                    "translatedText": translatedText
+                ])
+            case .failure(let error):
+                let nsErr = error as NSError
+                let isCancelled =
+                    (nsErr.domain == NSCocoaErrorDomain && nsErr.code == NSUserCancelledError)
+                call.resolve([
+                    "supported": false,
+                    "mode": "fallback",
+                    "cancelled": isCancelled,
+                    "error": error.localizedDescription
+                ])
+            }
+        }
+    }
+
+    func completePresentation(_ replacedText: String?) {
+        guard gate.tryAcquire() else { return }
+        DispatchQueue.main.async { [weak plugin, call, hostId] in
+            plugin?.unmountTemporaryHost(hostId)
+            if let replacedText = replacedText, !replacedText.isEmpty {
+                call.resolve([
+                    "supported": true,
+                    "mode": "presentation",
+                    "translatedText": replacedText
+                ])
+            } else {
+                call.resolve([
+                    "supported": true,
+                    "mode": "presentation",
+                    "dismissed": true
+                ])
+            }
+        }
+    }
+}
+
+private enum PolarisMarkdownSplitter {
+    struct LineSegment {
+        let prefix: String
+        let body: String
+        let translatable: Bool
+    }
+
+    private static let prefixRegex: NSRegularExpression? = {
+        let pattern = #"^(\s*(?:#{1,6}\s+|>\s*(?:\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*)?|(?:[-*+•]|·)\s+|\d+[.)]\s+))(.*)$"#
+        return try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
+    }()
+
+    static func split(_ rawText: String) -> [LineSegment] {
+        let normalized = rawText.replacingOccurrences(of: "\r\n", with: "\n")
+        let lines = normalized.components(separatedBy: "\n")
+        return lines.map { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty {
+                return LineSegment(prefix: line, body: "", translatable: false)
+            }
+            if trimmed.range(of: #"^[-*_]{3,}$"#, options: .regularExpression) != nil {
+                return LineSegment(prefix: line, body: "", translatable: false)
+            }
+            if let regex = prefixRegex {
+                let nsRange = NSRange(line.startIndex..<line.endIndex, in: line)
+                if let match = regex.firstMatch(in: line, options: [], range: nsRange),
+                   let r1 = Range(match.range(at: 1), in: line),
+                   let r2 = Range(match.range(at: 2), in: line) {
+                    let prefix = String(line[r1])
+                    let body = String(line[r2]).trimmingCharacters(in: .whitespaces)
+                    if body.isEmpty {
+                        return LineSegment(prefix: line, body: "", translatable: false)
+                    }
+                    return LineSegment(prefix: prefix, body: body, translatable: true)
+                }
+            }
+            return LineSegment(prefix: "", body: line, translatable: true)
+        }
+    }
+}
+
+#if canImport(Translation)
+@available(iOS 18.0, *)
+private struct PolarisTranslationSessionHostView: View {
+    let sourceText: String
+    let targetIdentifier: String
+    let onFinish: @Sendable (Result<String, Error>) -> Void
+
+    @State private var configuration: TranslationSession.Configuration?
+    @State private var didTrigger = false
+
+    var body: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .onAppear {
+                guard !didTrigger else { return }
+                didTrigger = true
+                let target = Locale.Language(identifier: targetIdentifier)
+                configuration = TranslationSession.Configuration(source: nil, target: target)
+            }
+            .translationTask(configuration) { session in
+                do {
+                    let translated = try await Self.translatePreservingMarkdown(
+                        sourceText,
+                        using: session
+                    )
+                    onFinish(.success(translated))
+                } catch {
+                    onFinish(.failure(error))
+                }
+            }
+    }
+
+    private static func translatePreservingMarkdown(
+        _ text: String,
+        using session: TranslationSession
+    ) async throws -> String {
+        let segments = PolarisMarkdownSplitter.split(text)
+        var requests: [TranslationSession.Request] = []
+        var requestIndices: [Int] = []
+
+        for (index, seg) in segments.enumerated() where seg.translatable {
+            requests.append(
+                TranslationSession.Request(
+                    sourceText: seg.body,
+                    clientIdentifier: String(index)
+                )
+            )
+            requestIndices.append(index)
+        }
+
+        if requests.isEmpty {
+            return text
+        }
+
+        let responses = try await session.translations(from: requests)
+        var translatedByLine: [Int: String] = [:]
+        for (offset, response) in responses.enumerated() {
+            if let idStr = response.clientIdentifier, let lineIdx = Int(idStr) {
+                translatedByLine[lineIdx] = response.targetText
+            } else if offset < requestIndices.count {
+                translatedByLine[requestIndices[offset]] = response.targetText
+            }
+        }
+
+        var outputLines: [String] = []
+        outputLines.reserveCapacity(segments.count)
+        for (index, seg) in segments.enumerated() {
+            if seg.translatable, let translatedBody = translatedByLine[index] {
+                outputLines.append(seg.prefix + translatedBody)
+            } else {
+                outputLines.append(seg.prefix + seg.body)
+            }
+        }
+        return outputLines.joined(separator: "\n")
+    }
+}
+
+@available(iOS 17.4, *)
+private struct PolarisTranslationPresentationHostView: View {
+    let sourceText: String
+    let onFinish: @Sendable (String?) -> Void
+
+    @State private var isPresented = false
+    @State private var didStart = false
+
+    var body: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .onAppear {
+                guard !didStart else { return }
+                didStart = true
+                DispatchQueue.main.async {
+                    isPresented = true
+                }
+            }
+            .translationPresentation(
+                isPresented: $isPresented,
+                text: sourceText,
+                replacementAction: { replacedText in
+                    onFinish(replacedText)
+                }
+            )
+            .onChange(of: isPresented) { _, presented in
+                if didStart && !presented {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        onFinish(nil)
+                    }
+                }
+            }
+    }
+}
+#endif
+
+@objc(PolarisNativePlugin)
+public class PolarisNativePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "PolarisNativePlugin"
+    public let jsName = "PolarisNative"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "getTranslationAvailability", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "translateText", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "detectInstalledSigners", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shareContent", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncQuickActions", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "consumePendingShortcut", returnType: CAPPluginReturnPromise)
+    ]
+
+    private static let signerSchemes: [(id: String, schemeUrl: String)] = [
+        ("lcsign", "loadcontroller://"),
+        ("feather", "feather://"),
+        ("sidestore", "sidestore://"),
+        ("altstore", "altstore://"),
+        ("trollstore", "apple-magnifier://"),
+        ("livecontainer", "livecontainer://")
+    ]
+
+    private var shortcutObserver: NSObjectProtocol?
+    private var activeHostControllers: [UUID: UIViewController] = [:]
+
+    override public func load() {
+        super.load()
+        shortcutObserver = NotificationCenter.default.addObserver(
+            forName: .polarisShortcutTriggered,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let action = notification.userInfo?["action"] as? String else { return }
+            self?.notifyListeners("shortcutAction", data: ["action": action])
+        }
+    }
+
+    deinit {
+        if let observer = shortcutObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    private func topPresenter() -> UIViewController? {
+        guard var current = bridge?.viewController else { return nil }
+        while let presented = current.presentedViewController, !presented.isBeingDismissed {
+            current = presented
+        }
+        return current
+    }
+
+    fileprivate func mountTemporaryHost(
+        _ hostVC: UIViewController,
+        id hostId: UUID,
+        on parent: UIViewController
+    ) {
+        hostVC.view.backgroundColor = .clear
+        hostVC.view.isUserInteractionEnabled = false
+        hostVC.view.frame = CGRect(
+            x: parent.view.bounds.midX,
+            y: parent.view.bounds.midY,
+            width: 1,
+            height: 1
+        )
+        parent.addChild(hostVC)
+        parent.view.addSubview(hostVC.view)
+        hostVC.didMove(toParent: parent)
+        activeHostControllers[hostId] = hostVC
+    }
+
+    fileprivate func unmountTemporaryHost(_ hostId: UUID) {
+        guard let hostVC = activeHostControllers.removeValue(forKey: hostId) else { return }
+        hostVC.willMove(toParent: nil)
+        hostVC.view.removeFromSuperview()
+        hostVC.removeFromParent()
+    }
+
+    @objc func getTranslationAvailability(_ call: CAPPluginCall) {
+        #if canImport(Translation)
+        if #available(iOS 18.0, *) {
+            call.resolve(["supported": true, "mode": "session"])
+        } else if #available(iOS 17.4, *) {
+            call.resolve(["supported": true, "mode": "presentation"])
+        } else {
+            call.resolve(["supported": false, "mode": "unsupported"])
+        }
+        #else
+        call.resolve(["supported": false, "mode": "unsupported"])
+        #endif
+    }
+
+    @objc func translateText(_ call: CAPPluginCall) {
+        let rawText = call.getString("text") ?? ""
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            call.reject("Missing text to translate")
+            return
+        }
+        let targetLang = (call.getString("targetLang") ?? "zh-Hans")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedTarget = targetLang.isEmpty ? "zh-Hans" : targetLang
+
+        #if canImport(Translation)
+        if #available(iOS 18.0, *) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, let presenter = self.topPresenter() else {
+                    call.resolve(["supported": false, "mode": "unsupported"])
+                    return
+                }
+                let hostId = UUID()
+                let ctx = PolarisTranslationContext(plugin: self, call: call, hostId: hostId)
+                let rootView = PolarisTranslationSessionHostView(
+                    sourceText: rawText,
+                    targetIdentifier: resolvedTarget
+                ) { result in
+                    ctx.completeSession(result)
+                }
+                let hostVC = UIHostingController(rootView: rootView)
+                self.mountTemporaryHost(hostVC, id: hostId, on: presenter)
+            }
+            return
+        }
+
+        if #available(iOS 17.4, *) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, let presenter = self.topPresenter() else {
+                    call.resolve(["supported": false, "mode": "unsupported"])
+                    return
+                }
+                let hostId = UUID()
+                let ctx = PolarisTranslationContext(plugin: self, call: call, hostId: hostId)
+                let rootView = PolarisTranslationPresentationHostView(
+                    sourceText: rawText
+                ) { replacedText in
+                    ctx.completePresentation(replacedText)
+                }
+                let hostVC = UIHostingController(rootView: rootView)
+                self.mountTemporaryHost(hostVC, id: hostId, on: presenter)
+            }
+            return
+        }
+        #endif
+
+        call.resolve(["supported": false, "mode": "unsupported"])
+    }
+
+    @objc func detectInstalledSigners(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            var signers: [String: Bool] = [:]
+            for entry in Self.signerSchemes {
+                if let url = URL(string: entry.schemeUrl) {
+                    signers[entry.id] = UIApplication.shared.canOpenURL(url)
+                } else {
+                    signers[entry.id] = false
+                }
+            }
+            call.resolve(["signers": signers])
+        }
+    }
+
+    @objc func shareContent(_ call: CAPPluginCall) {
+        let title = call.getString("title")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = call.getString("text")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let urlString = call.getString("url")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawFileName = call.getString("fileName")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fileContent = call.getString("fileContent")
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let presenter = self.topPresenter() else {
+                call.reject("Unable to access view controller for share sheet")
+                return
+            }
+
+            var activityItems: [Any] = []
+            var tempFileUrl: URL?
+
+            if let fileContent = fileContent, !fileContent.isEmpty {
+                let baseName = URL(fileURLWithPath: rawFileName ?? "polaris-backup.json").lastPathComponent
+                let safeName = (baseName.isEmpty || baseName == "." || baseName == "..")
+                    ? "polaris-backup.json"
+                    : baseName
+                let targetUrl = FileManager.default.temporaryDirectory.appendingPathComponent(safeName)
+                do {
+                    try fileContent.write(to: targetUrl, atomically: true, encoding: .utf8)
+                    tempFileUrl = targetUrl
+                    activityItems.append(targetUrl)
+                } catch {
+                    call.reject("Failed to write temporary share file: \(error.localizedDescription)")
+                    return
+                }
+            } else {
+                if let text = text, !text.isEmpty {
+                    activityItems.append(text)
+                } else if let title = title, !title.isEmpty, (urlString == nil || urlString?.isEmpty == true) {
+                    activityItems.append(title)
+                }
+                if let urlString = urlString, !urlString.isEmpty, let parsedUrl = URL(string: urlString) {
+                    activityItems.append(parsedUrl)
+                }
+            }
+
+            guard !activityItems.isEmpty else {
+                call.reject("Nothing to share")
+                return
+            }
+
+            let activityVC = UIActivityViewController(
+                activityItems: activityItems,
+                applicationActivities: nil
+            )
+            if let popover = activityVC.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(
+                    x: presenter.view.bounds.midX,
+                    y: presenter.view.bounds.midY,
+                    width: 1,
+                    height: 1
+                )
+                popover.permittedArrowDirections = []
+            }
+
+            activityVC.completionWithItemsHandler = { activityType, completed, _, _ in
+                if let cleanupUrl = tempFileUrl {
+                    try? FileManager.default.removeItem(at: cleanupUrl)
+                }
+                call.resolve([
+                    "completed": completed,
+                    "dismissed": !completed,
+                    "activityType": activityType?.rawValue as Any
+                ])
+            }
+
+            presenter.present(activityVC, animated: true)
+        }
+    }
+
+    @objc func syncQuickActions(_ call: CAPPluginCall) {
+        let locale = call.getString("locale")
+        PolarisShortcutCenter.shared.applyDynamicShortcuts(locale: locale)
+        call.resolve(["ok": true])
+    }
+
+    @objc func consumePendingShortcut(_ call: CAPPluginCall) {
+        if let action = PolarisShortcutCenter.shared.consumePendingAction() {
+            call.resolve(["action": action])
+        } else {
+            call.resolve([:])
+        }
+    }
+}

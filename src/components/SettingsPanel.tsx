@@ -40,12 +40,14 @@ import { resolveLocale, t as translateGlobal, useLocale } from '@/lib/i18n';
 import {
   APP_UPDATE_EVENT,
   checkNativeAppUpdate,
+  detectInstalledSigners,
   formatCacheTimestamp,
   getCachedAppUpdateState,
   getNativeCapabilities,
   getSignerById,
   isNativeApp,
   requestLocalNotifyPermission,
+  shareContent,
   syncResignReminderSchedule,
   triggerHaptic,
   type AppUpdateState
@@ -79,6 +81,7 @@ import { sanitizeHttpsUrl } from '@/lib/url';
 import { APP_VERSION } from '@/lib/version';
 import type {
   CustomSignerConfig,
+  IosSignerId,
   LanguagePref,
   Platform,
   SiteConfig,
@@ -347,16 +350,44 @@ export default function SettingsPanel() {
     setExportModalJson(JSON.stringify(exportBackupJson(), null, 2));
   };
 
-  const handleDownloadExport = () => {
+  const [installedSigners, setInstalledSigners] = useState<Partial<Record<IosSignerId, boolean>>>(
+    {}
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    const refreshSigners = (force = false) => {
+      void detectInstalledSigners(force).then((map) => {
+        if (mounted) setInstalledSigners(map);
+      });
+    };
+    refreshSigners(false);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') refreshSigners(true);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      mounted = false;
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
+
+  const handleDownloadExport = async () => {
     if (!exportModalJson) return;
-    const blob = new Blob([exportModalJson], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `polaris-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast(t('settings.downloadedJsonToast'));
+    const fileName = `polaris-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const res = await shareContent({
+      title: 'Polaris Backup',
+      fileName,
+      fileContent: exportModalJson
+    });
+    if (res.outcome === 'shared') {
+      triggerHaptic('success');
+      showToast(t('settings.exportedShareToast'));
+    } else if (res.outcome === 'downloaded') {
+      showToast(t('settings.downloadedJsonToast'));
+    } else if (res.outcome === 'copied') {
+      showToast(t('settings.exportCopiedToast'));
+    }
   };
 
   const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -623,6 +654,18 @@ export default function SettingsPanel() {
             <span className="font-medium text-sm">{t('settings.defaultSigner')}</span>
           </span>
           <span className="inline-flex items-center gap-1.5 shrink-0" style={{ color: 'var(--polaris-muted)' }}>
+            {installedSigners[activeSigner.id] && (
+              <span
+                className="px-1.5 py-0.5 rounded-full border text-[9.5px] font-medium leading-none"
+                style={{
+                  backgroundColor: 'var(--polaris-gold-soft)',
+                  borderColor: 'var(--polaris-gold-border)',
+                  color: 'var(--polaris-gold)'
+                }}
+              >
+                {t('signer.badgeInstalled')}
+              </span>
+            )}
             <span>{activeSigner.name}</span>
             <ChevronRight size={14} />
           </span>
@@ -1718,7 +1761,7 @@ export default function SettingsPanel() {
             exportJson={exportModalJson}
             onClose={() => setExportModalJson(null)}
             onCopy={(text, msg) => void copyText(text, msg)}
-            onDownload={handleDownloadExport}
+            onDownload={() => void handleDownloadExport()}
           />
         </Suspense>
       )}

@@ -104,26 +104,26 @@ jobs:
             exit 1
           fi
 
-      - name: Verify binary dyld links (no hard-linked SwiftUICore)
+      - name: Verify binary dyld links (no hard-linked SwiftUICore or Translation)
         run: |
           APP_BIN="ios/build/Build/Products/Release-iphoneos/App.app/App"
           test -f "${APP_BIN}"
           DYLD_REPORT=$(otool -l "${APP_BIN}")
-          echo "=== SwiftUICore load commands ==="
-          echo "${DYLD_REPORT}" | grep -B 1 -A 2 "SwiftUICore" || echo "(SwiftUICore not referenced)"
+          echo "=== SwiftUICore & Translation load commands ==="
+          echo "${DYLD_REPORT}" | grep -B 1 -A 2 -E "SwiftUICore|Translation\.framework" || echo "(Neither referenced)"
           HARD_LINKED=$(echo "${DYLD_REPORT}" | awk '
             /cmd LC_LOAD_DYLIB/ { cmd="STRONG"; next }
             /cmd LC_LOAD_WEAK_DYLIB/ { cmd="WEAK"; next }
             /cmd / { cmd=""; next }
-            /SwiftUICore/ && cmd == "STRONG" { print; found=1 }
+            /(SwiftUICore|\/Translation\.framework\/Translation)/ && cmd == "STRONG" { print; found=1 }
             END { if (found) exit 0; else exit 1 }
           ' || true)
           if [[ -n "${HARD_LINKED}" ]]; then
-            echo "::error::SwiftUICore is strongly linked (LC_LOAD_DYLIB), which crashes iOS 16/17! Expected LC_LOAD_WEAK_DYLIB."
+            echo "::error::SwiftUICore or Translation is strongly linked (LC_LOAD_DYLIB), which crashes iOS 16/17! Expected LC_LOAD_WEAK_DYLIB."
             echo "${HARD_LINKED}"
             exit 1
           fi
-          echo "OK: SwiftUICore is not hard-linked."
+          echo "OK: SwiftUICore and Translation are not hard-linked."
 
       - name: Package unsigned IPA
         id: pkg

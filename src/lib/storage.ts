@@ -15,7 +15,7 @@ import {
 } from '@/types/contract';
 import { detectCustomSourceKind } from './altsource';
 import { pruneCustomSourceCache, removeCustomSourceCacheEntry } from './customSourceCache';
-import { broadcastLocaleChange, normalizeLanguagePref } from './i18n';
+import { broadcastLocaleChange, normalizeLanguagePref, t } from './i18n';
 import { compareVersions } from './mirror';
 import { sanitizeCustomSigner } from './native/signers';
 import {
@@ -377,6 +377,7 @@ export function buildAppFavoriteSnapshot(app: AppEntry): FavoriteSnapshot {
   return {
     title: app.name,
     summary: app.summary,
+    ...(app.summaryEn ? { summaryEn: app.summaryEn } : {}),
     category: app.category,
     ...(safeUrl ? { url: safeUrl } : {}),
     ...(safeIcon ? { iconUrl: safeIcon } : {}),
@@ -442,6 +443,9 @@ function normalizeFavoriteItem(raw: unknown): FavoriteRecord | null {
     snapshot: {
       title: typeof snapRaw.title === 'string' && snapRaw.title ? snapRaw.title : id,
       summary: typeof snapRaw.summary === 'string' ? snapRaw.summary : '',
+      ...(typeof snapRaw.summaryEn === 'string' && snapRaw.summaryEn.trim()
+        ? { summaryEn: snapRaw.summaryEn.trim() }
+        : {}),
       category: typeof snapRaw.category === 'string' ? snapRaw.category : 'other',
       url: rawUrl && isSafeSourceUrl(rawUrl) ? rawUrl : undefined,
       iconUrl: rawIconUrl ? sanitizeAvatarSrc(rawIconUrl) : undefined,
@@ -1314,26 +1318,26 @@ export function addCustomSource(
 ): { ok: true; source: CustomSource } | { ok: false; error: string } {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
-    return { ok: false, error: '请先粘贴源地址' };
+    return { ok: false, error: t('sources.errEmptyUrl') };
   }
   if (!isSafeSourceUrl(trimmed)) {
-    return { ok: false, error: '只允许添加 https:// 或 http:// 开头的源地址' };
+    return { ok: false, error: t('sources.errHttpOnly') };
   }
   if (isTelegramUrl(trimmed)) {
     return {
       ok: false,
-      error: '不支持添加 Telegram 频道链接，请粘贴 JSON 软件源地址'
+      error: t('sources.errNoTelegram')
     };
   }
 
   const detected = detectCustomSourceKind(trimmed);
   if (!detected) {
-    return { ok: false, error: '源地址格式无效，请检查后重试' };
+    return { ok: false, error: t('sources.errFormat') };
   }
 
   const current = getCustomSources();
   if (current.some((s) => s.url === trimmed)) {
-    return { ok: false, error: '该源地址已经在列表中' };
+    return { ok: false, error: t('sources.errDuplicate') };
   }
 
   const source: CustomSource = {
@@ -1345,7 +1349,7 @@ export function addCustomSource(
     addedAt: new Date().toISOString()
   };
   if (!writeJson(STORAGE_KEYS.customSources, [source, ...current])) {
-    return { ok: false, error: '本地存储空间不足，可清理部分软件源后重试' };
+    return { ok: false, error: t('common.storageFull') };
   }
   return { ok: true, source };
 }
@@ -1481,7 +1485,7 @@ export function importBackupJson(rawText: string): ImportResult {
   } catch {
     return {
       ok: false,
-      message: 'JSON 格式不正确，未修改当前数据',
+      message: t('backup.errInvalidJson'),
       warnings,
       favoritesCount: 0,
       sourcesCount: 0
@@ -1491,7 +1495,7 @@ export function importBackupJson(rawText: string): ImportResult {
   if (!parsed || typeof parsed !== 'object') {
     return {
       ok: false,
-      message: '备份文件内容无效',
+      message: t('backup.errInvalidContent'),
       warnings,
       favoritesCount: 0,
       sourcesCount: 0
@@ -1502,7 +1506,7 @@ export function importBackupJson(rawText: string): ImportResult {
   if (obj.version !== 1 && obj.version !== 2 && obj.version !== 3 && obj.version !== 4) {
     return {
       ok: false,
-      message: '不支持的备份版本（支持 version 1 / 2 / 3 / 4）',
+      message: t('backup.errUnsupportedVersion'),
       warnings,
       favoritesCount: 0,
       sourcesCount: 0
@@ -1539,7 +1543,7 @@ export function importBackupJson(rawText: string): ImportResult {
       if (normalized) {
         nextSources.push(normalized);
       } else {
-        warnings.push('已自动过滤格式无效或非 https:// 的自填源');
+        warnings.push(t('backup.warnFilteredSource'));
       }
     }
   }
@@ -1556,7 +1560,7 @@ export function importBackupJson(rawText: string): ImportResult {
     const rawCustom = (p as Record<string, unknown>).customSigner;
     const cleanCustom = sanitizeCustomSigner(rawCustom);
     if (hasCustomField && rawCustom !== null && rawCustom !== undefined && !cleanCustom) {
-      warnings.push('已自动忽略格式无效或不安全的自定义安装器模板');
+      warnings.push(t('backup.warnIgnoredCustomSigner'));
     }
     const rawDefaultSigner =
       typeof p.defaultSigner === 'string' && VALID_IOS_SIGNERS.has(p.defaultSigner as IosSignerId)
@@ -1611,24 +1615,21 @@ export function importBackupJson(rawText: string): ImportResult {
   if (writeFailed) {
     return {
       ok: false,
-      message: '本地存储空间不足，备份未能完整写入，请清理部分缓存后重试',
+      message: t('backup.errStorageFull'),
       warnings,
       favoritesCount: 0,
       sourcesCount: 0
     };
   }
 
-  const restoredParts: string[] = [];
-  if (hasFavoritesField) restoredParts.push(`${nextFavorites.length} 条收藏`);
-  if (hasSourcesField) restoredParts.push(`${nextSources.length} 个软件源`);
-  const keptParts: string[] = [];
-  if (!hasFavoritesField) keptParts.push('收藏');
-  if (!hasSourcesField) keptParts.push('软件源');
-
   const message =
-    restoredParts.length > 0
-      ? `已恢复 ${restoredParts.join('与 ')}${keptParts.length > 0 ? `（保留现有${keptParts.join('、')}）` : ''}`
-      : '备份未包含收藏或软件源列表，已保留现有数据';
+    hasFavoritesField && hasSourcesField
+      ? t('backup.restoredBoth', { favs: nextFavorites.length, sources: nextSources.length })
+      : hasFavoritesField
+        ? t('backup.restoredFavsOnly', { favs: nextFavorites.length })
+        : hasSourcesField
+          ? t('backup.restoredSourcesOnly', { sources: nextSources.length })
+          : t('backup.restoredNone');
 
   return {
     ok: true,

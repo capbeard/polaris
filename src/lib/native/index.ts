@@ -62,3 +62,27 @@ export {
 } from './shareImport';
 export type { ShareImportPayload } from './shareImport';
 export { syncNativeStatusBar } from './statusBar';
+export {
+  QUICK_ACTION_EVENT,
+  buildWebTranslateUrl,
+  clearInstalledSignersCache,
+  consumePendingQuickAction,
+  detectInstalledSigners,
+  detectReleaseNotesTranslationTarget,
+  getNativeTranslationAvailability,
+  initQuickActionsBridge,
+  normalizeQuickActionId,
+  routeQuickAction,
+  shareContent,
+  syncNativeQuickActions,
+  translateReleaseNotes
+} from './polarisNative';
+export type {
+  NativeTranslationAvailability,
+  NativeTranslationMode,
+  QuickActionId,
+  ShareContentInput,
+  ShareContentOutcome,
+  TranslateNotesResult,
+  TranslationTargetLang
+} from './polarisNative';

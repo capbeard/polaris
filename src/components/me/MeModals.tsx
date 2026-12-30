@@ -5,11 +5,13 @@ import {
   ExternalLink,
   MessageSquare,
   Send,
+  Share,
   Shield,
   X
 } from 'lucide-react';
 import ModalPortal from '@/components/ModalPortal';
 import { useLocale } from '@/lib/i18n';
+import { isNativeIos } from '@/lib/native';
 import { sanitizeHttpsUrl } from '@/lib/url';
 import type { FavoriteRecord, FavoriteType, SiteConfig } from '@/types/contract';
 
@@ -176,6 +178,7 @@ interface ExportModalProps {
 
 export function ExportBackupModal({ exportJson, onClose, onCopy, onDownload }: ExportModalProps) {
   const { t } = useLocale();
+  const nativeIos = isNativeIos();
   return (
     <ModalPortal>
     <div
@@ -243,10 +246,11 @@ export function ExportBackupModal({ exportJson, onClose, onCopy, onDownload }: E
           <button
             type="button"
             onClick={onDownload}
-            className="py-2 rounded-xl text-xs font-semibold"
+            className="inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold"
             style={{ backgroundColor: 'var(--polaris-primary-bg)', color: 'var(--polaris-primary-fg)' }}
           >
-            {t('settings.exportDownload')}
+            {nativeIos && <Share size={13} />}
+            <span>{nativeIos ? t('settings.exportShareFile') : t('settings.exportDownload')}</span>
           </button>
         </div>
       </div>

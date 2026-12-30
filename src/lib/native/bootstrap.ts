@@ -4,6 +4,7 @@ import { triggerHaptic, type HapticKind } from './haptics';
 import { installInternalLinkInterceptor } from './internalLinks';
 import { initLocalNotifications } from './notifications';
 import { isNativeApp } from './platform';
+import { initQuickActionsBridge } from './polarisNative';
 import { initShareImportListener } from './shareImport';
 import { syncNativeStatusBar } from './statusBar';
 
@@ -23,6 +24,7 @@ export function initNativeShell(): void {
   installInternalLinkInterceptor();
   initLocalNotifications();
   initShareImportListener();
+  initQuickActionsBridge();
 
   // 延迟静默检查原生 IPA 正式新版（12h 冷却 + ETag，无打断式弹窗）
   window.setTimeout(() => {

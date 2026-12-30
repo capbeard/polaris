@@ -47,7 +47,7 @@ globalThis.sessionStorage = memSession;
 
 // Zero-dependency loader hooks for @/ alias, extensionless .ts imports, and Capacitor stubs
 const CAPACITOR_STUBS = {
-  '@capacitor/core': 'export const Capacitor = { isNativePlatform: () => false, getPlatform: () => "web" }; export const CapacitorHttp = { get: async () => ({ status: 0, data: null }) };',
+  '@capacitor/core': 'export const Capacitor = { isNativePlatform: () => false, getPlatform: () => "web", isPluginAvailable: () => false }; export const CapacitorHttp = { get: async () => ({ status: 0, data: null }) }; export const registerPlugin = () => ({});',
   '@capacitor/app': 'export const App = { addListener: async () => ({ remove: async () => {} }), getLaunchUrl: async () => null };',
   '@capacitor/app-launcher': 'export const AppLauncher = { canOpenUrl: async () => ({ value: false }), openUrl: async () => ({ completed: false }) };',
   '@capacitor/browser': 'export const Browser = { open: async () => {} };',
@@ -144,6 +144,7 @@ const {
   getGitHubHitAuxBadge,
   isNoiseRepo,
   pickBestLocalRepoIcon,
+  searchGitHubAltSources,
   searchGitHubRepos
 } = await import('@/lib/githubSearch');
 const {
@@ -163,9 +164,11 @@ const {
 } = await import('@/lib/radar');
 const {
   clearDataMemoryCache,
+  fetchAndroidApps,
   fetchIosApps,
   fetchJsonWithTimeout,
   getLocalizedCollectionText,
+  getLocalizedSummary,
   orderCollectionsForLocale,
   resolveCollectionApps,
   sortAppsByDownloads,
@@ -181,6 +184,7 @@ const {
   FRESH_FAVORITE_CALIBRATION_WINDOW_MS,
   STORAGE_KEYS,
   addCustomSource,
+  buildAppFavoriteSnapshot,
   calibrateFreshFavorites,
   clearGitHubToken,
   disconnectGistSyncLocal,
@@ -222,8 +226,23 @@ const {
   connectAndSyncGist,
   mergeSyncPayloads,
   normalizeSourceUrlKey,
-  sanitizeSyncPayload
+  sanitizeSyncPayload,
+  syncNowGist
 } = await import('@/lib/gistSync');
+const {
+  QUICK_ACTION_EVENT,
+  buildWebTranslateUrl,
+  clearInstalledSignersCache,
+  consumePendingQuickAction,
+  detectInstalledSigners,
+  detectReleaseNotesTranslationTarget,
+  getNativeTranslationAvailability,
+  normalizeQuickActionId,
+  routeQuickAction,
+  shareContent,
+  syncNativeQuickActions,
+  translateReleaseNotes
+} = await import('@/lib/native');
 
 beforeEach(() => {
   memLocal.clear();
@@ -2983,5 +3002,333 @@ describe('21. v0.8.0 第二批：零依赖中英双语底座、专题排序、�
     const polarisCardRule = cssSrc.match(/\.polaris-card\s*\{[^}]*\}/)?.[0] || '';
     assert.equal(/backdrop-filter/i.test(heroCardRule), false);
     assert.equal(/backdrop-filter/i.test(polarisCardRule), false);
+  });
+});
+
+describe('22. v0.8.0 第三批：顶栏/切源滚动修复、语言简写、summaryEn 管线与 4 项轻量 iOS 原生能力', () => {
+  it('设置页语言分段文案简写为 自动 / 中文 / EN（英文态 Auto / 中文 / EN）', () => {
+    assert.equal(LOCALE_MESSAGES['zh-CN']['settings.langAuto'], '自动');
+    assert.equal(LOCALE_MESSAGES['zh-CN']['settings.langZh'], '中文');
+    assert.equal(LOCALE_MESSAGES['zh-CN']['settings.langEn'], 'EN');
+    assert.equal(LOCALE_MESSAGES.en['settings.langAuto'], 'Auto');
+    assert.equal(LOCALE_MESSAGES.en['settings.langZh'], '中文');
+    assert.equal(LOCALE_MESSAGES.en['settings.langEn'], 'EN');
+  });
+
+  it('顶栏层级提升至 z-30 且浮动小图标切源改为平滑滚回顶部 top: 0', () => {
+    const appsHubSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/AppsHub.tsx'), 'utf8');
+    assert.ok(
+      appsHubSrc.includes('polaris-topbar-fade sticky top-[env(safe-area-inset-top)] z-30'),
+      'AppsHub sticky topbar must use z-30 so hero source cards (z-20) never cover it'
+    );
+
+    const sourcesSrc = fs
+      .readFileSync(path.join(ROOT_DIR, 'src/components/apps/CustomSourcesPanel.tsx'), 'utf8')
+      .replace(/\r\n/g, '\n');
+    assert.ok(
+      sourcesSrc.includes(
+        "if (opts?.scrollListIntoView && typeof window !== 'undefined') {\n        window.scrollTo({ top: 0, behavior: 'smooth' });"
+      ),
+      'MiniBar source switch must scroll smoothly to top: 0 instead of listTopRef - 108'
+    );
+    assert.equal(
+      sourcesSrc.includes('rect.top + window.scrollY - 108'),
+      false,
+      'Legacy listTopRef - 108 scroll offset must be removed'
+    );
+  });
+
+  it('summaryEn 数据集全量覆盖、fetchPlatformApps 解析与中英切换无损回退', async () => {
+    const iosCatalog = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, 'public/data/apps/ios-index.json'), 'utf8')
+    );
+    const androidCatalog = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, 'public/data/apps/android-index.json'), 'utf8')
+    );
+    const siteCfg = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, 'public/data/config/site.json'), 'utf8')
+    );
+
+    assert.ok(iosCatalog.items.length >= 150);
+    assert.ok(androidCatalog.items.length >= 50);
+    for (const item of iosCatalog.items) {
+      assert.equal(typeof item.summary, 'string');
+      assert.ok(item.summary.length > 0);
+      assert.equal(typeof item.summaryEn, 'string', `missing summaryEn for ${item.canonicalId}`);
+      assert.ok(item.summaryEn.length > 0);
+    }
+    for (const item of androidCatalog.items) {
+      assert.equal(typeof item.summary, 'string');
+      assert.ok(item.summary.length > 0);
+      assert.equal(typeof item.summaryEn, 'string', `missing summaryEn for ${item.canonicalId}`);
+      assert.ok(item.summaryEn.length > 0);
+    }
+    for (const preset of siteCfg.presetSources) {
+      assert.equal(typeof preset.summaryEn, 'string', `missing preset summaryEn for ${preset.id}`);
+      assert.ok(preset.summaryEn.length > 0);
+    }
+
+    // getLocalizedSummary 中英切换与缺失回退
+    const bilingualItem = { summary: '中文简介', summaryEn: 'English summary' };
+    const zhOnlyItem = { summary: '仅中文简介' };
+    assert.equal(getLocalizedSummary(bilingualItem, 'zh-CN'), '中文简介');
+    assert.equal(getLocalizedSummary(bilingualItem, 'en'), 'English summary');
+    assert.equal(getLocalizedSummary(zhOnlyItem, 'en'), '仅中文简介');
+    assert.equal(getLocalizedSummary(null, 'en'), '');
+
+    // fetchIosApps / fetchAndroidApps 正确解析 summaryEn，缺失时保持 undefined
+    const origFetch = globalThis.fetch;
+    clearDataMemoryCache();
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('ios-index.json')) {
+        return new Response(
+          JSON.stringify({
+            version: 3,
+            updatedAt: '2026-12-30T00:00:00.000Z',
+            items: [
+              {
+                canonicalId: 'ios:app.polaris.ios',
+                name: 'Polaris',
+                summary: '中文雷达简介',
+                summaryEn: 'Open-source app & sideload radar.',
+                channels: [{ kind: 'official', action: 'ipa', label: 'GitHub', url: 'https://github.com/capbeard/polaris/releases/download/v0.8.0/polaris.ipa' }]
+              },
+              {
+                canonicalId: 'ios:com.legacy.app',
+                name: 'LegacyApp',
+                summary: '无英文简介的老条目',
+                channels: []
+              }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          version: 3,
+          updatedAt: '2026-12-30T00:00:00.000Z',
+          items: [
+            {
+              canonicalId: 'android:app.mihon',
+              name: 'Mihon',
+              summary: '开源漫画阅读器',
+              summaryEn: 'Open-source manga reader for Android.',
+              channels: []
+            }
+          ]
+        }),
+        { status: 200 }
+      );
+    };
+    try {
+      const iosRes = await fetchIosApps(true);
+      assert.equal(iosRes.items[0].summary, '中文雷达简介');
+      assert.equal(iosRes.items[0].summaryEn, 'Open-source app & sideload radar.');
+      assert.equal(iosRes.items[1].summaryEn, undefined);
+
+      const andRes = await fetchAndroidApps(true);
+      assert.equal(andRes.items[0].summaryEn, 'Open-source manga reader for Android.');
+
+      // 收藏快照与 Gist 合并同样保留 summaryEn
+      const snap = buildAppFavoriteSnapshot(iosRes.items[0]);
+      assert.equal(snap.summaryEn, 'Open-source app & sideload radar.');
+      toggleFavorite({ type: 'app', id: 'app.polaris.ios', canonicalId: 'ios:app.polaris.ios', snapshot: snap });
+      assert.equal(getFavorites()[0].snapshot.summaryEn, 'Open-source app & sideload radar.');
+    } finally {
+      globalThis.fetch = origFetch;
+      clearDataMemoryCache();
+    }
+  });
+
+  it('底层错误与校验提示（storage / gistSync / altsource / githubSearch）在中英文态下统一接入 t()', async () => {
+    savePrefs({ language: 'en' });
+    assert.equal(addCustomSource('').error, 'Please paste a source URL');
+    assert.equal(
+      addCustomSource('ftp://bad.example.com/a.json').error,
+      'Only https:// or http:// source URLs are supported.'
+    );
+    assert.equal(
+      importBackupJson('{bad').message,
+      'Invalid JSON format — existing data kept intact'
+    );
+    assert.equal(
+      importBackupJson('{"version":99}').message,
+      'Unsupported backup version (supports v1–v4)'
+    );
+    const enRestore = importBackupJson('{"version":4,"favorites":[],"customSources":[]}');
+    assert.equal(enRestore.ok, true);
+    assert.equal(enRestore.message, 'Restored 0 favorites and 0 sources');
+
+    const badAltEn = parseCustomSourcePayload('not-json', 'https://example.com/s.json');
+    assert.equal(badAltEn.ok, false);
+    if (!badAltEn.ok) {
+      assert.match(badAltEn.message, /not valid JSON/i);
+    }
+
+    const emptyGistEn = await connectAndSyncGist('   ');
+    assert.equal(emptyGistEn.ok, false);
+    assert.equal(emptyGistEn.message, 'Please paste your GitHub sync token');
+    const noTokenSyncEn = await syncNowGist();
+    assert.equal(noTokenSyncEn.ok, false);
+    assert.match(noTokenSyncEn.message, /Sync token not configured/i);
+
+    const emptyGhEn = await searchGitHubRepos('  ', 'ios');
+    assert.equal(emptyGhEn.ok, false);
+    if (!emptyGhEn.ok) {
+      assert.equal(emptyGhEn.message, 'Enter a keyword to search GitHub');
+    }
+    const emptyAltSearchEn = await searchGitHubAltSources('');
+    assert.equal(emptyAltSearchEn.ok, false);
+    if (!emptyAltSearchEn.ok) {
+      assert.equal(emptyAltSearchEn.message, 'Please enter a keyword');
+    }
+
+    // 切回中文校验
+    savePrefs({ language: 'zh-CN' });
+    assert.equal(addCustomSource('').error, '请先粘贴源地址');
+    assert.equal(importBackupJson('{bad').message, 'JSON 格式不正确，未修改当前数据');
+    const emptyGhZh = await searchGitHubRepos('', 'ios');
+    assert.equal(emptyGhZh.ok, false);
+    if (!emptyGhZh.ok) {
+      assert.equal(emptyGhZh.message, '请输入关键词后再搜索 GitHub');
+    }
+  });
+
+  it('4 项轻量原生能力在 Web PWA 环境优雅降级不报错，且翻译目标检测与快捷动作路由准确', async () => {
+    clearInstalledSignersCache();
+    const avail = await getNativeTranslationAvailability();
+    assert.deepEqual(avail, { supported: false, mode: 'unsupported' });
+
+    // 翻译方向智能识别
+    assert.equal(
+      detectReleaseNotesTranslationTarget(
+        '- Added native translation support and fixed topbar stacking order.',
+        'zh-CN'
+      ),
+      'zh-Hans'
+    );
+    assert.equal(
+      detectReleaseNotesTranslationTarget('- 修复软件源顶栏层级遮挡与切源滚动位置问题。', 'zh-CN'),
+      null
+    );
+    assert.equal(
+      detectReleaseNotesTranslationTarget('- 修复软件源顶栏层级遮挡与切源滚动位置问题。', 'en'),
+      'en'
+    );
+    assert.equal(
+      detectReleaseNotesTranslationTarget(
+        '- Added native translation support and fixed topbar stacking order.',
+        'en'
+      ),
+      null
+    );
+
+    const webUrl = buildWebTranslateUrl('Fixed bug', 'zh-Hans');
+    assert.ok(webUrl.startsWith('https://translate.google.com/?sl=auto&tl=zh-CN&text=Fixed%20bug'));
+
+    let openedUrl = '';
+    globalThis.window.open = (u) => {
+      openedUrl = String(u);
+      return null;
+    };
+    try {
+      const trRes = await translateReleaseNotes('Added offline cache support for iOS', 'zh-Hans');
+      assert.equal(trRes.outcome, 'web-fallback');
+      assert.ok(openedUrl.includes('translate.google.com'));
+    } finally {
+      delete globalThis.window.open;
+    }
+
+    // Web 环境签名器探测优雅返回空对象
+    const signersMap = await detectInstalledSigners(true);
+    assert.deepEqual(signersMap, {});
+
+    // Web 环境分享优雅降级至 navigator.share 或剪贴板
+    let sharedPayload = null;
+    const origNav = globalThis.navigator;
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {
+        ...(origNav || {}),
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+        share: async (data) => {
+          sharedPayload = data;
+        }
+      }
+    });
+    try {
+      const linkShare = await shareContent({
+        title: 'Polaris',
+        text: 'Polaris v0.8.0',
+        url: 'https://github.com/capbeard/polaris'
+      });
+      assert.equal(linkShare.outcome, 'shared');
+      assert.equal(sharedPayload?.url, 'https://github.com/capbeard/polaris');
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: origNav
+      });
+    }
+
+    // 快捷菜单 ID 归一与前端事件派发
+    await syncNativeQuickActions('en');
+    assert.equal(normalizeQuickActionId('app.polaris.ios.shortcut.search'), 'search');
+    assert.equal(normalizeQuickActionId('app.polaris.ios.shortcut.updates'), 'updates');
+    assert.equal(normalizeQuickActionId('app.polaris.ios.shortcut.add-source'), 'add-source');
+    assert.equal(normalizeQuickActionId('unknown'), null);
+
+    const prevPath = globalThis.window.location.pathname;
+    globalThis.window.location.pathname = '/';
+    let firedAction = null;
+    const onQuick = (ev) => {
+      firedAction = ev.detail?.action ?? null;
+    };
+    globalThis.window.addEventListener(QUICK_ACTION_EVENT, onQuick);
+    try {
+      assert.equal(routeQuickAction('app.polaris.ios.shortcut.add-source'), true);
+      assert.equal(firedAction, 'add-source');
+      assert.equal(consumePendingQuickAction(), 'add-source');
+      assert.equal(consumePendingQuickAction(), null);
+    } finally {
+      globalThis.window.removeEventListener(QUICK_ACTION_EVENT, onQuick);
+      globalThis.window.location.pathname = prevPath;
+    }
+  });
+
+  it('iOS 工程弱链接 Translation、iOS 16 可用性守卫、插件注册与零新增 Extension 红线校验', () => {
+    const pbx = fs.readFileSync(
+      path.join(ROOT_DIR, 'ios/App/App.xcodeproj/project.pbxproj'),
+      'utf8'
+    );
+    assert.ok(pbx.includes('PolarisNativePlugin.swift in Sources'));
+    const weakTranslationMatches = pbx.match(/"-weak_framework",\s*Translation,/g) || [];
+    assert.equal(
+      weakTranslationMatches.length,
+      2,
+      'Both Debug and Release configurations of App target must weak-link Translation'
+    );
+    // 严禁新增任何 iOS Extension（仅保留原有 App 与 ShareExtension 两个 target）
+    const nativeTargets = pbx.match(/isa = PBXNativeTarget;/g) || [];
+    assert.equal(nativeTargets.length, 2, 'Must not add any new iOS Extension targets');
+
+    const swiftPlugin = fs.readFileSync(
+      path.join(ROOT_DIR, 'ios/App/App/PolarisNativePlugin.swift'),
+      'utf8'
+    );
+    assert.ok(swiftPlugin.includes('#if canImport(Translation)'));
+    assert.ok(swiftPlugin.includes('if #available(iOS 18.0, *)'));
+    assert.ok(swiftPlugin.includes('if #available(iOS 17.4, *)'));
+    assert.ok(swiftPlugin.includes('@available(iOS 18.0, *)'));
+    assert.ok(swiftPlugin.includes('@available(iOS 17.4, *)'));
+    assert.ok(swiftPlugin.includes('UIActivityViewController'));
+
+    const capView = fs.readFileSync(
+      path.join(ROOT_DIR, 'ios/App/App/CapacitorView.swift'),
+      'utf8'
+    );
+    assert.ok(capView.includes('registerPluginInstance(PolarisNativePlugin())'));
   });
 });

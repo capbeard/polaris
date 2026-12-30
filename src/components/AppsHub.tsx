@@ -32,9 +32,12 @@ import {
 import { getCategoryLabel, useLocale } from '@/lib/i18n';
 import { ensureAutoMirrorSpeedtest } from '@/lib/mirror';
 import {
+  QUICK_ACTION_EVENT,
   SHARE_IMPORT_EVENT,
+  consumePendingQuickAction,
   consumePendingShareImport,
   triggerHaptic,
+  type QuickActionId,
   type ShareImportPayload
 } from '@/lib/native';
 import {
@@ -83,6 +86,7 @@ export default function AppsHub() {
   const [siteConfig, setSiteConfig] = useState<SiteConfig | null>(null);
   const [apps, setApps] = useState<AppEntry[]>([]);
   const [catalogUpdatedAt, setCatalogUpdatedAt] = useState<string>('');
+  const [openAddSourceTick, setOpenAddSourceTick] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -164,8 +168,21 @@ export default function AppsHub() {
       const importSource = params.get('importSource');
       const importError = params.get('importError');
       const importRepo = params.get('importRepo')?.trim() || '';
+      const quickActionParam = params.get('quickAction')?.trim() || '';
       let effectivePlatform: 'ios' | 'android' =
         getPrefs().platform === 'android' ? 'android' : 'ios';
+      if (quickActionParam === 'add-source') {
+        setActiveTab('sources');
+        setSavedAppsTab('sources');
+        setOpenAddSourceTick((n) => n + 1);
+        params.delete('quickAction');
+        const nextQuery = params.toString();
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`
+        );
+      }
       if (collectionParam) {
         setSelectedCollectionId(collectionParam);
         setActiveTab('trending');
@@ -191,9 +208,9 @@ export default function AppsHub() {
           effectivePlatform = 'ios';
         }
       }
-      if (tabParam === 'sources' || importSource || importError) {
+      if (tabParam === 'sources' || importSource || importError || quickActionParam === 'add-source') {
         setActiveTab('sources');
-        if (tabParam === 'sources') setSavedAppsTab('sources');
+        if (tabParam === 'sources' || quickActionParam === 'add-source') setSavedAppsTab('sources');
       } else if (tabParam === 'trending') {
         setActiveTab('trending');
         setSavedAppsTab('trending');
@@ -293,15 +310,32 @@ export default function AppsHub() {
       setCollectionSheetOpen(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
+    const onQuickAction = (e: Event) => {
+      const detail = (e as CustomEvent<{ action?: QuickActionId }>).detail;
+      consumePendingQuickAction();
+      if (detail?.action === 'add-source') {
+        setActiveTab('sources');
+        setSavedAppsTab('sources');
+        setOpenAddSourceTick((n) => n + 1);
+      }
+    };
     window.addEventListener(SHARE_IMPORT_EVENT, onShareImport);
+    window.addEventListener(QUICK_ACTION_EVENT, onQuickAction);
     window.addEventListener('polaris:select-collection', onSelectCollectionEvent);
     const pendingShare = consumePendingShareImport();
     if (pendingShare) handleSharePayload(pendingShare);
+    const pendingQuick = consumePendingQuickAction();
+    if (pendingQuick === 'add-source') {
+      setActiveTab('sources');
+      setSavedAppsTab('sources');
+      setOpenAddSourceTick((n) => n + 1);
+    }
     window.addEventListener(STORAGE_CHANGE_EVENT, onChange);
     window.addEventListener('storage', onChange);
     mqLight?.addEventListener?.('change', onSchemeChange);
     return () => {
       window.removeEventListener(SHARE_IMPORT_EVENT, onShareImport);
+      window.removeEventListener(QUICK_ACTION_EVENT, onQuickAction);
       window.removeEventListener('polaris:select-collection', onSelectCollectionEvent);
       window.removeEventListener(STORAGE_CHANGE_EVENT, onChange);
       window.removeEventListener('storage', onChange);
@@ -615,7 +649,7 @@ export default function AppsHub() {
       )}
 
       {/* 吸顶顶栏（顶部渐隐柔雾 + 右侧悬浮玻璃切换胶囊） */}
-      <div className="polaris-topbar-fade sticky top-[env(safe-area-inset-top)] z-20 -mx-4 px-4 pt-2 pb-3 flex items-center justify-between gap-2">
+      <div className="polaris-topbar-fade sticky top-[env(safe-area-inset-top)] z-30 -mx-4 px-4 pt-2 pb-3 flex items-center justify-between gap-2">
         <div className="shrink-0 flex items-center gap-2 min-w-0">
           <img
             src={resolvedTheme === 'light' ? '/icons/icon-light-192.png?v=22' : '/icons/icon-192.png?v=22'}
@@ -1117,6 +1151,7 @@ export default function AppsHub() {
             siteConfig={siteConfig}
             customSources={customSources}
             favorites={favoritesList}
+            openAddSourceTick={openAddSourceTick}
             pendingImport={pendingImport}
             onClearPendingImport={handleClearPendingImport}
             onToggleFavorite={handleToggleFav}

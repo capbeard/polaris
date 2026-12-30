@@ -59,21 +59,24 @@
       "name": "AltGallery 开源合集",
       "url": "https://raw.githubusercontent.com/bebound/AltGallery/master/all-apps.json",
       "platform": "ios",
-      "summary": "社区公开维护的 AltSource 开源应用聚合源"
+      "summary": "社区公开维护的 AltSource 开源应用聚合源",
+      "summaryEn": "Community-maintained AltSource directory of open-source iOS apps"
     },
     {
       "id": "preset-sidestore-community",
       "name": "SideStore 社区公开源",
       "url": "https://community-apps.sidestore.io/sidecommunity.json",
       "platform": "ios",
-      "summary": "SideStore 官方维护的社区开源应用聚合源"
+      "summary": "SideStore 官方维护的社区开源应用聚合源",
+      "summaryEn": "Official SideStore community repository of open-source iOS apps"
     },
     {
       "id": "preset-altstore-official",
       "name": "AltStore 官方公开源",
       "url": "https://cdn.altstore.io/file/altstore/apps.json",
       "platform": "ios",
-      "summary": "AltStore 官方发布的标杆应用源（Delta / Clip 等）"
+      "summary": "AltStore 官方发布的标杆应用源（Delta / Clip 等）",
+      "summaryEn": "Official AltStore source featuring Delta, Clip, and flagship apps"
     }
   ],
   "analytics": {

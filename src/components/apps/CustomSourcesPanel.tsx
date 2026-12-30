@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  Share,
   Star,
   Trash2,
   X
@@ -29,7 +30,7 @@ import { formatGitHubStars, getAvatarInitial } from '@/lib/format';
 import { searchGitHubAltSources } from '@/lib/githubSearch';
 import { t as translateGlobal, useLocale } from '@/lib/i18n';
 import { formatVersionBadge } from '@/lib/mirror';
-import { triggerHaptic, type ShareImportPayload } from '@/lib/native';
+import { shareContent, triggerHaptic, type ShareImportPayload } from '@/lib/native';
 import {
   addCustomSource,
   getCustomSources,
@@ -232,6 +233,7 @@ interface Props {
   siteConfig: SiteConfig | null;
   customSources: CustomSource[];
   favorites: FavoriteRecord[];
+  openAddSourceTick?: number;
   pendingImport?: ShareImportPayload | null;
   onClearPendingImport?: () => void;
   onToggleFavorite: (e: React.MouseEvent, app: AppEntry) => void;
@@ -245,6 +247,7 @@ export default function CustomSourcesPanel({
   siteConfig,
   customSources,
   favorites,
+  openAddSourceTick,
   pendingImport,
   onClearPendingImport,
   onToggleFavorite,
@@ -329,10 +332,8 @@ export default function CustomSourcesPanel({
       if (opts?.scrollCarousel !== false) {
         scrollCarouselToSource(nextId, opts?.behavior ?? 'smooth');
       }
-      if (opts?.scrollListIntoView && listTopRef.current && typeof window !== 'undefined') {
-        const rect = listTopRef.current.getBoundingClientRect();
-        const top = Math.max(0, rect.top + window.scrollY - 108);
-        window.scrollTo({ top, behavior: 'smooth' });
+      if (opts?.scrollListIntoView && typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     },
     [platform, scrollCarouselToSource]
@@ -345,6 +346,14 @@ export default function CustomSourcesPanel({
   } | null>(null);
   const [addingPresetId, setAddingPresetId] = useState<string | null>(null);
   const [subCardOpen, setSubCardOpen] = useState(() => customSources.length === 0);
+
+  useEffect(() => {
+    if (!openAddSourceTick) return;
+    setSubCardOpen(true);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [openAddSourceTick]);
   const [reorderOpen, setReorderOpen] = useState(false);
   const [reorderDraftIds, setReorderDraftIds] = useState<string[]>([]);
   const [draggingSourceId, setDraggingSourceId] = useState<string | null>(null);
@@ -1560,6 +1569,27 @@ export default function CustomSourcesPanel({
                       role="menuitem"
                       onClick={() => {
                         setMoreMenuOpen(false);
+                        const sourceLabel = activeSourceState?.sourceName || activeSource.name;
+                        void shareContent({
+                          title: sourceLabel,
+                          text: sourceLabel,
+                          url: activeSource.url
+                        }).then((res) => {
+                          if (res.outcome === 'copied') {
+                            onToast(t('sources.copiedUrl'));
+                          }
+                        });
+                      }}
+                      className="w-full px-2.5 py-2 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-80"
+                    >
+                      <Share size={13} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} />
+                      <span>{t('sources.shareSource')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
                         onCopy(activeSource.url, t('sources.copiedUrl'));
                       }}
                       className="w-full px-2.5 py-2 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-80"
@@ -1824,7 +1854,7 @@ export default function CustomSourcesPanel({
                           className="text-[11px] leading-snug"
                           style={{ color: 'var(--polaris-muted)' }}
                         >
-                          {preset.summary}
+                          {locale === 'en' ? preset.summaryEn || preset.summary : preset.summary}
                         </p>
                       </div>
                       {alreadyAdded ? (
@@ -2091,7 +2121,9 @@ export default function CustomSourcesPanel({
                               )}
                             </div>
                             <p className="text-[11px] truncate" style={{ color: 'var(--polaris-muted)' }}>
-                              {previewApp.summary}
+                              {locale === 'en'
+                                ? previewApp.summaryEn || previewApp.summary
+                                : previewApp.summary}
                             </p>
                           </div>
                         </div>

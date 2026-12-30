@@ -60,6 +60,7 @@ import type {
 declare global {
   interface Window {
     __polarisOpenSearch?: (opts?: { initialQuery?: string }) => void;
+    __polarisPendingOpenSearch?: boolean;
   }
 }
 
@@ -107,6 +108,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh
     ...(repoUrl ? { repoUrl } : {}),
     ...(iconUrl ? { iconUrl } : {}),
     summary: fav.snapshot.summary || translateGlobal('card.fallbackFavSummary', undefined, locale),
+    ...(fav.snapshot.summaryEn ? { summaryEn: fav.snapshot.summaryEn } : {}),
     category: isValidAppCategory(fav.snapshot.category) ? fav.snapshot.category : 'other',
     featured: false,
     isOfficial:
@@ -282,6 +284,10 @@ export default function GlobalSearchModal() {
     };
 
     window.__polarisOpenSearch = openModalSync;
+    if (window.__polarisPendingOpenSearch) {
+      delete window.__polarisPendingOpenSearch;
+      openModalSync();
+    }
     window.addEventListener(STORAGE_CHANGE_EVENT, onChange);
     window.addEventListener('storage', onChange);
     window.addEventListener('polaris:open-search', onOpenEvent);
@@ -566,7 +572,9 @@ export default function GlobalSearchModal() {
           name: [fav.snapshot.title, base.name].filter(Boolean).join(' '),
           author: [fav.snapshot.author, base.author].filter(Boolean).join(' '),
           bundleId: base.bundleId,
-          summary: [fav.snapshot.summary, base.summary].filter(Boolean).join(' ')
+          summary: [fav.snapshot.summary, fav.snapshot.summaryEn, base.summary, base.summaryEn]
+            .filter(Boolean)
+            .join(' ')
         },
         expandedQuery
       );
@@ -610,7 +618,7 @@ export default function GlobalSearchModal() {
             name: app.name,
             author: app.author,
             bundleId: app.bundleId,
-            summary: app.summary,
+            summary: [app.summary, app.summaryEn].filter(Boolean).join(' '),
             extra: srcName
           },
           expandedQuery
@@ -643,7 +651,7 @@ export default function GlobalSearchModal() {
           name: app.name,
           author: app.author,
           bundleId: app.bundleId,
-          summary: app.summary
+          summary: [app.summary, app.summaryEn].filter(Boolean).join(' ')
         },
         expandedQuery
       );

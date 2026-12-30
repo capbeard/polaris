@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Languages } from 'lucide-react';
 import {
   parseGitHubAlertMarker,
   pickPreferredReleaseNotes,
@@ -7,6 +8,11 @@ import {
   type InlineMarkdownToken
 } from '@/lib/githubReleases';
 import { useLocale } from '@/lib/i18n';
+import {
+  detectReleaseNotesTranslationTarget,
+  translateReleaseNotes,
+  triggerHaptic
+} from '@/lib/native';
 
 export { parseGitHubAlertMarker, pickPreferredReleaseNotes };
 
@@ -101,11 +107,41 @@ interface Props {
 export default function ReleaseNotesView({ text }: Props) {
   const { locale, t } = useLocale();
   const preferred = pickPreferredReleaseNotes(text, locale);
+  const [translatedText, setTranslatedText] = useState<string | null>(null);
+  const [showingOriginal, setShowingOriginal] = useState(false);
+  const [translating, setTranslating] = useState(false);
+
+  useEffect(() => {
+    setTranslatedText(null);
+    setShowingOriginal(false);
+    setTranslating(false);
+  }, [preferred, locale]);
+
   if (!preferred) {
     return <p style={{ color: 'var(--polaris-muted)' }}>{t('card.noReleaseNotesShort')}</p>;
   }
 
-  const lines = preferred.split('\n');
+  const targetLang = detectReleaseNotesTranslationTarget(preferred, locale);
+  const activeBody = translatedText && !showingOriginal ? translatedText : preferred;
+
+  const handleTranslateClick = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!targetLang || translating) return;
+    triggerHaptic('selection');
+    setTranslating(true);
+    try {
+      const res = await translateReleaseNotes(preferred, targetLang);
+      if (res.outcome === 'translated') {
+        setTranslatedText(res.text);
+        setShowingOriginal(false);
+        triggerHaptic('success');
+      }
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  const lines = activeBody.split('\n');
   const blocks: ReactNode[] = [];
   let listItems: ReactNode[] = [];
   let listKind: 'ul' | 'ol' | null = null;
@@ -277,5 +313,62 @@ export default function ReleaseNotesView({ text }: Props) {
 
   flushList();
 
-  return <div className="space-y-1.5 text-xs">{blocks}</div>;
+  return (
+    <div className="space-y-1.5 text-xs">
+      {(translatedText || targetLang) && (
+        <div className="flex items-center justify-between gap-2 pb-0.5">
+          {translatedText && !showingOriginal ? (
+            <span
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium"
+              style={{
+                backgroundColor: 'var(--polaris-gold-soft)',
+                color: 'var(--polaris-gold)'
+              }}
+            >
+              <Languages size={10} />
+              <span>{t('notes.translatedBadge')}</span>
+            </span>
+          ) : (
+            <span />
+          )}
+
+          {translatedText ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                triggerHaptic('selection');
+                setShowingOriginal((prev) => !prev);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10.5px] font-medium transition-opacity hover:opacity-85 polaris-btn-press"
+              style={{
+                backgroundColor: 'var(--polaris-card)',
+                borderColor: 'var(--polaris-border)',
+                color: 'var(--polaris-gold)'
+              }}
+            >
+              <Languages size={10} />
+              <span>{showingOriginal ? t('notes.viewTranslated') : t('notes.viewOriginal')}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={translating}
+              onClick={(e) => void handleTranslateClick(e)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10.5px] font-medium transition-opacity hover:opacity-85 disabled:opacity-60 polaris-btn-press"
+              style={{
+                backgroundColor: 'var(--polaris-card)',
+                borderColor: 'var(--polaris-border)',
+                color: 'var(--polaris-muted)'
+              }}
+            >
+              <Languages size={10} />
+              <span>{translating ? t('notes.translating') : t('notes.translate')}</span>
+            </button>
+          )}
+        </div>
+      )}
+      {blocks}
+    </div>
+  );
 }

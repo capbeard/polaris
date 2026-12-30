@@ -7,7 +7,8 @@ import {
   Download,
   ExternalLink,
   Pin,
-  Send
+  Send,
+  Share
 } from 'lucide-react';
 import ModalPortal from '@/components/ModalPortal';
 import { deriveGitHubRepoUrl, fetchReleaseNotesWithStatus } from '@/lib/data';
@@ -28,12 +29,14 @@ import {
 } from '@/lib/mirror';
 import {
   buildSignerUrl,
+  detectInstalledSigners,
   getAvailableSigners,
   getSignerById,
   isNativeApp,
   openInSignerWithFallback,
   openTelegramUrl,
   recordSignerLaunchAndScheduleResignReminder,
+  shareContent,
   triggerHaptic
 } from '@/lib/native';
 import {
@@ -153,6 +156,21 @@ export default function UpdatableAppRow({
       window.removeEventListener('polaris:escape', close);
       window.removeEventListener('scroll', close, true);
       window.removeEventListener('resize', close);
+    };
+  }, [menuOpen]);
+
+  const [installedSigners, setInstalledSigners] = useState<Partial<Record<IosSignerId, boolean>>>(
+    {}
+  );
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    let active = true;
+    void detectInstalledSigners(false).then((map) => {
+      if (active) setInstalledSigners(map);
+    });
+    return () => {
+      active = false;
     };
   }, [menuOpen]);
 
@@ -689,12 +707,12 @@ export default function UpdatableAppRow({
                   </p>
                 )}
 
-                {app.summary && (
+                {(locale === 'en' ? app.summaryEn || app.summary : app.summary) && (
                   <p
                     className="text-xs leading-relaxed line-clamp-4 break-words"
                     style={{ color: 'var(--polaris-muted)' }}
                   >
-                    {app.summary}
+                    {locale === 'en' ? app.summaryEn || app.summary : app.summary}
                   </p>
                 )}
 
@@ -988,7 +1006,21 @@ export default function UpdatableAppRow({
                             : { color: 'var(--polaris-text)' }
                         }
                       >
-                        <span className="truncate">{signer.name}</span>
+                        <span className="min-w-0 flex items-center gap-1.5 truncate">
+                          <span className="truncate">{signer.name}</span>
+                          {installedSigners[signer.id] && (
+                            <span
+                              className="shrink-0 px-1.5 py-0.5 rounded-full border text-[9px] font-medium leading-none"
+                              style={{
+                                backgroundColor: 'var(--polaris-gold-soft)',
+                                borderColor: 'var(--polaris-gold-border)',
+                                color: 'var(--polaris-gold)'
+                              }}
+                            >
+                              {t('signer.badgeInstalled')}
+                            </span>
+                          )}
+                        </span>
                         {isCurrent && <Check size={12} className="shrink-0" />}
                       </button>
                     );
@@ -1040,6 +1072,33 @@ export default function UpdatableAppRow({
                 )
               )}
 
+                {copyTargetUrl && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    const localizedSummary =
+                      locale === 'en' ? app.summaryEn || app.summary : app.summary;
+                    void shareContent({
+                      title: app.name,
+                      text: `${app.name}${versionText ? ` ${versionText}` : ''}${
+                        localizedSummary ? ` — ${localizedSummary}` : ''
+                      }`,
+                      url: copyTargetUrl
+                    }).then((res) => {
+                      if (res.outcome === 'copied') {
+                        onToast?.(t('card.copiedUpdateDirect'));
+                      }
+                    });
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-85"
+                  style={{ color: 'var(--polaris-text)' }}
+                >
+                  <Share size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--polaris-muted)' }} />
+                  <span className="truncate">{t('card.share')}</span>
+                </button>
+              )}
               {copyTargetUrl && (
                 <button
                   type="button"

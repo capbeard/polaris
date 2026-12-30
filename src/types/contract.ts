@@ -34,6 +34,7 @@ export interface PresetSourceItem {
   url: string;
   platform: 'ios' | 'android';
   summary: string;
+  summaryEn?: string;
 }
 
 export interface SiteConfig {
@@ -91,6 +92,7 @@ export interface AppEntry {
   bundleId?: string;
   iconUrl?: string;
   summary: string;
+  summaryEn?: string;
   releaseNotes?: string;
   hasReleaseNotes?: boolean;
   category: AppCategory;
@@ -165,6 +167,7 @@ export type FavoriteType = 'feed' | 'app' | 'guide' | 'docker' | 'enhancement';
 export interface FavoriteSnapshot {
   title: string;
   summary: string;
+  summaryEn?: string;
   category: string;
   url?: string;
   iconUrl?: string;
