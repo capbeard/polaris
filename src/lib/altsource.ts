@@ -730,10 +730,12 @@ export function parseCustomSourcePayload(
     };
   }
 
+  const resolvedSourceIconUrl = sourceIconUrl || apps.find((app) => Boolean(app.iconUrl))?.iconUrl;
+
   return {
     ok: true,
     sourceName,
-    ...(sourceIconUrl ? { sourceIconUrl } : {}),
+    ...(resolvedSourceIconUrl ? { sourceIconUrl: resolvedSourceIconUrl } : {}),
     ...(tintColor ? { tintColor } : {}),
     apps
   };

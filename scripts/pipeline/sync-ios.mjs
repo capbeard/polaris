@@ -8,6 +8,7 @@ import {
   PIPELINE_DIR,
   classifyAppCategoryNode,
   cleanReleaseBody,
+  dedupeCatalogByOrigin,
   extractGitHubOwnerRepo,
   extractReleaseTagFromUrl,
   fetchGitHubBatchRepos,
@@ -543,6 +544,12 @@ async function main() {
 
     if (rest.releaseNotes) notesEnriched += 1;
     finalItems.push(rest);
+  }
+
+  const dedupRes = dedupeCatalogByOrigin(finalItems);
+  finalItems.splice(0, finalItems.length, ...dedupRes.items);
+  for (const r of dedupRes.removed) {
+    console.log(`[sync-ios] deduped same-origin entry: removed ${r.removed}, kept ${r.kept}`);
   }
 
   const prevCount = localIos.items.length;

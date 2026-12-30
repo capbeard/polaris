@@ -570,7 +570,7 @@ public class PolarisNativePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve([
                     "completed": completed,
                     "dismissed": !completed,
-                    "activityType": activityType?.rawValue as Any
+                    "activityType": activityType?.rawValue ?? ""
                 ])
             }
 

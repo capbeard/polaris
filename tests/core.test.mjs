@@ -121,6 +121,7 @@ const { getAvatarInitial } = await import('@/lib/format');
 const { formatRelativeTime } = await import('@/lib/time');
 const {
   computeReleasesDownloads,
+  dedupeCatalogByOrigin,
   extractSupportedPlatformsFromAssets,
   pickBestReleaseAsset
 } = await import('../scripts/pipeline/lib.mjs');
@@ -3330,5 +3331,58 @@ describe('22. v0.8.0 第三批：顶栏/切源滚动修复、语言简写、summ
       'utf8'
     );
     assert.ok(capView.includes('registerPluginInstance(PolarisNativePlugin())'));
+  });
+});
+
+describe('23. v0.8.0 封板补丁：同源去重、AltStore 首款应用图标回退、排序副文案', () => {
+  it('dedupeCatalogByOrigin 同源（repoUrl+下载直链）保留与文件名更匹配的一条，目录无遗留撞车', () => {
+    const mk = (id, name) => ({
+      canonicalId: id,
+      name,
+      repoUrl: 'https://github.com/hseons/WQManager',
+      channels: [{ url: 'https://github.com/hseons/WQManager/releases/download/v0.7.3/HDmanager-0.7.3.ipa' }]
+    });
+    const res = dedupeCatalogByOrigin([
+      mk('ios:mumu.pduola.WQManager', 'WQManager'),
+      mk('ios:mumu.pduola.HDManager', 'HDmanager'),
+      { canonicalId: 'ios:other', name: 'Other', repoUrl: 'https://github.com/a/b', channels: [{ url: 'https://github.com/a/b/x.ipa' }] }
+    ]);
+    assert.deepEqual(res.items.map((i) => i.canonicalId), ['ios:mumu.pduola.HDManager', 'ios:other']);
+    assert.equal(res.removed[0].removed, 'ios:mumu.pduola.WQManager');
+
+    for (const f of ['ios', 'android']) {
+      const items = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, `public/data/apps/${f}.json`), 'utf8')).items;
+      assert.equal(dedupeCatalogByOrigin(items).removed.length, 0, `${f} catalog still has same-origin duplicates`);
+    }
+    for (const f of ['ios-summaries-zh.json', 'ios-summaries-en.json']) {
+      const raw = fs.readFileSync(path.join(ROOT_DIR, 'scripts/pipeline', f), 'utf8');
+      assert.equal(raw.includes('mumu.pduola.WQManager'), false);
+    }
+  });
+
+  it('parseCustomSourcePayload 顶层缺失图标时回退为首个带 iconURL 的应用图标', () => {
+    const payload = {
+      name: 'AltStore',
+      apps: [
+        { name: 'NoIcon', bundleIdentifier: 'a.b', downloadURL: 'https://e.com/a.ipa' },
+        { name: 'Delta', bundleIdentifier: 'c.d', iconURL: 'https://e.com/delta.png', downloadURL: 'https://e.com/d.ipa' }
+      ]
+    };
+    const ok = parseCustomSourcePayload(payload, 'https://e.com/apps.json');
+    assert.equal(ok.ok, true);
+    assert.equal(ok.sourceIconUrl, 'https://e.com/delta.png');
+    const withTop = parseCustomSourcePayload({ ...payload, iconURL: 'https://e.com/top.png' }, 'https://e.com/apps.json');
+    assert.equal(withTop.sourceIconUrl, 'https://e.com/top.png');
+
+    const panelSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/apps/CustomSourcesPanel.tsx'), 'utf8');
+    assert.ok(panelSrc.includes('entry.apps.find((a) => Boolean(a.iconUrl))?.iconUrl'));
+    assert.ok(panelSrc.includes('cached.apps.find((a) => Boolean(a.iconUrl))?.iconUrl'));
+  });
+
+  it('排序项副文案中英齐备', () => {
+    for (const k of ['heat', 'updated', 'downloads', 'stars']) {
+      assert.ok(LOCALE_MESSAGES['zh-CN'][`apps.sort.${k}Hint`]);
+      assert.ok(LOCALE_MESSAGES.en[`apps.sort.${k}Hint`]);
+    }
   });
 });

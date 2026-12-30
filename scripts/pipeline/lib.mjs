@@ -94,6 +94,64 @@ export async function writeCatalogWithSplitNotes(fullJsonPath, payload) {
   );
 }
 
+function normalizeOriginUrl(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[?#].*$/, '')
+    .replace(/\.git$/, '')
+    .replace(/\/+$/, '');
+}
+
+function alnumKey(s) {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
+}
+
+function originMatchScore(item) {
+  const name = alnumKey(item.name);
+  if (!name) return 0;
+  const url = String(item.channels?.[0]?.url || '');
+  const file = alnumKey(decodeURIComponent(url.split('/').pop() || '').replace(/\.[a-z]+$/i, ''));
+  const repoName = alnumKey(String(item.repoUrl || '').split('/').pop());
+  let score = 0;
+  if (file && file.includes(name)) score += 2;
+  if (repoName && repoName === name) score += 1;
+  return score;
+}
+
+/**
+ * Collapse same-origin duplicates (same normalized repoUrl + same normalized primary download URL).
+ * Keeps the entry whose name best matches the package filename / repo name (ties keep the first).
+ */
+export function dedupeCatalogByOrigin(items) {
+  const list = Array.isArray(items) ? items : [];
+  const groups = new Map();
+  list.forEach((item, idx) => {
+    const repo = normalizeOriginUrl(item?.repoUrl);
+    const dl = normalizeOriginUrl(item?.channels?.[0]?.url);
+    if (!repo || !dl) return;
+    const key = `${repo}|${dl}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(idx);
+  });
+  const drop = new Set();
+  const removed = [];
+  for (const idxs of groups.values()) {
+    if (idxs.length < 2) continue;
+    let best = idxs[0];
+    for (const i of idxs.slice(1)) {
+      if (originMatchScore(list[i]) > originMatchScore(list[best])) best = i;
+    }
+    for (const i of idxs) {
+      if (i !== best) {
+        drop.add(i);
+        removed.push({ removed: list[i].canonicalId, kept: list[best].canonicalId });
+      }
+    }
+  }
+  return { items: list.filter((_, i) => !drop.has(i)), removed };
+}
+
 export function stripEmoji(input) {
   if (typeof input !== 'string') return '';
   return input

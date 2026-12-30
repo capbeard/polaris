@@ -142,7 +142,10 @@ function buildInitialSourceStates(
         loading: false,
         refreshing: false,
         sourceName: entry.sourceName || src.name,
-        sourceIconUrl: entry.sourceIconUrl || src.iconUrl,
+        sourceIconUrl:
+          entry.sourceIconUrl ||
+          src.iconUrl ||
+          entry.apps.find((a) => Boolean(a.iconUrl))?.iconUrl,
         tintColor: entry.tintColor || src.tintColor,
         apps: entry.apps,
         lastRefreshedAt: entry.lastRefreshedAt,
@@ -559,7 +562,10 @@ export default function CustomSourcesPanel({
                   loading: false,
                   refreshing: false,
                   sourceName: cached.sourceName || src.name,
-                  sourceIconUrl: cached.sourceIconUrl || src.iconUrl,
+                  sourceIconUrl:
+                    cached.sourceIconUrl ||
+                    src.iconUrl ||
+                    cached.apps.find((a) => Boolean(a.iconUrl))?.iconUrl,
                   tintColor: cached.tintColor || src.tintColor,
                   apps: cached.apps,
                   lastRefreshedAt: cached.lastRefreshedAt,

@@ -600,12 +600,12 @@ export default function AppsHub() {
     [platform]
   );
 
-  const sortOptions = useMemo<Array<{ id: CatalogSort; label: string; triggerLabel: string }>>(
+  const sortOptions = useMemo<Array<{ id: CatalogSort; label: string; hint: string; triggerLabel: string }>>(
     () => [
-      { id: 'heat', label: t('apps.sort.heat'), triggerLabel: t('apps.sort.heatShort') },
-      { id: 'updated', label: t('apps.sort.updated'), triggerLabel: t('apps.sort.updatedShort') },
-      { id: 'downloads', label: t('apps.sort.downloads'), triggerLabel: t('apps.sort.downloadsShort') },
-      { id: 'stars', label: t('apps.sort.stars'), triggerLabel: t('apps.sort.starsShort') }
+      { id: 'heat', label: t('apps.sort.heat'), hint: t('apps.sort.heatHint'), triggerLabel: t('apps.sort.heatShort') },
+      { id: 'updated', label: t('apps.sort.updated'), hint: t('apps.sort.updatedHint'), triggerLabel: t('apps.sort.updatedShort') },
+      { id: 'downloads', label: t('apps.sort.downloads'), hint: t('apps.sort.downloadsHint'), triggerLabel: t('apps.sort.downloadsShort') },
+      { id: 'stars', label: t('apps.sort.stars'), hint: t('apps.sort.starsHint'), triggerLabel: t('apps.sort.starsShort') }
     ],
     [t]
   );
@@ -979,7 +979,7 @@ export default function AppsHub() {
                   <div
                     role="menu"
                     aria-label={t('apps.sort.menuAria')}
-                    className="absolute right-0 top-full mt-1.5 z-40 min-w-[144px] rounded-xl border p-1 polaris-glass"
+                    className="absolute right-0 top-full mt-1.5 z-40 w-[216px] rounded-xl border p-1 polaris-glass"
                     style={{
                       borderColor: 'var(--polaris-glass-border)'
                     }}
@@ -1009,8 +1009,16 @@ export default function AppsHub() {
                               : { color: 'var(--polaris-muted)' }
                           }
                         >
-                          <span>{opt.label}</span>
-                          {active && <Check size={12} style={{ color: 'var(--polaris-gold)' }} />}
+                          <span className="min-w-0 flex flex-col gap-0.5">
+                            <span>{opt.label}</span>
+                            <span
+                              className="text-[11px] leading-tight truncate"
+                              style={{ color: 'var(--polaris-muted)', fontWeight: 400, opacity: 0.8 }}
+                            >
+                              {opt.hint}
+                            </span>
+                          </span>
+                          {active && <Check size={12} className="shrink-0" style={{ color: 'var(--polaris-gold)' }} />}
                         </button>
                       );
                     })}

@@ -7,6 +7,7 @@ import {
   DATA_DIR,
   PIPELINE_DIR,
   classifyAppCategoryNode,
+  dedupeCatalogByOrigin,
   extractReleaseTagFromUrl,
   fetchGitHubBatchRepos,
   fetchGitHubLatestReleaseOnly,
@@ -224,6 +225,12 @@ async function main() {
         }
       ]
     });
+  }
+
+  const dedupRes = dedupeCatalogByOrigin(nextItems);
+  nextItems.splice(0, nextItems.length, ...dedupRes.items);
+  for (const r of dedupRes.removed) {
+    console.log(`[sync-android] deduped same-origin entry: removed ${r.removed}, kept ${r.kept}`);
   }
 
   const prevCount = Array.isArray(existing?.items) ? existing.items.length : 0;
