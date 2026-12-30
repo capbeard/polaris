@@ -1028,7 +1028,7 @@ export default function CustomSourcesPanel({
         className={`polaris-source-hero-card px-3.5 py-3 select-none ${
           isSingle
             ? 'w-full'
-            : `relative shrink-0 w-[76%] sm:w-[70%] lg:w-[60%] snap-center -mx-1.5 ${
+            : `relative shrink-0 w-[84%] sm:w-[78%] lg:w-[66%] snap-center ${
                 isActive ? 'z-10' : 'z-0 cursor-pointer'
               }`
         }`}
@@ -1036,12 +1036,17 @@ export default function CustomSourcesPanel({
           isSingle
             ? undefined
             : {
-                transform: isActive
-                  ? 'perspective(900px) rotateY(0deg) scale(1)'
+                transformOrigin: isActive
+                  ? 'center center'
                   : index < activeIndex
-                    ? 'perspective(900px) rotateY(8deg) scale(0.88)'
-                    : 'perspective(900px) rotateY(-8deg) scale(0.88)',
-                opacity: isActive ? 1 : 0.54
+                    ? 'right center'
+                    : 'left center',
+                transform: isActive
+                  ? 'perspective(600px) rotateY(0deg) scale(1)'
+                  : index < activeIndex
+                    ? 'perspective(600px) translateX(16px) rotateY(18deg) scale(0.88)'
+                    : 'perspective(600px) translateX(-16px) rotateY(-18deg) scale(0.88)',
+                opacity: isActive ? 1 : 0.46
               }
         }
       >
@@ -1163,7 +1168,7 @@ export default function CustomSourcesPanel({
             <div
               ref={carouselRef}
               onScroll={handleCarouselScroll}
-              className="relative -mx-4 px-[12%] sm:px-[15%] lg:px-[20%] pt-1.5 pb-4 -mb-2.5 flex items-center gap-0 overflow-x-auto polaris-scroll-hide snap-x snap-mandatory"
+              className="relative -mx-4 px-[8%] sm:px-[11%] lg:px-[17%] pt-1.5 pb-4 -mb-2.5 flex items-center gap-0 overflow-x-auto polaris-scroll-hide snap-x snap-mandatory"
             >
               {customSources.map((src, idx) => renderHeroSourceCard(src, idx, false))}
             </div>
