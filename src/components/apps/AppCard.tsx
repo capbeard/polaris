@@ -680,8 +680,11 @@ function AppCard({
                 <span
                   title={t('card.rising')}
                   aria-label={t('card.rising')}
-                  className="inline-flex items-center shrink-0"
-                  style={{ color: 'var(--polaris-flame)' }}
+                  className="inline-flex items-center shrink-0 polaris-flame-breath"
+                  style={{
+                    color: 'var(--polaris-flame)',
+                    animationDelay: `-${((app.name.length * 37 + app.name.charCodeAt(0)) % 24) * 0.1}s`
+                  }}
                 >
                   <Flame className="w-3.5 h-3.5 shrink-0" fill="currentColor" />
                 </span>
@@ -767,7 +770,7 @@ function AppCard({
                 fill="currentColor"
                 strokeWidth={0}
                 aria-hidden="true"
-                style={{ color: 'var(--polaris-gold)' }}
+                style={{ color: 'var(--polaris-gh-star)' }}
               />
               <span>{starsText}</span>
             </span>
