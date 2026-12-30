@@ -1250,14 +1250,14 @@ export default function CustomSourcesPanel({
         : isPrev
           ? {
               transformOrigin: 'left center',
-              transform: `translate3d(${dragSideShift}px, -50%, 0) perspective(460px) rotateY(22deg) scale(0.80)`,
-              opacity: 0.48,
+              transform: `translate3d(${dragSideShift}px, -50%, 0) perspective(340px) rotateY(30deg) scale(0.72)`,
+              opacity: 0.42,
               ...(deckDragX !== 0 ? { transition: 'none' } : {})
             }
           : {
-              transformOrigin: 'right center',
-              transform: `translate3d(${dragSideShift}px, -50%, 0) perspective(460px) rotateY(-22deg) scale(0.80)`,
-              opacity: 0.48,
+              transformOrigin: 'left center',
+              transform: `translate3d(${dragSideShift}px, -50%, 0) perspective(340px) rotateY(-30deg) scale(0.72)`,
+              opacity: 0.42,
               ...(deckDragX !== 0 ? { transition: 'none' } : {})
             };
 
@@ -1282,7 +1282,7 @@ export default function CustomSourcesPanel({
               : isPrev
                 ? 'absolute top-1/2 left-0 z-10 w-[69%] sm:w-[66%] lg:w-[58%] cursor-pointer'
                 : isNext
-                  ? 'absolute top-1/2 right-0 z-10 w-[69%] sm:w-[66%] lg:w-[58%] cursor-pointer'
+                  ? 'absolute top-1/2 left-[79%] sm:left-[78%] lg:left-[75%] z-10 w-[69%] sm:w-[66%] lg:w-[58%] cursor-pointer'
                   : 'hidden'
         }`}
         style={cardStyle}
