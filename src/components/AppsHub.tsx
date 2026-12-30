@@ -953,7 +953,7 @@ export default function AppsHub() {
       {toastMsg && (
         <div
           role="status"
-          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[110] polaris-glass px-4 py-2 rounded-full text-xs font-medium border whitespace-nowrap"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[110] polaris-glass px-4 py-2 max-w-[calc(100vw-2rem)] rounded-2xl text-xs text-center leading-snug font-medium border"
           style={{
             borderColor: 'var(--polaris-gold-border)',
             color: 'var(--polaris-text)'

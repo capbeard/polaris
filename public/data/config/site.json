@@ -67,13 +67,6 @@
       "url": "https://community-apps.sidestore.io/sidecommunity.json",
       "platform": "ios",
       "summary": "SideStore 官方维护的社区开源应用聚合源"
-    },
-    {
-      "id": "preset-altstore-official",
-      "name": "AltStore 官方公开源",
-      "url": "https://apps.altstore.io",
-      "platform": "ios",
-      "summary": "AltStore 官方发布的标杆应用源（Delta / Clip 等）"
     }
   ],
   "analytics": {

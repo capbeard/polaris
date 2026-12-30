@@ -644,7 +644,10 @@ export default function CustomSourcesPanel({
       }
     }));
     setSubCardOpen(false);
-    selectActiveSource(res.source.id, { haptic: false });
+    const targetId = res.source.id;
+    requestAnimationFrame(() =>
+      selectActiveSource(targetId, { scrollCarousel: true, haptic: false })
+    );
     onToast(`已加入「${importPreview.sourceName || res.source.name}」（${importPreview.apps.length} 款应用）`);
     closeImportPreview();
   };
@@ -680,8 +683,11 @@ export default function CustomSourcesPanel({
     setAddingPresets(false);
     if (addedCount > 0) {
       setSubCardOpen(false);
-      if (createdSources[0]) {
-        selectActiveSource(createdSources[0].id, { haptic: false });
+      const firstAddedId = createdSources[0]?.id;
+      if (firstAddedId) {
+        requestAnimationFrame(() =>
+          selectActiveSource(firstAddedId, { scrollCarousel: true, haptic: false })
+        );
       }
       onToast(`已添加 ${addedCount} 个推荐公开软件源`);
     } else {
@@ -714,7 +720,9 @@ export default function CustomSourcesPanel({
       suppressToast: true
     });
     setAddingSource(false);
-    selectActiveSource(created.id, { haptic: false });
+    requestAnimationFrame(() =>
+      selectActiveSource(created.id, { scrollCarousel: true, haptic: false })
+    );
     if (result.ok && result.count > 0) {
       setSubCardOpen(false);
       onToast(`已添加软件源，解析出 ${result.count} 个应用`);
@@ -857,7 +865,7 @@ export default function CustomSourcesPanel({
       (entries) => {
         const entry = entries[0];
         if (!entry) return;
-        setShowMiniBar(!entry.isIntersecting && entry.boundingClientRect.top < 80);
+        setShowMiniBar(!entry.isIntersecting && entry.boundingClientRect.top < 140);
       },
       { rootMargin: '-56px 0px 0px 0px', threshold: 0 }
     );
@@ -951,7 +959,18 @@ export default function CustomSourcesPanel({
     sourceInput.trim() && !/^https?:\/\//i.test(sourceInput.trim())
   );
 
-  const renderHeroSourceCard = (src: CustomSource, isActive: boolean, isSingle: boolean) => {
+  const activeIndex = useMemo(() => {
+    if (!activeSource) return 0;
+    const idx = customSources.findIndex((s) => s.id === activeSource.id);
+    return idx >= 0 ? idx : 0;
+  }, [customSources, activeSource]);
+
+  const renderHeroSourceCard = (
+    src: CustomSource,
+    index: number,
+    isSingle: boolean
+  ) => {
+    const isActive = isSingle || index === activeIndex;
     const st = sourceStates[src.id];
     const displayName = st?.sourceName || src.name;
     const eyebrow = getSourceEyebrow(src, st?.apps);
@@ -1009,14 +1028,20 @@ export default function CustomSourcesPanel({
         className={`polaris-source-hero-card px-3.5 py-3 select-none ${
           isSingle
             ? 'w-full'
-            : `shrink-0 w-[85%] sm:w-[82%] lg:w-[72%] snap-center ${isActive ? '' : 'cursor-pointer'}`
+            : `relative shrink-0 w-[76%] sm:w-[70%] lg:w-[60%] snap-center -mx-1.5 ${
+                isActive ? 'z-10' : 'z-0 cursor-pointer'
+              }`
         }`}
         style={
           isSingle
             ? undefined
             : {
-                transform: isActive ? 'scale(1)' : 'scale(0.92)',
-                opacity: isActive ? 1 : 0.56
+                transform: isActive
+                  ? 'perspective(900px) rotateY(0deg) scale(1)'
+                  : index < activeIndex
+                    ? 'perspective(900px) rotateY(8deg) scale(0.88)'
+                    : 'perspective(900px) rotateY(-8deg) scale(0.88)',
+                opacity: isActive ? 1 : 0.54
               }
         }
       >
@@ -1080,7 +1105,7 @@ export default function CustomSourcesPanel({
       {customSources.length >= 2 && (
         <div
           aria-hidden={!showMiniBar}
-          className={`fixed top-[calc(env(safe-area-inset-top)+52px)] left-1/2 -translate-x-1/2 z-20 transition-all duration-200 ${
+          className={`fixed top-[calc(env(safe-area-inset-top)+62px)] left-1/2 -translate-x-1/2 z-20 transition-all duration-200 ${
             showMiniBar
               ? 'opacity-100 translate-y-0 pointer-events-auto'
               : 'opacity-0 -translate-y-2 pointer-events-none'
@@ -1112,7 +1137,7 @@ export default function CustomSourcesPanel({
                   }
                   className={`shrink-0 rounded-[8px] p-0.5 transition-all duration-150 polaris-btn-press ${
                     isSelected
-                      ? 'opacity-100 scale-105 ring-[1.5px] ring-[var(--polaris-gold)]'
+                      ? 'opacity-100 scale-105 ring-[1.5px] ring-[var(--polaris-primary-bg)]'
                       : 'opacity-55 hover:opacity-85 scale-95'
                   }`}
                 >
@@ -1133,16 +1158,14 @@ export default function CustomSourcesPanel({
       {customSources.length > 0 && activeSource && (
         <div className="space-y-2.5">
           {customSources.length === 1 ? (
-            renderHeroSourceCard(customSources[0], true, true)
+            renderHeroSourceCard(customSources[0], 0, true)
           ) : (
             <div
               ref={carouselRef}
               onScroll={handleCarouselScroll}
-              className="-mx-4 px-[7.5%] sm:px-[9%] lg:px-[14%] py-1 flex items-center gap-3 overflow-x-auto polaris-scroll-hide snap-x snap-mandatory"
+              className="relative -mx-4 px-[12%] sm:px-[15%] lg:px-[20%] pt-1.5 pb-4 -mb-2.5 flex items-center gap-0 overflow-x-auto polaris-scroll-hide snap-x snap-mandatory"
             >
-              {customSources.map((src) =>
-                renderHeroSourceCard(src, src.id === activeSource.id, false)
-              )}
+              {customSources.map((src, idx) => renderHeroSourceCard(src, idx, false))}
             </div>
           )}
 
@@ -1168,7 +1191,9 @@ export default function CustomSourcesPanel({
                           isActive ? 'w-4' : 'w-1.5 opacity-35'
                         }`}
                         style={{
-                          backgroundColor: isActive ? 'var(--polaris-text)' : 'var(--polaris-muted)'
+                          backgroundColor: isActive
+                            ? 'var(--polaris-primary-bg)'
+                            : 'var(--polaris-muted)'
                         }}
                       />
                     </button>
