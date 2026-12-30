@@ -137,3 +137,5 @@ The unsigned iOS IPA is built automatically by `.github/workflows/build-ipa.yml`
 ---
 
 Maintained open-source by [capbeard](https://github.com/capbeard) under [AGPL-3.0](LICENSE). Feedback and open-source project suggestions are welcome via [GitHub Issues](https://github.com/capbeard/polaris/issues). · 由 [capbeard](https://github.com/capbeard) 以 [AGPL-3.0](LICENSE) 协议开源维护，欢迎前往 [GitHub Issues](https://github.com/capbeard/polaris/issues) 提交反馈或开源项目收录建议。
+
+The Polaris name and icon are trademarks of the author and are not covered by the AGPL-3.0 license; forks and derivative works must use a different name and icon. · Polaris 名称与图标为作者商标，不在 AGPL-3.0 授权范围内；Fork 与衍生作品请使用不同的名称与图标。
