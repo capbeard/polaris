@@ -701,18 +701,6 @@ function AppCard({
                   {auxBadgeLabel}
                 </span>
               )}
-              {hasUpdate && !showUpdateBanner && (
-                <span
-                  className="px-1.5 py-0.5 rounded-full text-[10px] border font-medium"
-                  style={{
-                    backgroundColor: 'var(--polaris-gold-soft)',
-                    borderColor: 'var(--polaris-gold-border)',
-                    color: 'var(--polaris-gold)'
-                  }}
-                >
-                  {t('card.updatable')}
-                </span>
-              )}
             </div>
 
             {app.author && (
@@ -866,7 +854,7 @@ function AppCard({
         if (coreParts.length === 0 && !dateText && !staleWarning) return null;
         return (
           <div
-            className="flex items-center gap-1 min-w-0 text-[12px] leading-snug polaris-num"
+            className="flex items-center justify-between gap-2 min-w-0 text-[12px] leading-snug polaris-num"
             style={{ color: 'var(--polaris-muted)' }}
           >
             {isPrerelease && versionText ? (
@@ -895,17 +883,15 @@ function AppCard({
               )
             )}
             {dateText && (
-              <span className="shrink-0 whitespace-nowrap">
-                {coreParts.length > 0 ? '· ' : ''}
+              <span className="ml-auto shrink-0 whitespace-nowrap text-right">
                 {dateText}
               </span>
             )}
             {staleWarning && (
               <span
-                className="shrink-0 whitespace-nowrap text-[11px]"
+                className="ml-auto shrink-0 whitespace-nowrap text-right text-[11px]"
                 style={{ color: 'var(--polaris-muted)' }}
               >
-                {coreParts.length > 0 ? '· ' : ''}
                 {staleWarning}
               </span>
             )}
@@ -934,17 +920,14 @@ function AppCard({
                   }
                   title={isFav ? t('card.saved') : t('card.save')}
                   onClick={(e) => onToggleFavorite(e, app)}
-                  className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press ${pillPad} ${isFav ? 'border border-transparent' : 'polaris-optical-btn'} ${isPopping ? 'polaris-pop' : ''}`}
-                  style={
-                    isFav
-                      ? {
-                          backgroundColor: 'var(--polaris-gold-soft)',
-                          color: 'var(--polaris-amber)'
-                        }
-                      : undefined
-                  }
+                  className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press ${pillPad} ${isPopping ? 'polaris-pop' : ''}`}
                 >
-                  <Bookmark size={11} strokeWidth={1.75} fill={isFav ? 'currentColor' : 'none'} />
+                  <Bookmark
+                    size={11}
+                    strokeWidth={1.75}
+                    fill={isFav ? 'currentColor' : 'none'}
+                    style={isFav ? { color: 'var(--polaris-gold)' } : undefined}
+                  />
                   <span>{isFav ? t('card.saved') : t('card.save')}</span>
                 </button>
 
@@ -989,11 +972,20 @@ function AppCard({
               <div className="shrink-0 flex items-center flex-nowrap">
                 {hasSplitSigner && signerHref ? (
                   <div
-                    className="inline-flex items-stretch rounded-full overflow-hidden select-none shrink-0 polaris-card-cta polaris-btn-press"
+                    className={`inline-flex items-stretch rounded-full overflow-hidden select-none shrink-0 polaris-btn-press ${
+                      hasUpdate ? 'polaris-update-cta' : 'polaris-card-cta'
+                    }`}
                   >
                     <a
                       href={signerHref}
-                      title={t('card.signerOpenTitle', { signer: activeSigner.name })}
+                      title={
+                        hasUpdate
+                          ? t('card.updateOpenSignerTitle', {
+                              signer: activeSigner.name,
+                              version: versionText
+                            })
+                          : t('card.signerOpenTitle', { signer: activeSigner.name })
+                      }
                       onPointerDown={(e) => {
                         if (e.button !== 0 && e.pointerType === 'mouse') return;
                         cancelLongPress();
@@ -1035,7 +1027,7 @@ function AppCard({
                         nested || locale === 'en' ? 'pl-2 pr-1.5' : 'pl-2.5 pr-1.5'
                       }`}
                     >
-                      <span>{activeSigner.shortLabel}</span>
+                      <span>{hasUpdate ? t('card.update') : activeSigner.shortLabel}</span>
                     </a>
                     <button
                       type="button"
@@ -1047,7 +1039,11 @@ function AppCard({
                         setShowSignerPicker(true);
                       }}
                       className="inline-flex items-center justify-center px-1.5 py-1 border-l whitespace-nowrap transition-opacity hover:opacity-85"
-                      style={{ borderColor: 'var(--polaris-card-cta-divider)' }}
+                      style={{
+                        borderColor: hasUpdate
+                          ? 'var(--polaris-primary-divider)'
+                          : 'var(--polaris-card-cta-divider)'
+                      }}
                     >
                       <ChevronDown size={12} strokeWidth={1.75} />
                     </button>
@@ -1062,9 +1058,9 @@ function AppCard({
                         e.stopPropagation();
                         if (isDirectPackage) handleRecordDownload();
                       }}
-                      className={`inline-flex items-center gap-1 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 polaris-card-cta polaris-btn-press ${
-                        nested ? 'px-2.5' : 'px-3'
-                      }`}
+                      className={`inline-flex items-center gap-1 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 polaris-btn-press ${
+                        hasUpdate ? 'polaris-update-cta' : 'polaris-card-cta'
+                      } ${nested ? 'px-2.5' : 'px-3'}`}
                     >
                       {isDirectPackage ? <Download size={12} strokeWidth={1.75} /> : <ExternalLink size={12} strokeWidth={1.75} />}
                       <span>{primaryButtonLabel}</span>

@@ -172,5 +172,6 @@
   "ios:com.kdt.SparseBox": "On-device sideloading and system configuration toolbox powered by SparseRestore.",
   "ios:com.moonlight-stream.MoonlightPlus": "Enhanced Moonlight PC game streaming client for iOS with external display support.",
   "ios:com.lihaoyun6.OldSend": "Native LocalSend LAN file-sharing client backported to legacy iOS devices (down to iOS 3.1.3).",
-  "ios:org.jellyfin.swiftfin.https": "Swiftfin fork supporting self-signed and untrusted LAN HTTPS certificates for Jellyfin."
+  "ios:org.jellyfin.swiftfin.https": "Swiftfin fork supporting self-signed and untrusted LAN HTTPS certificates for Jellyfin.",
+  "ios:com.huami.awe": "Third-party Douyin client adapted for iPhone Duo and standard iPhones."
 }

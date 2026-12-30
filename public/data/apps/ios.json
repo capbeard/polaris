@@ -6823,7 +6823,8 @@
       "supportedPlatforms": [
         "ios"
       ],
-      "heatScore": 52.47
+      "heatScore": 52.47,
+      "summaryEn": "Third-party Douyin client adapted for iPhone Duo and standard iPhones."
     },
     {
       "canonicalId": "ios:com.jerkgram.ios",
