@@ -53,6 +53,7 @@ import {
   sanitizeSourceUrl,
   sanitizeTelegramUrl
 } from '@/lib/url';
+import { APP_VERSION } from '@/lib/version';
 import {
   SUPPORTED_PLATFORM_LABELS,
   type AppEntry,
@@ -316,7 +317,8 @@ export default function UpdatableAppRow({
       : null;
 
   const rawVersion = app.latestVersion || primary?.version || '';
-  const trackedVer = getFavoriteTrackedVersion(favRecord);
+  const trackedVer =
+    isNativeApp() && isPolarisSelf ? APP_VERSION : getFavoriteTrackedVersion(favRecord);
   const trackedVerText = formatVersionBadge(trackedVer);
   const versionText = formatVersionBadge(rawVersion);
   const isPrerelease = isPrereleaseVersion(rawVersion);

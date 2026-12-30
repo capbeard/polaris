@@ -1327,6 +1327,35 @@ export function updateCustomSourceName(id: string, name: string): void {
   writeJson(STORAGE_KEYS.customSources, next);
 }
 
+/**
+ * 按传入 ID 顺序持久化重排自定义软件源。
+ * 保留未在 orderedIds 中的其他软件源（例如其他平台）的相对顺序。
+ */
+export function reorderCustomSources(orderedIds: string[]): boolean {
+  const current = getCustomSources();
+  if (current.length <= 1 || orderedIds.length === 0) return true;
+  const byId = new Map<string, CustomSource>();
+  for (const src of current) {
+    byId.set(src.id, src);
+  }
+  const seen = new Set<string>();
+  const reordered: CustomSource[] = [];
+  for (const id of orderedIds) {
+    if (seen.has(id)) continue;
+    const hit = byId.get(id);
+    if (hit) {
+      seen.add(id);
+      reordered.push(hit);
+    }
+  }
+  if (reordered.length === 0) return true;
+  let cursor = 0;
+  const next = current.map((src) => (seen.has(src.id) ? reordered[cursor++] : src));
+  const unchanged = next.every((src, idx) => src.id === current[idx]?.id);
+  if (unchanged) return true;
+  return writeJson(STORAGE_KEYS.customSources, next);
+}
+
 export function updateCustomSourceMeta(
   id: string,
   meta: { name?: string; iconUrl?: string; tintColor?: string }

@@ -123,7 +123,7 @@ export default function SettingsPanel() {
     const init = getPrefs();
     return init.mirror.enabled && !getCachedMirrorBenchmark().fresh;
   });
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [readonlyTokenOpen, setReadonlyTokenOpen] = useState(false);
   const [hasGhToken, setHasGhToken] = useState<boolean>(() => Boolean(getGitHubToken()));
   const [tokenSource, setTokenSource] = useState<GitHubTokenSource>(() => getGitHubTokenSource());
   const [ghTokenInput, setGhTokenInput] = useState<string>(() => getGitHubToken());
@@ -534,10 +534,15 @@ export default function SettingsPanel() {
   );
 
   useEffect(() => {
-    if (advancedOpen && hasGhToken && tokenCheckState === 'idle') {
+    if (
+      activeSubmenu === 'gistSync' &&
+      readonlyTokenOpen &&
+      hasGhToken &&
+      tokenCheckState === 'idle'
+    ) {
       void checkTokenQuota(getGitHubToken(), 'silent');
     }
-  }, [advancedOpen, hasGhToken, tokenCheckState, checkTokenQuota]);
+  }, [activeSubmenu, readonlyTokenOpen, hasGhToken, tokenCheckState, checkTokenQuota]);
 
   const mirrorStatusText = getMirrorRuntimeLabel(prefs, siteConfig, mirrorTesting);
   const activeSigner = getSignerById(prefs.defaultSigner || 'lcsign', prefs.customSigner);
@@ -802,7 +807,7 @@ export default function SettingsPanel() {
         )}
       </section>
 
-      {/* 第 2 组（数据与进阶）：云端同步（GitHub Gist） -> 备份与恢复 -> 进阶（GitHub Token） */}
+      {/* 第 2 组（数据与云端）：云端同步与 GitHub 令牌 -> 备份与恢复 */}
       <section
         className="polaris-card border divide-y text-xs overflow-hidden"
         style={{ borderColor: 'var(--polaris-border)' }}
@@ -812,6 +817,7 @@ export default function SettingsPanel() {
           onClick={() => {
             setGistFeedback(null);
             setGistEmergencyOpen(false);
+            setReadonlyTokenOpen(!hasGistSync && hasGhToken);
             setActiveSubmenu('gistSync');
           }}
           className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left"
@@ -821,21 +827,32 @@ export default function SettingsPanel() {
             <Cloud
               size={15}
               strokeWidth={1.75}
-              style={{ color: hasGistSync ? 'var(--polaris-gold)' : 'var(--polaris-muted)' }}
+              style={{
+                color:
+                  hasGistSync || (hasGhToken && tokenCheckState !== 'invalid')
+                    ? 'var(--polaris-gold)'
+                    : 'var(--polaris-muted)'
+              }}
               className="shrink-0"
             />
-            <span className="font-medium text-sm truncate">云端同步（GitHub Gist）</span>
+            <span className="font-medium text-sm truncate">云端同步与 GitHub 令牌</span>
           </span>
           <span
             className="inline-flex items-center gap-1.5 shrink-0 polaris-num"
             style={{ color: 'var(--polaris-muted)' }}
           >
             <span>
-              {!hasGistSync
-                ? '未配置'
-                : gistSyncMeta?.lastSyncedAt
+              {hasGistSync
+                ? gistSyncMeta?.lastSyncedAt
                   ? `上次同步 ${formatRelativeTime(gistSyncMeta.lastSyncedAt)}`
-                  : '已连接'}
+                  : '已连接'
+                : hasGhToken
+                  ? tokenCheckState === 'checking'
+                    ? '验证中…'
+                    : tokenCheckState === 'invalid'
+                      ? '令牌已失效'
+                      : '仅只读提额 · 5,000 次/时'
+                  : '未配置'}
             </span>
             <ChevronRight size={14} />
           </span>
@@ -856,174 +873,6 @@ export default function SettingsPanel() {
             <ChevronRight size={14} />
           </span>
         </button>
-
-        <div style={{ borderColor: 'var(--polaris-border)' }}>
-          <button
-            type="button"
-            aria-expanded={advancedOpen}
-            onClick={() => setAdvancedOpen((prev) => !prev)}
-            className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left"
-          >
-            <span className="inline-flex items-center gap-2.5 min-w-0">
-              <KeyRound size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-              <span className="font-medium text-sm">进阶</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 shrink-0 polaris-num" style={{ color: 'var(--polaris-muted)' }}>
-              <span
-                style={tokenSource === 'gist' && tokenCheckState !== 'invalid' ? { color: 'var(--polaris-gold)' } : undefined}
-              >
-                {tokenSource === 'none'
-                  ? '60 次/时'
-                  : tokenCheckState === 'checking'
-                    ? '验证中…'
-                    : tokenCheckState === 'invalid'
-                      ? '已失效'
-                      : tokenSource === 'gist'
-                        ? tokenCheckState === 'verified' && tokenQuota
-                          ? `已复用 · 剩余 ${tokenQuota.remaining.toLocaleString()}`
-                          : '已复用同步令牌 · 5,000 次/时'
-                        : tokenCheckState === 'verified' && tokenQuota
-                          ? `剩余 ${tokenQuota.remaining.toLocaleString()} / ${tokenQuota.limit.toLocaleString()}`
-                          : tokenCheckState === 'unverified'
-                            ? '已存（待验证）'
-                            : '已配置'}
-              </span>
-              {advancedOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </span>
-          </button>
-
-          {advancedOpen && (
-            <div
-              className="px-4 pb-4 pt-3 border-t space-y-2.5"
-              style={{ borderColor: 'var(--polaris-border)' }}
-            >
-              <div className="space-y-1">
-                <div className="font-medium" style={{ color: 'var(--polaris-text)' }}>
-                  GitHub Personal Access Token（仅存当前设备本地）
-                </div>
-                {tokenSource === 'gist' && (
-                  <p
-                    className="text-[11px] leading-relaxed font-medium"
-                    style={{ color: 'var(--polaris-gold)' }}
-                  >
-                    已复用同步令牌 · 5,000 次/时
-                  </p>
-                )}
-                <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
-                  {tokenSource === 'gist'
-                    ? '当前公开 API 请求已自动复用云端同步令牌（不会回填明文）；如需独立只读令牌，可在下方单独保存覆盖。'
-                    : hasGhToken && tokenCheckState === 'verified' && tokenQuota
-                      ? `当前真实剩余额度：${tokenQuota.remaining.toLocaleString()} / ${tokenQuota.limit.toLocaleString()} 次/小时（仅存当前设备本地，不随备份导出）。`
-                      : '可选配置，仅存当前设备本地（不随备份导出、不经任何服务器）。保存时将真实请求 GitHub 接口校验额度。若已开启上方「云端同步」，将自动复用同步令牌提额至 5,000 次/时，无需重复填写。'}
-                </p>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 text-[11px]">
-                  <a
-                    href="https://github.com/settings/tokens/new?description=Polaris"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium underline underline-offset-4 transition-opacity hover:opacity-80"
-                    style={{ color: 'var(--polaris-gold)' }}
-                  >
-                    <span>前往 GitHub 创建令牌</span>
-                    <ExternalLink size={11} />
-                  </a>
-                  <span style={{ color: 'var(--polaris-muted)' }}>
-                    仅读取公开仓库，无需勾选任何权限
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="password"
-                  autoComplete="off"
-                  value={ghTokenInput}
-                  onChange={(e) => {
-                    setGhTokenInput(e.target.value);
-                    if (tokenFeedback?.kind === 'error') setTokenFeedback(null);
-                  }}
-                  placeholder="ghp_... 或 github_pat_..."
-                  className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border font-mono text-[16px] lg:text-xs outline-none"
-                  style={{
-                    backgroundColor: 'var(--polaris-bg)',
-                    borderColor: tokenFeedback?.kind === 'error' ? '#f87171' : 'var(--polaris-border)',
-                    color: 'var(--polaris-text)'
-                  }}
-                />
-                <button
-                  type="button"
-                  disabled={tokenCheckState === 'checking' || !ghTokenInput.trim()}
-                  onClick={() => void checkTokenQuota(ghTokenInput, 'save')}
-                  className="shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-semibold disabled:opacity-60 polaris-btn-press"
-                  style={{
-                    backgroundColor: 'var(--polaris-primary-bg)',
-                    color: 'var(--polaris-primary-fg)'
-                  }}
-                >
-                  {tokenCheckState === 'checking' ? '验证中' : '保存'}
-                </button>
-                {tokenSource !== 'none' && (
-                  <button
-                    type="button"
-                    disabled={tokenCheckState === 'checking'}
-                    onClick={() => void checkTokenQuota(getEffectiveGitHubToken(), 'test')}
-                    className="shrink-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium disabled:opacity-60 polaris-btn-press"
-                    style={{
-                      backgroundColor: 'var(--polaris-surface)',
-                      borderColor: 'var(--polaris-border)',
-                      color: 'var(--polaris-text)'
-                    }}
-                  >
-                    测试
-                  </button>
-                )}
-                {hasGhToken && (
-                  <button
-                    type="button"
-                    disabled={tokenCheckState === 'checking'}
-                    onClick={() => {
-                      clearGitHubToken();
-                      const nextSource = getGitHubTokenSource();
-                      setGhTokenInput('');
-                      setHasGhToken(false);
-                      setTokenSource(nextSource);
-                      setTokenCheckState('idle');
-                      setTokenQuota(null);
-                      setTokenFeedback(null);
-                      showToast(
-                        nextSource === 'gist'
-                          ? '已清除独立 Token，当前自动复用同步令牌'
-                          : '已清除本地 GitHub Token'
-                      );
-                    }}
-                    className="shrink-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium disabled:opacity-60"
-                    style={{
-                      backgroundColor: 'var(--polaris-surface)',
-                      borderColor: 'var(--polaris-border)',
-                      color: 'var(--polaris-muted)'
-                    }}
-                  >
-                    清除
-                  </button>
-                )}
-              </div>
-              {tokenFeedback && (
-                <p
-                  className="text-[11px] leading-relaxed polaris-num"
-                  style={{
-                    color:
-                      tokenFeedback.kind === 'error'
-                        ? '#f87171'
-                        : tokenFeedback.kind === 'warn'
-                          ? 'var(--polaris-amber)'
-                          : 'var(--polaris-muted)'
-                  }}
-                >
-                  {tokenFeedback.text}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
       </section>
 
       {/* 第 3 组（社区、更新与关于）：Telegram 交流反馈群 -> 检查更新 -> 关于 Polaris */}
@@ -1166,7 +1015,7 @@ export default function SettingsPanel() {
                 {activeSubmenu === 'notifications'
                   ? '通知与提醒'
                   : activeSubmenu === 'gistSync'
-                    ? '云端同步（GitHub Gist）'
+                    ? '云端同步与 GitHub 令牌'
                     : '备份与恢复'}
               </h3>
               <button
@@ -1376,7 +1225,7 @@ export default function SettingsPanel() {
                               {gistSyncMeta.lastSourcesCount} 个软件源
                             </div>
                           )}
-                        <div>同步仅包含收藏、软件源与偏好设置，令牌仅保存在当前设备本地。</div>
+                        <div>同步仅包含收藏、软件源与偏好设置，令牌仅保存在当前设备本地；公开 API 请求已自动复用同步令牌（5,000 次/时）。</div>
                       </div>
                     </div>
 
@@ -1482,6 +1331,183 @@ export default function SettingsPanel() {
                     {gistFeedback.text}
                   </p>
                 )}
+
+                <div
+                  className="rounded-2xl border overflow-hidden"
+                  style={{
+                    backgroundColor: 'var(--polaris-surface)',
+                    borderColor: 'var(--polaris-border)'
+                  }}
+                >
+                  <button
+                    type="button"
+                    aria-expanded={readonlyTokenOpen}
+                    onClick={() => setReadonlyTokenOpen((prev) => !prev)}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px] font-medium text-left"
+                    style={{ color: 'var(--polaris-muted)' }}
+                  >
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
+                      <KeyRound size={12} strokeWidth={1.75} className="shrink-0" />
+                      <span className="truncate">仅配置只读提额令牌（不开云端同步）</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 shrink-0 polaris-num">
+                      {tokenSource !== 'none' && (
+                        <span
+                          style={
+                            tokenSource === 'gist' && tokenCheckState !== 'invalid'
+                              ? { color: 'var(--polaris-gold)' }
+                              : undefined
+                          }
+                        >
+                          {tokenCheckState === 'checking'
+                            ? '验证中…'
+                            : tokenCheckState === 'invalid'
+                              ? '已失效'
+                              : tokenSource === 'gist'
+                                ? tokenCheckState === 'verified' && tokenQuota
+                                  ? `已复用 · 剩余 ${tokenQuota.remaining.toLocaleString()}`
+                                  : '已复用'
+                                : tokenCheckState === 'verified' && tokenQuota
+                                  ? `剩余 ${tokenQuota.remaining.toLocaleString()}`
+                                  : tokenCheckState === 'unverified'
+                                    ? '待验证'
+                                    : '已配置'}
+                        </span>
+                      )}
+                      {readonlyTokenOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                    </span>
+                  </button>
+
+                  {readonlyTokenOpen && (
+                    <div
+                      className="px-3.5 pb-3.5 pt-2.5 border-t space-y-2.5"
+                      style={{ borderColor: 'var(--polaris-border)' }}
+                    >
+                      <div className="space-y-1">
+                        {tokenSource === 'gist' && (
+                          <p
+                            className="text-[11px] leading-relaxed font-medium"
+                            style={{ color: 'var(--polaris-gold)' }}
+                          >
+                            已复用同步令牌 · 5,000 次/时
+                          </p>
+                        )}
+                        <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
+                          {tokenSource === 'gist'
+                            ? '当前公开 API 请求已自动复用云端同步令牌（不会回填明文）；如需独立只读令牌，可在下方单独保存覆盖。'
+                            : hasGhToken && tokenCheckState === 'verified' && tokenQuota
+                              ? `当前真实剩余额度：${tokenQuota.remaining.toLocaleString()} / ${tokenQuota.limit.toLocaleString()} 次/小时（仅存当前设备本地，不随备份导出）。`
+                              : '可选配置，仅存当前设备本地（不随备份导出、不经任何服务器），将 GitHub 公开 API 配额由 60 次/时提升至 5,000 次/时。若已开启上方云端同步，会自动复用同步令牌，无需重复填写。'}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 text-[11px]">
+                          <a
+                            href="https://github.com/settings/tokens/new?description=Polaris"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-medium underline underline-offset-4 transition-opacity hover:opacity-80"
+                            style={{ color: 'var(--polaris-gold)' }}
+                          >
+                            <span>前往 GitHub 创建令牌</span>
+                            <ExternalLink size={11} />
+                          </a>
+                          <span style={{ color: 'var(--polaris-muted)' }}>
+                            仅读取公开仓库，无需勾选任何权限
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="password"
+                          autoComplete="off"
+                          value={ghTokenInput}
+                          onChange={(e) => {
+                            setGhTokenInput(e.target.value);
+                            if (tokenFeedback?.kind === 'error') setTokenFeedback(null);
+                          }}
+                          placeholder="ghp_... 或 github_pat_..."
+                          className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border font-mono text-[16px] lg:text-xs outline-none"
+                          style={{
+                            backgroundColor: 'var(--polaris-bg)',
+                            borderColor:
+                              tokenFeedback?.kind === 'error' ? '#f87171' : 'var(--polaris-border)',
+                            color: 'var(--polaris-text)'
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={tokenCheckState === 'checking' || !ghTokenInput.trim()}
+                          onClick={() => void checkTokenQuota(ghTokenInput, 'save')}
+                          className="shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-semibold disabled:opacity-60 polaris-btn-press"
+                          style={{
+                            backgroundColor: 'var(--polaris-primary-bg)',
+                            color: 'var(--polaris-primary-fg)'
+                          }}
+                        >
+                          {tokenCheckState === 'checking' ? '验证中' : '保存'}
+                        </button>
+                        {tokenSource !== 'none' && (
+                          <button
+                            type="button"
+                            disabled={tokenCheckState === 'checking'}
+                            onClick={() => void checkTokenQuota(getEffectiveGitHubToken(), 'test')}
+                            className="shrink-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium disabled:opacity-60 polaris-btn-press"
+                            style={{
+                              backgroundColor: 'var(--polaris-card)',
+                              borderColor: 'var(--polaris-border)',
+                              color: 'var(--polaris-text)'
+                            }}
+                          >
+                            测试
+                          </button>
+                        )}
+                        {hasGhToken && (
+                          <button
+                            type="button"
+                            disabled={tokenCheckState === 'checking'}
+                            onClick={() => {
+                              clearGitHubToken();
+                              const nextSource = getGitHubTokenSource();
+                              setGhTokenInput('');
+                              setHasGhToken(false);
+                              setTokenSource(nextSource);
+                              setTokenCheckState('idle');
+                              setTokenQuota(null);
+                              setTokenFeedback(null);
+                              showToast(
+                                nextSource === 'gist'
+                                  ? '已清除独立 Token，当前自动复用同步令牌'
+                                  : '已清除本地 GitHub Token'
+                              );
+                            }}
+                            className="shrink-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium disabled:opacity-60"
+                            style={{
+                              backgroundColor: 'var(--polaris-card)',
+                              borderColor: 'var(--polaris-border)',
+                              color: 'var(--polaris-muted)'
+                            }}
+                          >
+                            清除
+                          </button>
+                        )}
+                      </div>
+                      {tokenFeedback && (
+                        <p
+                          className="text-[11px] leading-relaxed polaris-num"
+                          style={{
+                            color:
+                              tokenFeedback.kind === 'error'
+                                ? '#f87171'
+                                : tokenFeedback.kind === 'warn'
+                                  ? 'var(--polaris-amber)'
+                                  : 'var(--polaris-muted)'
+                          }}
+                        >
+                          {tokenFeedback.text}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 

@@ -2,10 +2,11 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import ModalPortal from '@/components/ModalPortal';
 import {
   AlertTriangle,
-  Check,
+  ArrowUpDown,
   ClipboardPaste,
   Copy,
   ExternalLink,
+  Menu,
   MoreHorizontal,
   Plus,
   RefreshCw,
@@ -32,6 +33,7 @@ import {
   addCustomSource,
   getCustomSources,
   removeCustomSource,
+  reorderCustomSources,
   updateCustomSourceMeta
 } from '@/lib/storage';
 import { formatRelativeTime } from '@/lib/time';
@@ -325,9 +327,20 @@ export default function CustomSourcesPanel({
     items: Array<{ id: number; fullName: string; description: string; stars: number; htmlUrl: string }>;
     errorMsg?: string;
   } | null>(null);
-  const [selectedPresets, setSelectedPresets] = useState<Record<string, boolean>>({});
-  const [addingPresets, setAddingPresets] = useState(false);
+  const [addingPresetId, setAddingPresetId] = useState<string | null>(null);
   const [subCardOpen, setSubCardOpen] = useState(() => customSources.length === 0);
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const [reorderDraftIds, setReorderDraftIds] = useState<string[]>([]);
+  const [draggingSourceId, setDraggingSourceId] = useState<string | null>(null);
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const reorderDraftIdsRef = useRef<string[]>([]);
+  reorderDraftIdsRef.current = reorderDraftIds;
+  const reorderRowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const dragStateRef = useRef<{
+    id: string;
+    pointerId: number;
+    lastSwapY: number;
+  } | null>(null);
   const [sourceInput, setSourceInput] = useState('');
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [addingSource, setAddingSource] = useState(false);
@@ -664,46 +677,142 @@ export default function CustomSourcesPanel({
     closeImportPreview();
   };
 
-  const handleAddCheckedPresets = async () => {
-    const checked = presetList.filter(
-      (p) => selectedPresets[p.id] && !existingSourceUrls.has(p.url)
-    );
-    if (checked.length === 0) {
-      onToast('请先勾选尚未添加的公开推荐源');
+  const handleAddSinglePreset = async (preset: {
+    id: string;
+    name: string;
+    url: string;
+    platform: 'ios' | 'android';
+  }) => {
+    if (existingSourceUrls.has(preset.url) || addingPresetId) return;
+    const res = addCustomSource(preset.url, {
+      name: preset.name,
+      platform: preset.platform
+    });
+    if (!res.ok) {
+      onToast(res.error);
       return;
     }
-    setAddingPresets(true);
-    let addedCount = 0;
-    const createdSources: CustomSource[] = [];
-    for (const preset of checked) {
-      const res = addCustomSource(preset.url, {
-        name: preset.name,
-        platform: preset.platform
-      });
-      if (res.ok) {
-        addedCount += 1;
-        createdSources.push(res.source);
+    triggerHaptic('selection');
+    setAddingPresetId(preset.id);
+    autoLoadedIdsRef.current.add(res.source.id);
+    const result = await refreshCustomSource(res.source, {
+      silent: false,
+      bypassCache: true,
+      suppressToast: true
+    });
+    setAddingPresetId(null);
+    requestAnimationFrame(() =>
+      selectActiveSource(res.source.id, { scrollCarousel: true, haptic: false })
+    );
+    if (result.ok && result.count > 0) {
+      onToast(`已添加「${preset.name}」（${result.count} 款应用）`);
+    } else {
+      onToast(`已添加「${preset.name}」`);
+    }
+  };
+
+  const openReorderDrawer = () => {
+    setMoreMenuOpen(false);
+    const ids = customSources.map((s) => s.id);
+    reorderDraftIdsRef.current = ids;
+    setReorderDraftIds(ids);
+    setDraggingSourceId(null);
+    setDragOffsetY(0);
+    dragStateRef.current = null;
+    setReorderOpen(true);
+    triggerHaptic('selection');
+  };
+
+  const closeReorderDrawer = useCallback(() => {
+    const finalIds = reorderDraftIdsRef.current;
+    if (finalIds.length >= 2) {
+      reorderCustomSources(finalIds);
+    }
+    dragStateRef.current = null;
+    setDraggingSourceId(null);
+    setDragOffsetY(0);
+    setReorderOpen(false);
+    requestAnimationFrame(() => {
+      if (activeSourceIdRef.current) {
+        scrollCarouselToSource(activeSourceIdRef.current, 'auto');
+      }
+    });
+  }, [scrollCarouselToSource]);
+
+  const handleReorderPointerDown = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    sourceId: string
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    dragStateRef.current = {
+      id: sourceId,
+      pointerId: e.pointerId,
+      lastSwapY: e.clientY
+    };
+    setDraggingSourceId(sourceId);
+    setDragOffsetY(0);
+    triggerHaptic('selection');
+  };
+
+  const handleReorderPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    e.preventDefault();
+
+    const ids = reorderDraftIdsRef.current;
+    const currentIndex = ids.indexOf(drag.id);
+    if (currentIndex === -1) return;
+
+    const deltaY = e.clientY - drag.lastSwapY;
+
+    if (deltaY > 0 && currentIndex < ids.length - 1) {
+      const nextId = ids[currentIndex + 1];
+      const nextEl = reorderRowRefs.current[nextId];
+      if (nextEl) {
+        const nextRect = nextEl.getBoundingClientRect();
+        if (e.clientY > nextRect.top + nextRect.height / 2) {
+          const nextIds = [...ids];
+          nextIds[currentIndex] = nextId;
+          nextIds[currentIndex + 1] = drag.id;
+          reorderDraftIdsRef.current = nextIds;
+          setReorderDraftIds(nextIds);
+          drag.lastSwapY += nextRect.height;
+          triggerHaptic('selection');
+        }
+      }
+    } else if (deltaY < 0 && currentIndex > 0) {
+      const prevId = ids[currentIndex - 1];
+      const prevEl = reorderRowRefs.current[prevId];
+      if (prevEl) {
+        const prevRect = prevEl.getBoundingClientRect();
+        if (e.clientY < prevRect.top + prevRect.height / 2) {
+          const nextIds = [...ids];
+          nextIds[currentIndex] = prevId;
+          nextIds[currentIndex - 1] = drag.id;
+          reorderDraftIdsRef.current = nextIds;
+          setReorderDraftIds(nextIds);
+          drag.lastSwapY -= prevRect.height;
+          triggerHaptic('selection');
+        }
       }
     }
-    setSelectedPresets({});
-    createdSources.forEach((src) => autoLoadedIdsRef.current.add(src.id));
-    await Promise.all(
-      createdSources.map((src) =>
-        refreshCustomSource(src, { silent: false, bypassCache: true, suppressToast: true })
-      )
-    );
-    setAddingPresets(false);
-    if (addedCount > 0) {
-      setSubCardOpen(false);
-      const firstAddedId = createdSources[0]?.id;
-      if (firstAddedId) {
-        requestAnimationFrame(() =>
-          selectActiveSource(firstAddedId, { scrollCarousel: true, haptic: false })
-        );
-      }
-      onToast(`已添加 ${addedCount} 个推荐公开软件源`);
-    } else {
-      onToast('本地存储空间不足，可清理部分软件源后重试');
+
+    setDragOffsetY(e.clientY - drag.lastSwapY);
+  };
+
+  const handleReorderPointerEnd = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    dragStateRef.current = null;
+    setDraggingSourceId(null);
+    setDragOffsetY(0);
+    if (reorderDraftIdsRef.current.length >= 2) {
+      reorderCustomSources(reorderDraftIdsRef.current);
     }
   };
 
@@ -926,6 +1035,21 @@ export default function CustomSourcesPanel({
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [moreMenuOpen]);
+
+  // 调整顺序抽屉 Esc 关闭
+  useEffect(() => {
+    if (!reorderOpen) return;
+    const onEsc = () => closeReorderDrawer();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeReorderDrawer();
+    };
+    window.addEventListener('polaris:escape', onEsc);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('polaris:escape', onEsc);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [reorderOpen, closeReorderDrawer]);
 
   // 渐进渲染哨兵：接近底部 400px 时无缝追加 +24 张全尺寸 AppCard
   useEffect(() => {
@@ -1398,6 +1522,21 @@ export default function CustomSourcesPanel({
                       />
                       <span>刷新全部软件源</span>
                     </button>
+                    {customSources.length >= 2 && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={openReorderDrawer}
+                        className="w-full px-2.5 py-2 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-80"
+                      >
+                        <ArrowUpDown
+                          size={13}
+                          strokeWidth={1.75}
+                          style={{ color: 'var(--polaris-muted)' }}
+                        />
+                        <span>调整顺序</span>
+                      </button>
+                    )}
                     <div
                       className="my-1 border-t"
                       style={{ borderColor: 'var(--polaris-border)' }}
@@ -1422,294 +1561,237 @@ export default function CustomSourcesPanel({
         </div>
       )}
 
-      {/* 软件源订阅卡片（无订阅源时默认展开；有订阅源时由右上角 + 玻璃按钮切换） */}
+      {/* 添加软件源面板（无订阅源时默认展开；有订阅源时由右上角 + 玻璃按钮切换） */}
       {(customSources.length === 0 || subCardOpen) && (
       <section className="polaris-card border p-4 space-y-3">
-        <div className="min-w-0 space-y-0.5">
-          <h3 className="text-sm font-semibold">软件源订阅</h3>
-          <p className="text-xs" style={{ color: 'var(--polaris-muted)' }}>
-            {customSources.length > 0
-              ? `已添加 ${customSources.length} 个源 · 勾选推荐源或粘贴自定义 JSON 源`
-              : `勾选推荐公开源或粘贴自定义 JSON 源`}
-          </p>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">添加软件源</h3>
+          {customSources.length > 0 && (
+            <button
+              type="button"
+              aria-label="关闭添加软件源面板"
+              onClick={() => setSubCardOpen(false)}
+              className="p-1 -mr-1 rounded-full transition-opacity hover:opacity-80 polaris-btn-press"
+              style={{ color: 'var(--polaris-muted)' }}
+            >
+              <X size={15} strokeWidth={1.75} />
+            </button>
+          )}
         </div>
 
-        {subCardOpen && (
-          <div className="pt-3 border-t space-y-3.5" style={{ borderColor: 'var(--polaris-border)' }}>
-            {presetList.length > 0 && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold">推荐公开源</span>
-                  <span
-                    className="px-1.5 py-0.5 rounded-full border text-[10px]"
-                    style={{
-                      backgroundColor: 'var(--polaris-surface)',
-                      borderColor: 'var(--polaris-border)',
-                      color: 'var(--polaris-muted)'
-                    }}
-                  >
-                    第三方公开源
-                  </span>
-                </div>
-                {presetList.map((preset) => {
-                  const alreadyAdded = existingSourceUrls.has(preset.url);
-                  const checked = Boolean(selectedPresets[preset.id]);
-                  return (
-                    <label
-                      key={preset.id}
-                      className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-xs ${
-                        alreadyAdded ? 'opacity-60' : 'cursor-pointer'
-                      }`}
-                      style={{
-                        backgroundColor: 'var(--polaris-surface)',
-                        borderColor: checked ? 'var(--polaris-gold-border)' : 'var(--polaris-border)'
-                      }}
-                    >
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={alreadyAdded || checked}
-                        disabled={alreadyAdded}
-                        onClick={() =>
-                          setSelectedPresets((prev) => ({
-                            ...prev,
-                            [preset.id]: !prev[preset.id]
-                          }))
-                        }
-                        className="mt-0.5 w-[18px] h-[18px] rounded-[6px] border flex items-center justify-center shrink-0 transition-colors"
-                        style={
-                            alreadyAdded || checked
-                              ? {
-                                  backgroundColor: 'var(--polaris-primary-bg)',
-                                  borderColor: 'var(--polaris-primary-bg)',
-                                  color: 'var(--polaris-primary-fg)'
-                                }
-                            : {
-                                backgroundColor: 'var(--polaris-bg)',
-                                borderColor: 'color-mix(in srgb, var(--polaris-muted) 55%, transparent)'
-                              }
-                        }
-                      >
-                        {(alreadyAdded || checked) && <Check size={11} strokeWidth={2.4} />}
-                      </button>
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold">{preset.name}</span>
-                          {alreadyAdded && (
-                            <span style={{ color: 'var(--polaris-muted)' }}>已添加</span>
-                          )}
-                        </div>
-                        <p style={{ color: 'var(--polaris-muted)' }}>{preset.summary}</p>
-                      </div>
-                    </label>
-                  );
-                })}
-                {presetList.some((p) => !existingSourceUrls.has(p.url)) && (() => {
-                  const selectedPresetCount = presetList.filter(
-                    (p) => selectedPresets[p.id] && !existingSourceUrls.has(p.url)
-                  ).length;
-                  const canAddPresets = !addingPresets && selectedPresetCount > 0;
-                  return (
-                    <button
-                      type="button"
-                      disabled={!canAddPresets}
-                      onClick={() => void handleAddCheckedPresets()}
-                      className={`w-full py-2 rounded-xl border text-xs font-semibold transition-colors ${
-                        canAddPresets ? 'polaris-btn-press' : 'cursor-not-allowed'
-                      }`}
-                      style={
-                        canAddPresets
-                          ? {
-                              backgroundColor: 'var(--polaris-primary-bg)',
-                              borderColor: 'transparent',
-                              color: 'var(--polaris-primary-fg)'
-                            }
-                          : {
-                              backgroundColor: 'var(--polaris-surface)',
-                              borderColor: 'var(--polaris-border)',
-                              color: 'var(--polaris-muted)'
-                            }
-                      }
-                    >
-                      {addingPresets
-                        ? '正在添加并解析...'
-                        : `添加已勾选推荐源（${selectedPresetCount}）`}
-                    </button>
-                  );
-                })()}
-              </div>
-            )}
-
-            <div
-              className={presetList.length > 0 ? 'pt-3 border-t space-y-2.5' : 'space-y-2.5'}
-              style={{ borderColor: 'var(--polaris-border)' }}
-            >
-              <div className="space-y-0.5">
-                <div className="text-xs font-semibold whitespace-nowrap">添加社区源（JSON）</div>
-                <p className="text-[11px] leading-snug" style={{ color: 'var(--polaris-muted)' }}>
-                  支持 AltSource / Polaris JSON（.ipa / .apk）
-                </p>
-              </div>
-
-              <form noValidate onSubmit={handleAddSourceSubmit} className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    inputMode="url"
-                    value={sourceInput}
-                    onChange={(e) => {
-                      setSourceInput(e.target.value);
-                      if (sourceError) setSourceError(null);
-                      if (!e.target.value.trim()) {
-                        altSearchReqIdRef.current += 1;
-                        setAltSourceSearch(null);
-                      }
-                    }}
-                    placeholder="粘贴 JSON 源链接或搜关键词"
-                    className="flex-1 min-w-0 h-9 px-3 rounded-xl border text-[16px] lg:text-xs outline-none"
-                    style={{
-                      backgroundColor: 'var(--polaris-bg)',
-                      borderColor: 'var(--polaris-border)',
-                      color: 'var(--polaris-text)'
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    disabled={addingSource}
-                    className="shrink-0 h-9 inline-flex items-center justify-center gap-1 px-3 rounded-xl border text-xs font-medium whitespace-nowrap disabled:opacity-60 polaris-btn-press"
-                    style={{
-                      backgroundColor: 'var(--polaris-surface)',
-                      borderColor: 'var(--polaris-border)',
-                      color: 'var(--polaris-text)'
-                    }}
-                  >
-                    <Plus size={13} strokeWidth={1.75} />
-                    <span>{addingSource ? '解析中' : '添加'}</span>
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => void handlePasteAndAdd()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-medium whitespace-nowrap polaris-btn-press"
-                    style={{
-                      backgroundColor: 'var(--polaris-surface)',
-                      borderColor: 'var(--polaris-border)',
-                      color: 'var(--polaris-text)'
-                    }}
-                  >
-                    <ClipboardPaste size={12} strokeWidth={1.75} />
-                    <span>粘贴并添加</span>
-                  </button>
-
-                  {isSourceInputKeyword && (
-                    <button
-                      type="button"
-                      disabled={altSourceSearch?.loading}
-                      onClick={() => void handleSearchAltSources()}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-semibold disabled:opacity-60 max-w-full"
-                      style={{
-                        backgroundColor: 'var(--polaris-primary-bg)',
-                        color: 'var(--polaris-primary-fg)'
-                      }}
-                    >
-                      <Search size={11} strokeWidth={1.75} className="shrink-0" />
-                      <span className="truncate">
-                        {altSourceSearch?.loading
-                          ? '检索开源源中…'
-                          : `搜 GitHub 开源源「${sourceInput.trim()}」`}
-                      </span>
-                    </button>
-                  )}
-                </div>
-              </form>
-
-              {altSourceSearch && !altSourceSearch.loading && (
-                <div
-                  className="p-2.5 rounded-xl border space-y-2 text-xs"
+        <div className="space-y-3">
+          <form noValidate onSubmit={handleAddSourceSubmit} className="space-y-2">
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                inputMode="url"
+                value={sourceInput}
+                onChange={(e) => {
+                  setSourceInput(e.target.value);
+                  if (sourceError) setSourceError(null);
+                  if (!e.target.value.trim()) {
+                    altSearchReqIdRef.current += 1;
+                    setAltSourceSearch(null);
+                  }
+                }}
+                placeholder="粘贴 JSON 源链接或搜关键词"
+                className="flex-1 min-w-0 h-9 px-3 rounded-xl border text-[16px] lg:text-xs outline-none"
+                style={{
+                  backgroundColor: 'var(--polaris-bg)',
+                  borderColor: 'var(--polaris-border)',
+                  color: 'var(--polaris-text)'
+                }}
+              />
+              {sourceInput.trim() ? (
+                <button
+                  type="submit"
+                  disabled={addingSource}
+                  className="shrink-0 h-9 inline-flex items-center justify-center px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap disabled:opacity-60 polaris-btn-press"
                   style={{
-                    backgroundColor: 'var(--polaris-surface)',
-                    borderColor: 'var(--polaris-border)'
+                    backgroundColor: 'var(--polaris-primary-bg)',
+                    color: 'var(--polaris-primary-fg)'
                   }}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold truncate">
-                      GitHub 开源源：{altSourceSearch.query}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="关闭检索结果"
-                      onClick={() => {
-                        altSearchReqIdRef.current += 1;
-                        setAltSourceSearch(null);
+                  <span>{addingSource ? '解析中' : '添加'}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handlePasteAndAdd()}
+                  className="shrink-0 h-9 inline-flex items-center justify-center gap-1 px-3 rounded-xl text-xs font-semibold whitespace-nowrap polaris-btn-press"
+                  style={{
+                    backgroundColor: 'var(--polaris-primary-bg)',
+                    color: 'var(--polaris-primary-fg)'
+                  }}
+                >
+                  <ClipboardPaste size={12} strokeWidth={1.75} />
+                  <span>粘贴并添加</span>
+                </button>
+              )}
+            </div>
+
+            {isSourceInputKeyword && (
+              <div>
+                <button
+                  type="button"
+                  disabled={altSourceSearch?.loading}
+                  onClick={() => void handleSearchAltSources()}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border text-[11px] font-semibold disabled:opacity-60 max-w-full polaris-btn-press"
+                  style={{
+                    backgroundColor: 'var(--polaris-surface)',
+                    borderColor: 'var(--polaris-border)',
+                    color: 'var(--polaris-text)'
+                  }}
+                >
+                  <Search size={11} strokeWidth={1.75} className="shrink-0" />
+                  <span className="truncate">
+                    {altSourceSearch?.loading
+                      ? '检索开源源中…'
+                      : `搜 GitHub 开源源「${sourceInput.trim()}」`}
+                  </span>
+                </button>
+              </div>
+            )}
+          </form>
+
+          {altSourceSearch && !altSourceSearch.loading && (
+            <div
+              className="p-2.5 rounded-xl border space-y-2 text-xs"
+              style={{
+                backgroundColor: 'var(--polaris-surface)',
+                borderColor: 'var(--polaris-border)'
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold truncate">
+                  GitHub 开源源：{altSourceSearch.query}
+                </span>
+                <button
+                  type="button"
+                  aria-label="关闭检索结果"
+                  onClick={() => {
+                    altSearchReqIdRef.current += 1;
+                    setAltSourceSearch(null);
+                  }}
+                  style={{ color: 'var(--polaris-muted)' }}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+              {altSourceSearch.errorMsg ? (
+                <p style={{ color: 'var(--polaris-muted)' }}>{altSourceSearch.errorMsg}</p>
+              ) : altSourceSearch.items.length === 0 ? (
+                <p style={{ color: 'var(--polaris-muted)' }}>未检索到相关 AltSource 开源仓库。</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {altSourceSearch.items.map((repo) => (
+                    <div
+                      key={repo.id}
+                      className="p-2 rounded-lg border flex items-start justify-between gap-2"
+                      style={{
+                        backgroundColor: 'var(--polaris-card)',
+                        borderColor: 'var(--polaris-border)'
                       }}
-                      style={{ color: 'var(--polaris-muted)' }}
                     >
-                      <X size={12} />
-                    </button>
-                  </div>
-                  {altSourceSearch.errorMsg ? (
-                    <p style={{ color: 'var(--polaris-muted)' }}>{altSourceSearch.errorMsg}</p>
-                  ) : altSourceSearch.items.length === 0 ? (
-                    <p style={{ color: 'var(--polaris-muted)' }}>未检索到相关 AltSource 开源仓库。</p>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {altSourceSearch.items.map((repo) => (
-                        <div
-                          key={repo.id}
-                          className="p-2 rounded-lg border flex items-start justify-between gap-2"
-                          style={{
-                            backgroundColor: 'var(--polaris-card)',
-                            borderColor: 'var(--polaris-border)'
-                          }}
-                        >
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="font-medium truncate">{repo.fullName}</span>
-                              <span
-                                className="shrink-0 inline-flex items-center gap-0.5 text-[10px] polaris-num"
-                                style={{ color: 'var(--polaris-muted)' }}
-                              >
-                                <Star size={9} />
-                                {formatGitHubStars(repo.stars) || repo.stars}
-                              </span>
-                            </div>
-                            <p className="text-[11px] truncate" style={{ color: 'var(--polaris-muted)' }}>
-                              {repo.description}
-                            </p>
-                          </div>
-                          <a
-                            href={repo.htmlUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="shrink-0 inline-flex items-center gap-0.5 px-2 py-1 rounded-full border text-[10px]"
-                            style={{
-                              borderColor: 'var(--polaris-border)',
-                              color: 'var(--polaris-text)'
-                            }}
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-medium truncate">{repo.fullName}</span>
+                          <span
+                            className="shrink-0 inline-flex items-center gap-0.5 text-[10px] polaris-num"
+                            style={{ color: 'var(--polaris-muted)' }}
                           >
-                            <span>查看</span>
-                            <ExternalLink size={10} />
-                          </a>
+                            <Star size={9} />
+                            {formatGitHubStars(repo.stars) || repo.stars}
+                          </span>
                         </div>
-                      ))}
+                        <p className="text-[11px] truncate" style={{ color: 'var(--polaris-muted)' }}>
+                          {repo.description}
+                        </p>
+                      </div>
+                      <a
+                        href={repo.htmlUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 inline-flex items-center gap-0.5 px-2 py-1 rounded-full border text-[10px]"
+                        style={{
+                          borderColor: 'var(--polaris-border)',
+                          color: 'var(--polaris-text)'
+                        }}
+                      >
+                        <span>查看</span>
+                        <ExternalLink size={10} />
+                      </a>
                     </div>
-                  )}
+                  ))}
                 </div>
               )}
-
-              {sourceError && <p className="text-xs text-red-400">{sourceError}</p>}
-
-              <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
-                支持标准 AltSource / Polaris JSON，兼容 TeleStore 等外部转换源
-              </p>
-              <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
-                仅支持浏览器端直连解析（无服务端代理）。如遇源不支持跨域预览，可一键复制地址粘贴到签名工具中使用。
-              </p>
             </div>
-          </div>
-        )}
+          )}
+
+          {sourceError && <p className="text-xs text-red-400">{sourceError}</p>}
+
+          <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
+            支持 AltSource / Polaris / TeleStore JSON，浏览器直连解析。
+          </p>
+
+          {presetList.length > 0 && (
+            <div className="pt-2 space-y-1.5">
+              <div
+                className="text-[11px] font-semibold"
+                style={{ color: 'var(--polaris-muted)' }}
+              >
+                推荐公开源
+              </div>
+              <div
+                className="divide-y border-t"
+                style={{ borderColor: 'var(--polaris-border)' }}
+              >
+                {presetList.map((preset) => {
+                  const alreadyAdded = existingSourceUrls.has(preset.url);
+                  const isAddingThis = addingPresetId === preset.id;
+                  return (
+                    <div
+                      key={preset.id}
+                      className="py-2.5 flex items-center justify-between gap-3 text-xs"
+                      style={{ borderColor: 'var(--polaris-border)' }}
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="font-semibold truncate">{preset.name}</div>
+                        <p
+                          className="text-[11px] leading-snug"
+                          style={{ color: 'var(--polaris-muted)' }}
+                        >
+                          {preset.summary}
+                        </p>
+                      </div>
+                      {alreadyAdded ? (
+                        <span
+                          className="shrink-0 text-[11px] font-medium px-1.5"
+                          style={{ color: 'var(--polaris-muted)' }}
+                        >
+                          已添加
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={Boolean(addingPresetId)}
+                          onClick={() => void handleAddSinglePreset(preset)}
+                          className="shrink-0 px-3 py-1 rounded-full text-[11px] font-semibold disabled:opacity-50 polaris-btn-press"
+                          style={{
+                            backgroundColor: 'var(--polaris-primary-bg)',
+                            color: 'var(--polaris-primary-fg)'
+                          }}
+                        >
+                          {isAddingThis ? '添加中…' : '添加'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
       </section>
       )}
 
@@ -1995,6 +2077,119 @@ export default function CustomSourcesPanel({
             </div>
           </div>
         </div>
+        </ModalPortal>
+      )}
+
+      {reorderOpen && (
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[100] bg-black/60 flex items-end justify-center lg:items-center"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              closeReorderDrawer();
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="调整软件源顺序"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[480px] max-h-[75dvh] polaris-sheet lg:rounded-3xl border-t lg:border p-4 pt-3 overflow-y-auto space-y-3.5"
+              style={{
+                color: 'var(--polaris-text)',
+                paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))'
+              }}
+            >
+              <div className="polaris-sheet-handle lg:hidden" />
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">调整软件源顺序</h3>
+                <button
+                  type="button"
+                  onClick={closeReorderDrawer}
+                  className="px-3.5 py-1 rounded-full text-xs font-semibold polaris-btn-press"
+                  style={{
+                    backgroundColor: 'var(--polaris-primary-bg)',
+                    color: 'var(--polaris-primary-fg)'
+                  }}
+                >
+                  完成
+                </button>
+              </div>
+
+              <div
+                className="rounded-2xl border divide-y overflow-hidden"
+                style={{
+                  backgroundColor: 'var(--polaris-surface)',
+                  borderColor: 'var(--polaris-border)'
+                }}
+              >
+                {reorderDraftIds.map((id) => {
+                  const src = customSources.find((s) => s.id === id);
+                  if (!src) return null;
+                  const st = sourceStates[src.id];
+                  const displayName = st?.sourceName || src.name;
+                  const appCount = st?.apps?.length;
+                  const isDragging = draggingSourceId === src.id;
+                  return (
+                    <div
+                      key={src.id}
+                      ref={(el) => {
+                        reorderRowRefs.current[src.id] = el;
+                      }}
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-3 select-none"
+                      style={{
+                        borderColor: 'var(--polaris-border)',
+                        position: 'relative',
+                        zIndex: isDragging ? 20 : undefined,
+                        backgroundColor: isDragging ? 'var(--polaris-card)' : undefined,
+                        borderRadius: isDragging ? '12px' : undefined,
+                        boxShadow: isDragging ? '0 10px 28px rgba(0, 0, 0, 0.22)' : undefined,
+                        transform: isDragging
+                          ? `translate3d(0, ${dragOffsetY}px, 0) scale(1.015)`
+                          : undefined,
+                        transition: isDragging ? 'none' : 'transform 160ms ease'
+                      }}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <SourceIconBadge
+                          name={displayName}
+                          iconUrl={st?.sourceIconUrl || src.iconUrl}
+                          tintColor={st?.tintColor || src.tintColor}
+                          sizeClass="w-8 h-8 rounded-xl text-xs"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold truncate">{displayName}</div>
+                          <div
+                            className="text-[11px] polaris-num truncate"
+                            style={{ color: 'var(--polaris-muted)' }}
+                          >
+                            {typeof appCount === 'number' ? `${appCount} 款应用` : '未解析'}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`拖拽调整 ${displayName} 顺序`}
+                        onPointerDown={(e) => handleReorderPointerDown(e, src.id)}
+                        onPointerMove={handleReorderPointerMove}
+                        onPointerUp={handleReorderPointerEnd}
+                        onPointerCancel={handleReorderPointerEnd}
+                        className="shrink-0 p-2 -mr-1.5 cursor-grab active:cursor-grabbing"
+                        style={{
+                          color: 'var(--polaris-muted)',
+                          touchAction: 'none'
+                        }}
+                      >
+                        <Menu size={16} strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         </ModalPortal>
       )}
     </div>

@@ -140,7 +140,11 @@ const {
   pickBestLocalRepoIcon,
   searchGitHubRepos
 } = await import('@/lib/githubSearch');
-const { parseCustomSourcePayload } = await import('@/lib/altsource');
+const {
+  cleanSourceSummary,
+  fetchAndParseAltSource,
+  parseCustomSourcePayload
+} = await import('@/lib/altsource');
 const { classifyAppCategory } = await import('@/lib/classify');
 const { sanitizeTelegramUrl } = await import('@/lib/url');
 const {
@@ -171,6 +175,7 @@ const {
   getPrefs,
   importBackupJson,
   recordDownloadFavorite,
+  reorderCustomSources,
   savePrefs,
   setGistSyncToken,
   setGitHubToken,
@@ -2297,6 +2302,123 @@ describe('fetchJsonWithTimeout 同页去重与短时内存缓存', () => {
     } finally {
       globalThis.fetch = origFetch;
       clearDataMemoryCache();
+    }
+  });
+});
+
+describe('18. v0.7.1 真机收口：简介前缀剥离、防缓存 404 纯净重试与软件源重排持久化', () => {
+  it('剥离外部软件源句首【今日更新 · 实用工具】等搬运标签前缀，纯标签回退原值防空', () => {
+    assert.equal(
+      cleanSourceSummary('【今日更新 · 实用工具】轻量开源播放器，支持 WebDAV'),
+      '轻量开源播放器，支持 WebDAV'
+    );
+    assert.equal(
+      cleanSourceSummary('【精选】【限时】 多标签前缀清洗测试'),
+      '多标签前缀清洗测试'
+    );
+    assert.equal(cleanSourceSummary('【仅标签无正文】'), '【仅标签无正文】');
+
+    const parsed = parseCustomSourcePayload(
+      {
+        name: 'Community Mirror',
+        apps: [
+          {
+            name: 'DemoApp',
+            bundleIdentifier: 'com.example.demo',
+            subtitle: '【今日更新 · 实用工具】干净的核心简介',
+            version: '1.2.0',
+            downloadURL: 'https://example.com/DemoApp.ipa'
+          }
+        ]
+      },
+      'https://example.com/apps.json',
+      'ios'
+    );
+    assert.equal(parsed.ok, true);
+    if (parsed.ok) {
+      assert.equal(parsed.apps[0].summary, '干净的核心简介');
+    }
+  });
+
+  it('fetchAndParseAltSource 在 bypassCache=true 带 _t 返回 404 时自动回退纯净 URL 重试一次', async () => {
+    const origFetch = globalThis.fetch;
+    const requested = [];
+    const targetUrl = 'https://cdn.altstore.io/file/altstore/apps.json';
+
+    globalThis.fetch = async (url, init) => {
+      requested.push({ url: String(url), cache: init?.cache });
+      if (String(url).includes('_t=')) {
+        return { ok: false, status: 404, json: async () => ({}) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          name: 'AltStore',
+          apps: [
+            {
+              name: 'Delta',
+              bundleIdentifier: 'com.rileytestut.Delta',
+              version: '1.6',
+              downloadURL: 'https://cdn.altstore.io/file/altstore/apps/delta/1_6.ipa'
+            }
+          ]
+        })
+      };
+    };
+
+    try {
+      const res = await fetchAndParseAltSource(targetUrl, 'ios', { bypassCache: true });
+      assert.equal(res.ok, true);
+      assert.equal(requested.length, 2);
+      assert.ok(requested[0].url.includes('_t='));
+      assert.equal(requested[0].cache, 'no-store');
+      assert.equal(requested[1].url, targetUrl);
+      assert.equal(requested[1].cache, 'no-store');
+      if (res.ok) {
+        assert.equal(res.sourceName, 'AltStore');
+        assert.equal(res.apps.length, 1);
+      }
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('reorderCustomSources 按指定顺序持久化重排，派发变更事件并保留其他平台源', () => {
+    const a = addCustomSource('https://example.com/a.json', { name: 'A', platform: 'ios' });
+    const d = addCustomSource('https://example.com/d.json', { name: 'D', platform: 'android' });
+    const b = addCustomSource('https://example.com/b.json', { name: 'B', platform: 'ios' });
+    const c = addCustomSource('https://example.com/c.json', { name: 'C', platform: 'ios' });
+    assert.ok(a.ok && b.ok && c.ok && d.ok);
+
+    // addCustomSource 头插，当前顺序为 [C, B, D, A]
+    assert.deepEqual(
+      getCustomSources().map((s) => s.name),
+      ['C', 'B', 'D', 'A']
+    );
+
+    let changeEvents = 0;
+    const onChange = () => {
+      changeEvents += 1;
+    };
+    window.addEventListener('polaris:storage-change', onChange);
+    try {
+      const ok = reorderCustomSources([a.source.id, c.source.id, b.source.id]);
+      assert.equal(ok, true);
+      assert.equal(changeEvents, 1);
+
+      // iOS 源按 [A, C, B] 重排，且 Android 源 D 完整保留
+      const after = getCustomSources();
+      assert.deepEqual(
+        after.filter((s) => s.platform === 'ios').map((s) => s.name),
+        ['A', 'C', 'B']
+      );
+      assert.deepEqual(
+        after.filter((s) => s.platform === 'android').map((s) => s.name),
+        ['D']
+      );
+    } finally {
+      window.removeEventListener('polaris:storage-change', onChange);
     }
   });
 });

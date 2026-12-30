@@ -21,7 +21,7 @@ import {
   type LiveReleaseInfo
 } from '@/lib/githubReleases';
 import { compareVersions, isVersionUpdatePending } from '@/lib/mirror';
-import { triggerHaptic } from '@/lib/native';
+import { isNativeApp, triggerHaptic } from '@/lib/native';
 import {
   STORAGE_CHANGE_EVENT,
   buildAppFavoriteSnapshot,
@@ -36,7 +36,13 @@ import {
   toggleFavorite
 } from '@/lib/storage';
 import { formatRelativeTime } from '@/lib/time';
-import { sanitizeAvatarSrc, sanitizeHttpsUrl, sanitizeSourceUrl } from '@/lib/url';
+import {
+  isPolarisSelfApp,
+  sanitizeAvatarSrc,
+  sanitizeHttpsUrl,
+  sanitizeSourceUrl
+} from '@/lib/url';
+import { APP_VERSION } from '@/lib/version';
 import type {
   AppCategory,
   AppEntry,
@@ -307,6 +313,7 @@ export default function FavoritesPanel() {
           ? {
               ...catalogEntry,
               ...customEntry,
+              summary: catalogEntry.summary || customEntry.summary,
               repoUrl: customEntry.repoUrl || catalogEntry.repoUrl,
               stars: customEntry.stars ?? catalogEntry.stars,
               iconUrl: customEntry.iconUrl || catalogEntry.iconUrl,
@@ -343,7 +350,9 @@ export default function FavoritesPanel() {
     let hasPending = false;
     for (const fav of favorites) {
       if (fav.type !== 'app') continue;
-      const latestVer = resolveLatestVersion(fav);
+      const resolved = resolveAppEntryWithLive(fav);
+      if (isNativeApp() && isPolarisSelfApp(resolved)) continue;
+      const latestVer = resolved.latestVersion || resolved.channels[0]?.version;
       if (latestVer && shouldCalibrateFreshFavorite(fav, latestVer)) {
         pendingCalibrations[fav.canonicalId] = latestVer;
         hasPending = true;
@@ -352,18 +361,20 @@ export default function FavoritesPanel() {
     if (hasPending) {
       calibrateFreshFavorites(pendingCalibrations);
     }
-  }, [favorites, resolveLatestVersion]);
+  }, [favorites, resolveAppEntryWithLive]);
 
   const isFavUpdatable = useCallback(
     (fav: FavoriteRecord): boolean => {
       if (fav.type !== 'app' || fav.trackingPaused) return false;
-      const tracked = getFavoriteTrackedVersion(fav);
+      const resolved = resolveAppEntryWithLive(fav);
+      const isNativePolarisSelf = isNativeApp() && isPolarisSelfApp(resolved);
+      const tracked = isNativePolarisSelf ? APP_VERSION : getFavoriteTrackedVersion(fav);
       if (!tracked) return false;
-      const latestVer = resolveLatestVersion(fav);
-      if (shouldCalibrateFreshFavorite(fav, latestVer)) return false;
+      const latestVer = resolved.latestVersion || resolved.channels[0]?.version;
+      if (!isNativePolarisSelf && shouldCalibrateFreshFavorite(fav, latestVer)) return false;
       return isVersionUpdatePending(tracked, latestVer, fav.ignoredVersion);
     },
-    [resolveLatestVersion]
+    [resolveAppEntryWithLive]
   );
 
   const updatableFavorites = useMemo(
@@ -386,7 +397,13 @@ export default function FavoritesPanel() {
 
   useEffect(() => {
     const hasTracked = favorites.some(
-      (f) => f.type === 'app' && !f.trackingPaused && Boolean(getFavoriteTrackedVersion(f))
+      (f) =>
+        f.type === 'app' &&
+        !f.trackingPaused &&
+        Boolean(
+          getFavoriteTrackedVersion(f) ||
+            (isNativeApp() && isPolarisSelfApp(resolveAppEntryWithLive(f)))
+        )
     );
     const catalogLoaded = Object.keys(appCatalog).length > 0 || Object.keys(customCatalog).length > 0;
     if (hasTracked && !catalogLoaded && Object.keys(liveReleases).length === 0) return;
@@ -401,7 +418,7 @@ export default function FavoritesPanel() {
     } catch {
       // ignore
     }
-  }, [favorites, appCatalog, customCatalog, liveReleases, updatableCount]);
+  }, [favorites, appCatalog, customCatalog, liveReleases, updatableCount, resolveAppEntryWithLive]);
 
   // 排序口径：可更新（pinned → pinnedAt → 更新时间倒序）→ 其他收藏（pinned → pinnedAt → 收藏时间倒序）
   const orderedFavorites = useMemo(() => {

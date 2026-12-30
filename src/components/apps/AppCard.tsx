@@ -64,6 +64,7 @@ import {
   sanitizeSourceUrl,
   sanitizeTelegramUrl
 } from '@/lib/url';
+import { APP_VERSION } from '@/lib/version';
 import {
   APP_CATEGORY_META,
   SUPPORTED_PLATFORM_LABELS,
@@ -482,7 +483,11 @@ function AppCard({
   const isFav = isAppFavorited(favorites, favLookup);
   const favRecord = findMatchingFavorite(favorites, favLookup);
   const rawVersion = app.latestVersion || primary?.version || '';
-  const trackedVer = favRecord ? getFavoriteTrackedVersion(favRecord) : undefined;
+  const trackedVer = favRecord
+    ? isNativeApp() && isPolarisSelf
+      ? APP_VERSION
+      : getFavoriteTrackedVersion(favRecord)
+    : undefined;
   const isTrackingPaused = Boolean(favRecord?.trackingPaused);
   const hasUpdate =
     !isTrackingPaused &&

@@ -71,7 +71,7 @@
     {
       "id": "preset-altstore-official",
       "name": "AltStore 官方公开源",
-      "url": "https://apps.altstore.io",
+      "url": "https://cdn.altstore.io/file/altstore/apps.json",
       "platform": "ios",
       "summary": "AltStore 官方发布的标杆应用源（Delta / Clip 等）"
     }

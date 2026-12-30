@@ -208,12 +208,13 @@ function parseAltStoreApps(
           ? obj.packageName.trim()
           : undefined;
 
-    const summary =
+    const rawSummary =
       (typeof obj.subtitle === 'string' && obj.subtitle.trim()) ||
       (typeof obj.localizedDescription === 'string' && obj.localizedDescription.trim()) ||
       (typeof obj.description === 'string' && obj.description.trim()) ||
       (typeof obj.versionDescription === 'string' && obj.versionDescription.trim()) ||
       '来自社区软件源的应用';
+    const summary = cleanSourceSummary(rawSummary) || '来自社区软件源的应用';
 
     const rawVer =
       (typeof obj.version === 'string' || typeof obj.version === 'number')
@@ -378,9 +379,8 @@ function parseNewWorldApps(
           : defaultPlatform;
 
     const summary =
-      typeof obj.summary === 'string' && obj.summary.trim()
-        ? obj.summary.trim()
-        : '来自自定义订阅源的应用';
+      (typeof obj.summary === 'string' && cleanSourceSummary(obj.summary)) ||
+      '来自自定义订阅源的应用';
 
     const rawIconUrl = sanitizeSourceUrl(
       typeof obj.iconUrl === 'string'
@@ -574,6 +574,8 @@ function parseFDroidApps(
     if (!downloadUrl) continue;
     const releasedAt = addedMs ? new Date(addedMs).toISOString() : undefined;
 
+    const cleanedSummary = cleanSourceSummary(summary) || '来自 F-Droid 兼容软件源';
+
     parsed.push({
       canonicalId: `android:${pkgName}`,
       platform: 'android',
@@ -581,9 +583,9 @@ function parseFDroidApps(
       author,
       repoUrl: repoUrl || deriveRepoFromUrl(downloadUrl),
       bundleId: pkgName,
-      summary: summary.slice(0, 90),
+      summary: cleanedSummary.slice(0, 90),
       releaseNotes,
-      category: classifyAppCategory(name, `${summary} ${String(rawCategory || '')}`),
+      category: classifyAppCategory(name, `${cleanedSummary} ${String(rawCategory || '')}`),
       featured: false,
       isOfficial: false,
       updatedAt: releasedAt,
@@ -605,6 +607,14 @@ function parseFDroidApps(
   }
 
   return parsed;
+}
+
+/** 剥离外部软件源简介句首搬运标签前缀（如【今日更新 · 实用工具】）；若剥离后为空则回退原值 */
+export function cleanSourceSummary(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const cleaned = trimmed.replace(/^(?:【[^】]{1,24}】\s*)+/, '').trim();
+  return cleaned || trimmed;
 }
 
 function withCacheBuster(rawUrl: string): string {
@@ -725,37 +735,53 @@ export async function fetchAndParseAltSource(
   const timer = setTimeout(() => controller.abort(), 6000);
 
   try {
-    let status = 0;
-    let json: Record<string, unknown> | null = null;
+    const executeFetch = async (
+      targetUrl: string
+    ): Promise<{ status: number; json: Record<string, unknown> | null }> => {
+      if (isNativeApp()) {
+        const headers: Record<string, string> = { Accept: 'application/json' };
+        if (bypassCache) {
+          headers['Cache-Control'] = 'no-cache, no-store';
+          headers.Pragma = 'no-cache';
+        }
+        const nativeRes = await CapacitorHttp.get({
+          url: targetUrl,
+          connectTimeout: 6000,
+          readTimeout: 6000,
+          headers
+        });
+        const resStatus = nativeRes.status;
+        if (resStatus >= 200 && resStatus < 300) {
+          const rawData =
+            typeof nativeRes.data === 'string' ? JSON.parse(nativeRes.data) : nativeRes.data;
+          return {
+            status: resStatus,
+            json: rawData && typeof rawData === 'object' ? (rawData as Record<string, unknown>) : null
+          };
+        }
+        return { status: resStatus, json: null };
+      }
 
-    if (isNativeApp()) {
-      const headers: Record<string, string> = { Accept: 'application/json' };
-      if (bypassCache) {
-        headers['Cache-Control'] = 'no-cache, no-store';
-        headers.Pragma = 'no-cache';
-      }
-      const nativeRes = await CapacitorHttp.get({
-        url: requestUrl,
-        connectTimeout: 6000,
-        readTimeout: 6000,
-        headers
-      });
-      status = nativeRes.status;
-      if (status >= 200 && status < 300) {
-        const rawData =
-          typeof nativeRes.data === 'string' ? JSON.parse(nativeRes.data) : nativeRes.data;
-        json = rawData && typeof rawData === 'object' ? (rawData as Record<string, unknown>) : null;
-      }
-    } else {
-      const res = await fetch(requestUrl, {
+      const res = await fetch(targetUrl, {
         signal: controller.signal,
         ...(bypassCache ? { cache: 'no-store' as const } : {})
       });
-      status = res.status;
+      const resStatus = res.status;
       if (res.ok) {
         const rawData = await res.json();
-        json = rawData && typeof rawData === 'object' ? (rawData as Record<string, unknown>) : null;
+        return {
+          status: resStatus,
+          json: rawData && typeof rawData === 'object' ? (rawData as Record<string, unknown>) : null
+        };
       }
+      return { status: resStatus, json: null };
+    };
+
+    let { status, json } = await executeFetch(requestUrl);
+    if (bypassCache && requestUrl !== url && (status < 200 || status >= 300)) {
+      const retryRes = await executeFetch(url);
+      status = retryRes.status;
+      json = retryRes.json;
     }
 
     if (status < 200 || status >= 300) {
