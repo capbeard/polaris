@@ -788,16 +788,13 @@ export default function AppsHub() {
                   aria-expanded={sortMenuOpen}
                   aria-label="切换排序方式"
                   onClick={() => setSortMenuOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-0.5 px-2 py-1 rounded-full border text-[11px] font-medium whitespace-nowrap transition-colors"
-                  style={{
-                    backgroundColor: sortMenuOpen ? 'var(--polaris-surface)' : 'var(--polaris-card)',
-                    borderColor: sortMenuOpen ? 'var(--polaris-gold-border)' : 'var(--polaris-border)',
-                    color: 'var(--polaris-text)'
-                  }}
+                  className="inline-flex items-center gap-0.5 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-wallet-glass-btn polaris-btn-press"
+                  style={sortMenuOpen ? { borderColor: 'var(--polaris-gold-border)' } : undefined}
                 >
                   <span>{SORT_OPTIONS.find((o) => o.id === catalogSort)?.triggerLabel || '综合推荐'}</span>
                   <ChevronDown
                     size={11}
+                    strokeWidth={1.75}
                     className={`transition-transform duration-150 ${sortMenuOpen ? 'rotate-180' : ''}`}
                     style={{ color: 'var(--polaris-muted)' }}
                   />
@@ -807,11 +804,9 @@ export default function AppsHub() {
                   <div
                     role="menu"
                     aria-label="排序方式"
-                    className="absolute right-0 top-full mt-1.5 z-40 min-w-[124px] rounded-xl border p-1 shadow-xl"
+                    className="absolute right-0 top-full mt-1.5 z-40 min-w-[124px] rounded-xl border p-1 polaris-glass"
                     style={{
-                      backgroundColor: 'var(--polaris-card)',
-                      borderColor: 'var(--polaris-glass-border)',
-                      boxShadow: '0 10px 28px rgba(0, 0, 0, 0.36)'
+                      borderColor: 'var(--polaris-glass-border)'
                     }}
                   >
                     {SORT_OPTIONS.map((opt) => {

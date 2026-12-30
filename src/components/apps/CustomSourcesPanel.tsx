@@ -3,11 +3,10 @@ import ModalPortal from '@/components/ModalPortal';
 import {
   AlertTriangle,
   Check,
-  ChevronDown,
-  ChevronUp,
   ClipboardPaste,
   Copy,
   ExternalLink,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Search,
@@ -55,7 +54,6 @@ import AppCard from './AppCard';
 interface SourceLoadState {
   loading: boolean;
   refreshing?: boolean;
-  expanded: boolean;
   sourceName?: string;
   sourceIconUrl?: string;
   tintColor?: string;
@@ -74,18 +72,18 @@ function readSessionActiveSource(
   platform: 'ios' | 'android',
   sources: CustomSource[]
 ): string {
-  if (typeof window === 'undefined' || typeof window.sessionStorage === 'undefined') {
-    return 'all';
-  }
-  try {
-    const saved = window.sessionStorage.getItem(`${ACTIVE_SOURCE_SESSION_PREFIX}${platform}`);
-    if (saved && saved !== 'all' && sources.some((s) => s.id === saved)) {
-      return saved;
+  if (sources.length === 0) return '';
+  if (typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined') {
+    try {
+      const saved = window.sessionStorage.getItem(`${ACTIVE_SOURCE_SESSION_PREFIX}${platform}`);
+      if (saved && saved !== 'all' && sources.some((s) => s.id === saved)) {
+        return saved;
+      }
+    } catch {
+      // ignore sessionStorage errors
     }
-  } catch {
-    // ignore sessionStorage errors
   }
-  return 'all';
+  return sources[0].id;
 }
 
 function writeSessionActiveSource(platform: 'ios' | 'android', sourceId: string): void {
@@ -94,7 +92,7 @@ function writeSessionActiveSource(platform: 'ios' | 'android', sourceId: string)
   }
   try {
     const key = `${ACTIVE_SOURCE_SESSION_PREFIX}${platform}`;
-    if (!sourceId || sourceId === 'all') {
+    if (!sourceId) {
       window.sessionStorage.removeItem(key);
     } else {
       window.sessionStorage.setItem(key, sourceId);
@@ -104,10 +102,6 @@ function writeSessionActiveSource(platform: 'ios' | 'android', sourceId: string)
   }
 }
 
-function getDefaultExpanded(srcId: string, filter: string, totalCount: number): boolean {
-  return filter !== 'all' ? srcId === filter : totalCount <= 1;
-}
-
 function isTelegramBackedSource(name: string, url: string, apps?: AppEntry[]): boolean {
   if (/telestore/i.test(`${name} ${url}`)) return true;
   if (!Array.isArray(apps) || apps.length < 2) return false;
@@ -115,9 +109,20 @@ function isTelegramBackedSource(name: string, url: string, apps?: AppEntry[]): b
   return tgCount / apps.length >= 0.6;
 }
 
+function getSourceEyebrow(src: CustomSource, apps?: AppEntry[]): string {
+  const hasIos = (apps || []).some((a) => a.platform !== 'android');
+  const hasAndroid = (apps || []).some((a) => a.platform === 'android');
+  if (hasIos && hasAndroid) return '双端';
+  if (hasAndroid) return 'ANDROID';
+  return src.kind === 'fdroid' ? 'F-DROID' : 'ALTSOURCE';
+}
+
+function formatSourceDisplayUrl(url: string): string {
+  return url.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+}
+
 function buildInitialSourceStates(
-  customSources: CustomSource[],
-  initialFilter: string
+  customSources: CustomSource[]
 ): Record<string, SourceLoadState> {
   const cache = readCustomSourceCache();
   const initial: Record<string, SourceLoadState> = {};
@@ -127,7 +132,6 @@ function buildInitialSourceStates(
       initial[src.id] = {
         loading: false,
         refreshing: false,
-        expanded: getDefaultExpanded(src.id, initialFilter, customSources.length),
         sourceName: entry.sourceName || src.name,
         sourceIconUrl: entry.sourceIconUrl || src.iconUrl,
         tintColor: entry.tintColor || src.tintColor,
@@ -239,38 +243,69 @@ export default function CustomSourcesPanel({
   onCopy,
   onToast
 }: Props) {
-  const [activeSourceFilter, setActiveSourceFilter] = useState<string>(() =>
+  const [activeSourceId, setActiveSourceId] = useState<string>(() =>
     readSessionActiveSource(platform, customSources)
   );
   const [sourceStates, setSourceStates] = useState<Record<string, SourceLoadState>>(() =>
-    buildInitialSourceStates(customSources, readSessionActiveSource(platform, customSources))
+    buildInitialSourceStates(customSources)
   );
-  const activeSourceFilterRef = useRef(activeSourceFilter);
-  activeSourceFilterRef.current = activeSourceFilter;
-  const customSourcesCountRef = useRef(customSources.length);
-  customSourcesCountRef.current = customSources.length;
+  const activeSourceIdRef = useRef(activeSourceId);
+  activeSourceIdRef.current = activeSourceId;
+  const carouselRef = useRef<HTMLDivElement | null>(null);
+  const slideRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const carouselSentinelRef = useRef<HTMLDivElement | null>(null);
+  const listTopRef = useRef<HTMLDivElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const scrollSettleTimerRef = useRef<number | null>(null);
+  const programmaticScrollUntilRef = useRef<number>(0);
+  const [showMiniBar, setShowMiniBar] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [refreshingAll, setRefreshingAll] = useState(false);
-  const selectActiveSourceFilter = useCallback(
-    (nextId: string) => {
-      setActiveSourceFilter(nextId);
-      activeSourceFilterRef.current = nextId;
+
+  const scrollCarouselToSource = useCallback(
+    (sourceId: string, behavior: ScrollBehavior = 'smooth') => {
+      const container = carouselRef.current;
+      const slideEl = slideRefs.current[sourceId];
+      if (!container || !slideEl) return;
+      const targetLeft = Math.max(
+        0,
+        slideEl.offsetLeft - (container.clientWidth - slideEl.offsetWidth) / 2
+      );
+      programmaticScrollUntilRef.current = Date.now() + (behavior === 'smooth' ? 480 : 120);
+      container.scrollTo({ left: targetLeft, behavior });
+    },
+    []
+  );
+
+  const selectActiveSource = useCallback(
+    (
+      nextId: string,
+      opts?: {
+        scrollCarousel?: boolean;
+        scrollListIntoView?: boolean;
+        haptic?: boolean;
+        behavior?: ScrollBehavior;
+      }
+    ) => {
+      if (!nextId) return;
+      const changed = nextId !== activeSourceIdRef.current;
+      setActiveSourceId(nextId);
+      activeSourceIdRef.current = nextId;
       writeSessionActiveSource(platform, nextId);
-      if (nextId !== 'all') {
-        setSourceStates((prev) => ({
-          ...prev,
-          [nextId]: { ...prev[nextId], expanded: true }
-        }));
-      } else if (customSources.length >= 2) {
-        setSourceStates((prev) => {
-          const next: Record<string, SourceLoadState> = {};
-          for (const [k, v] of Object.entries(prev)) {
-            next[k] = { ...v, expanded: false };
-          }
-          return next;
-        });
+      setMoreMenuOpen(false);
+      if (changed && opts?.haptic !== false) {
+        triggerHaptic('selection');
+      }
+      if (opts?.scrollCarousel !== false) {
+        scrollCarouselToSource(nextId, opts?.behavior ?? 'smooth');
+      }
+      if (opts?.scrollListIntoView && listTopRef.current && typeof window !== 'undefined') {
+        const rect = listTopRef.current.getBoundingClientRect();
+        const top = Math.max(0, rect.top + window.scrollY - 108);
+        window.scrollTo({ top, behavior: 'smooth' });
       }
     },
-    [platform, customSources.length]
+    [platform, scrollCarouselToSource]
   );
   const [altSourceSearch, setAltSourceSearch] = useState<{
     loading: boolean;
@@ -316,15 +351,11 @@ export default function CustomSourcesPanel({
   const refreshCustomSource = useCallback(
     async (
       src: CustomSource,
-      opts?: { silent?: boolean; bypassCache?: boolean; suppressToast?: boolean; expandAfterLoad?: boolean }
+      opts?: { silent?: boolean; bypassCache?: boolean; suppressToast?: boolean }
     ): Promise<{ ok: boolean; count: number; error?: string }> => {
       const silent = Boolean(opts?.silent);
       const bypassCache = Boolean(opts?.bypassCache);
       const suppressToast = Boolean(opts?.suppressToast);
-      const expandAfterLoad = opts?.expandAfterLoad;
-      const defaultExp = () =>
-        expandAfterLoad ??
-        getDefaultExpanded(src.id, activeSourceFilterRef.current, customSourcesCountRef.current);
       const cached = readCustomSourceCache()[src.id];
       const hasCachedApps = Boolean(cached && Array.isArray(cached.apps) && cached.apps.length > 0);
 
@@ -337,7 +368,6 @@ export default function CustomSourcesPanel({
             ...existing,
             loading: !hasApps && !silent,
             refreshing: hasApps || silent,
-            expanded: existing ? existing.expanded : defaultExp(),
             ...(hasApps ? {} : { errorMsg: undefined })
           }
         };
@@ -374,7 +404,6 @@ export default function CustomSourcesPanel({
           [src.id]: {
             loading: false,
             refreshing: false,
-            expanded: expandAfterLoad !== undefined ? expandAfterLoad : (prev[src.id]?.expanded ?? defaultExp()),
             sourceName: parsed.sourceName,
             sourceIconUrl: parsed.sourceIconUrl,
             tintColor: parsed.tintColor,
@@ -405,7 +434,6 @@ export default function CustomSourcesPanel({
             ...existing,
             loading: false,
             refreshing: false,
-            expanded: existing ? existing.expanded : defaultExp(),
             lastStatus: 'error',
             lastError: parsed.message,
             lastErrorAt: failNowMs,
@@ -463,11 +491,6 @@ export default function CustomSourcesPanel({
                 [src.id]: {
                   loading: false,
                   refreshing: false,
-                  expanded: getDefaultExpanded(
-                    src.id,
-                    activeSourceFilterRef.current,
-                    customSources.length
-                  ),
                   sourceName: cached.sourceName || src.name,
                   sourceIconUrl: cached.sourceIconUrl || src.iconUrl,
                   tintColor: cached.tintColor || src.tintColor,
@@ -611,7 +634,6 @@ export default function CustomSourcesPanel({
       [res.source.id]: {
         loading: false,
         refreshing: false,
-        expanded: true,
         sourceName: importPreview.sourceName,
         sourceIconUrl: importPreview.sourceIconUrl,
         tintColor: importPreview.tintColor,
@@ -622,6 +644,7 @@ export default function CustomSourcesPanel({
       }
     }));
     setSubCardOpen(false);
+    selectActiveSource(res.source.id, { haptic: false });
     onToast(`已加入「${importPreview.sourceName || res.source.name}」（${importPreview.apps.length} 款应用）`);
     closeImportPreview();
   };
@@ -657,6 +680,9 @@ export default function CustomSourcesPanel({
     setAddingPresets(false);
     if (addedCount > 0) {
       setSubCardOpen(false);
+      if (createdSources[0]) {
+        selectActiveSource(createdSources[0].id, { haptic: false });
+      }
       onToast(`已添加 ${addedCount} 个推荐公开软件源`);
     } else {
       onToast('本地存储空间不足，可清理部分软件源后重试');
@@ -688,6 +714,7 @@ export default function CustomSourcesPanel({
       suppressToast: true
     });
     setAddingSource(false);
+    selectActiveSource(created.id, { haptic: false });
     if (result.ok && result.count > 0) {
       setSubCardOpen(false);
       onToast(`已添加软件源，解析出 ${result.count} 个应用`);
@@ -769,164 +796,516 @@ export default function CustomSourcesPanel({
     }
   };
 
-  const visibleCustomSources = useMemo(() => {
-    if (activeSourceFilter === 'all') return customSources;
-    return customSources.filter((s) => s.id === activeSourceFilter);
-  }, [customSources, activeSourceFilter]);
+  const activeSource = useMemo(() => {
+    if (customSources.length === 0) return null;
+    return customSources.find((s) => s.id === activeSourceId) || customSources[0];
+  }, [customSources, activeSourceId]);
+
+  const activeSourceState = activeSource ? sourceStates[activeSource.id] : undefined;
 
   useEffect(() => {
     const restored = readSessionActiveSource(platform, customSources);
-    setActiveSourceFilter(restored);
-    activeSourceFilterRef.current = restored;
-    setSourceStates((prev) => {
-      const next: Record<string, SourceLoadState> = { ...prev };
-      let changed = false;
-      for (const src of customSources) {
-        const targetExp = getDefaultExpanded(src.id, restored, customSources.length);
-        const existing = next[src.id];
-        if (existing && (restored !== 'all' ? src.id === restored && !existing.expanded : customSources.length <= 1 ? !existing.expanded : existing.expanded)) {
-          next[src.id] = { ...existing, expanded: targetExp };
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
+    setActiveSourceId(restored);
+    activeSourceIdRef.current = restored;
+    if (restored) {
+      requestAnimationFrame(() => scrollCarouselToSource(restored, 'auto'));
+    }
   }, [platform]);
 
   useEffect(() => {
-    if (
-      activeSourceFilter !== 'all' &&
-      !customSources.some((s) => s.id === activeSourceFilter)
-    ) {
-      setActiveSourceFilter('all');
-      activeSourceFilterRef.current = 'all';
-      writeSessionActiveSource(platform, 'all');
+    if (customSources.length === 0) {
+      if (activeSourceId !== '') {
+        setActiveSourceId('');
+        activeSourceIdRef.current = '';
+        writeSessionActiveSource(platform, '');
+      }
+      setShowMiniBar(false);
+      setMoreMenuOpen(false);
+      return;
     }
-    if (activeSourceFilterRef.current === 'all' && customSources.length === 1) {
-      const onlyId = customSources[0].id;
-      setSourceStates((prev) =>
-        prev[onlyId] && !prev[onlyId].expanded
-          ? { ...prev, [onlyId]: { ...prev[onlyId], expanded: true } }
-          : prev
-      );
+    if (!customSources.some((s) => s.id === activeSourceId)) {
+      const fallbackId = customSources[0].id;
+      setActiveSourceId(fallbackId);
+      activeSourceIdRef.current = fallbackId;
+      writeSessionActiveSource(platform, fallbackId);
+      requestAnimationFrame(() => scrollCarouselToSource(fallbackId, 'auto'));
     }
-  }, [customSources, activeSourceFilter, platform]);
+  }, [customSources, activeSourceId, platform, scrollCarouselToSource]);
+
+  // 划到即展开：定格到新源时若尚未加载且无错误，按需拉取
+  useEffect(() => {
+    if (!activeSource) return;
+    const st = sourceStates[activeSource.id];
+    if (!st || (!st.apps && !st.loading && !st.refreshing && !st.errorMsg)) {
+      void refreshCustomSource(activeSource, {
+        silent: false,
+        bypassCache: false,
+        suppressToast: true
+      });
+    }
+  }, [activeSource, sourceStates, refreshCustomSource]);
+
+  // 监听大源卡哨兵：仅当 >=2 个源且轮播区滚出顶栏下方时淡入悬浮极薄图标微条
+  useEffect(() => {
+    if (customSources.length < 2 || typeof IntersectionObserver === 'undefined') {
+      setShowMiniBar(false);
+      return;
+    }
+    const sentinel = carouselSentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setShowMiniBar(!entry.isIntersecting && entry.boundingClientRect.top < 80);
+      },
+      { rootMargin: '-56px 0px 0px 0px', threshold: 0 }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [customSources.length]);
+
+  // ··· 玻璃菜单点击外部与 Esc 关闭
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!moreMenuRef.current?.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const onEsc = () => setMoreMenuOpen(false);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('polaris:escape', onEsc);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('polaris:escape', onEsc);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [moreMenuOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollSettleTimerRef.current !== null) {
+        window.clearTimeout(scrollSettleTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCarouselScroll = useCallback(() => {
+    if (Date.now() < programmaticScrollUntilRef.current) return;
+    if (scrollSettleTimerRef.current !== null) {
+      window.clearTimeout(scrollSettleTimerRef.current);
+    }
+    scrollSettleTimerRef.current = window.setTimeout(() => {
+      scrollSettleTimerRef.current = null;
+      const container = carouselRef.current;
+      if (!container || customSources.length < 2) return;
+      const viewportCenter = container.scrollLeft + container.clientWidth / 2;
+      let closestId = activeSourceIdRef.current;
+      let bestDist = Infinity;
+      for (const src of customSources) {
+        const el = slideRefs.current[src.id];
+        if (!el) continue;
+        const elCenter = el.offsetLeft + el.offsetWidth / 2;
+        const dist = Math.abs(elCenter - viewportCenter);
+        if (dist < bestDist) {
+          bestDist = dist;
+          closestId = src.id;
+        }
+      }
+      if (closestId && closestId !== activeSourceIdRef.current) {
+        setActiveSourceId(closestId);
+        activeSourceIdRef.current = closestId;
+        writeSessionActiveSource(platform, closestId);
+        setMoreMenuOpen(false);
+        triggerHaptic('selection');
+      }
+    }, 85);
+  }, [customSources, platform]);
+
+  const handleDeleteActiveSource = useCallback(() => {
+    if (!activeSource) return;
+    const idx = customSources.findIndex((s) => s.id === activeSource.id);
+    const nextFallback =
+      customSources[idx + 1]?.id || customSources[idx - 1]?.id || '';
+    setMoreMenuOpen(false);
+    removeCustomSourceCacheEntry(activeSource.id);
+    if (removeCustomSource(activeSource.id)) {
+      if (nextFallback) {
+        setActiveSourceId(nextFallback);
+        activeSourceIdRef.current = nextFallback;
+        writeSessionActiveSource(platform, nextFallback);
+        requestAnimationFrame(() => scrollCarouselToSource(nextFallback, 'smooth'));
+      }
+      onToast('已删除该软件源');
+    } else {
+      onToast('本地存储写入失败，请稍后重试');
+    }
+  }, [activeSource, customSources, platform, scrollCarouselToSource, onToast]);
 
   const isSourceInputKeyword = Boolean(
     sourceInput.trim() && !/^https?:\/\//i.test(sourceInput.trim())
   );
 
-  return (
-    <div className="space-y-3">
-      {/* 有订阅源时顶部多源筛选胶囊 + 紧凑管理栏（跨源搜索已收口至右下角全局搜索浮层） */}
-      {customSources.length > 0 && (
-        <div className="space-y-2">
-          {customSources.length >= 2 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto polaris-scroll-hide polaris-mask-fade-r pr-6">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('selection');
-                  selectActiveSourceFilter('all');
-                }}
-                className="shrink-0 px-2.5 py-1 rounded-full border text-[11px] polaris-btn-press"
-                style={
-                  activeSourceFilter === 'all'
-                    ? {
-                        backgroundColor: 'var(--polaris-primary-bg)',
-                        borderColor: 'var(--polaris-primary-bg)',
-                        color: 'var(--polaris-primary-fg)',
-                        fontWeight: 600
-                      }
-                    : {
-                        backgroundColor: 'var(--polaris-card)',
-                        borderColor: 'var(--polaris-border)',
-                        color: 'var(--polaris-muted)'
-                      }
-                }
-              >
-                全部源
-              </button>
-              {customSources.map((src) => {
-                const active = activeSourceFilter === src.id;
-                const label = sourceStates[src.id]?.sourceName || src.name;
-                return (
-                  <button
-                    key={src.id}
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('selection');
-                      selectActiveSourceFilter(src.id);
-                    }}
-                    className="shrink-0 px-2.5 py-1 rounded-full border text-[11px] max-w-[140px] truncate polaris-btn-press"
-                    style={
-                      active
-                        ? {
-                            backgroundColor: 'var(--polaris-primary-bg)',
-                            borderColor: 'var(--polaris-primary-bg)',
-                            color: 'var(--polaris-primary-fg)',
-                            fontWeight: 600
-                          }
-                        : {
-                            backgroundColor: 'var(--polaris-card)',
-                            borderColor: 'var(--polaris-border)',
-                            color: 'var(--polaris-muted)'
-                          }
-                    }
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+  const renderHeroSourceCard = (src: CustomSource, isActive: boolean, isSingle: boolean) => {
+    const st = sourceStates[src.id];
+    const displayName = st?.sourceName || src.name;
+    const eyebrow = getSourceEyebrow(src, st?.apps);
+    const hasTg = isTelegramBackedSource(displayName, src.url, st?.apps);
+    const hasApps = Boolean(st?.apps);
+    const health = evaluateCustomSourceHealth({
+      hasApps,
+      lastStatus: st?.lastStatus,
+      lastLatencyMs: st?.lastLatencyMs,
+      lastError: st?.lastError || st?.errorMsg,
+      lastRefreshedAt: st?.lastRefreshedAt
+    });
+    const dotColor =
+      health.level === 'healthy'
+        ? 'var(--polaris-health-ok)'
+        : health.level === 'degraded'
+          ? 'var(--polaris-health-warn)'
+          : health.level === 'error'
+            ? 'var(--polaris-health-err)'
+            : null;
+    const rel = st?.lastRefreshedAt
+      ? formatRelativeTime(new Date(st.lastRefreshedAt).toISOString())
+      : '';
+    const shortError = (st?.errorMsg || st?.lastError || '').trim();
+    const statusText = st?.loading
+      ? '正在直连解析...'
+      : st?.apps
+        ? `${st.apps.length} 款应用${
+            st.refreshing
+              ? ' · 刷新中…'
+              : `${rel ? ` · ${rel}` : ''}${
+                  health.level === 'degraded' && health.statusHint
+                    ? ` · ${health.statusHint}`
+                    : health.level === 'healthy' && health.latencyText
+                      ? ` · ${health.latencyText}`
+                      : ''
+                }`
+          }`
+        : health.level === 'error'
+          ? `无法访问${shortError ? ` · ${shortError}` : ''}`
+          : '等待加载应用列表';
 
-          <div className="flex items-center justify-between gap-2 px-0.5 text-xs">
-            <button
-              type="button"
-              aria-expanded={subCardOpen}
-              onClick={() => setSubCardOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1 font-medium polaris-num"
+    return (
+      <div
+        key={src.id}
+        ref={(el) => {
+          slideRefs.current[src.id] = el;
+        }}
+        data-active={isActive ? 'true' : 'false'}
+        onClick={() => {
+          if (!isSingle && !isActive) {
+            selectActiveSource(src.id, { scrollCarousel: true });
+          }
+        }}
+        className={`polaris-source-hero-card px-3.5 py-3 select-none ${
+          isSingle
+            ? 'w-full'
+            : `shrink-0 w-[85%] sm:w-[82%] lg:w-[72%] snap-center ${isActive ? '' : 'cursor-pointer'}`
+        }`}
+        style={
+          isSingle
+            ? undefined
+            : {
+                transform: isActive ? 'scale(1)' : 'scale(0.92)',
+                opacity: isActive ? 1 : 0.56
+              }
+        }
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <SourceIconBadge
+            name={displayName}
+            iconUrl={st?.sourceIconUrl || src.iconUrl}
+            tintColor={st?.tintColor || src.tintColor}
+            sizeClass="w-11 h-11 rounded-[13px] text-sm"
+          />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div
+              className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] leading-none"
               style={{ color: 'var(--polaris-muted)' }}
             >
-              <span>管理源 ({customSources.length})</span>
-              {subCardOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-            </button>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                aria-label="刷新全部软件源"
-                title="全部刷新"
-                disabled={refreshingAll}
-                onClick={() => void handleRefreshAllSources()}
-                className="inline-flex items-center justify-center w-7 h-7 rounded-full border transition-opacity hover:opacity-85 disabled:opacity-60"
-                style={{
-                  backgroundColor: 'var(--polaris-card)',
-                  borderColor: 'var(--polaris-border)',
-                  color: 'var(--polaris-text)'
-                }}
-              >
-                <RefreshCw size={12} className={refreshingAll ? 'animate-spin' : ''} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setSubCardOpen((prev) => !prev)}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-semibold transition-transform active:scale-95"
-                style={{
-                  backgroundColor: subCardOpen ? 'var(--polaris-surface)' : 'var(--polaris-primary-bg)',
-                  color: subCardOpen ? 'var(--polaris-text)' : 'var(--polaris-primary-fg)',
-                  border: subCardOpen ? '1px solid var(--polaris-border)' : '1px solid transparent'
-                }}
-              >
-                {subCardOpen ? <ChevronUp size={12} /> : <Plus size={12} />}
-                <span>{subCardOpen ? '收起' : '添加源'}</span>
-              </button>
+              <span>{eyebrow}</span>
+              {hasTg && (
+                <Send
+                  size={10}
+                  strokeWidth={1.75}
+                  aria-label="含 Telegram 源"
+                  className="shrink-0 opacity-85"
+                />
+              )}
             </div>
+            <h2
+              className="text-[15px] font-bold leading-snug truncate"
+              style={{ color: 'var(--polaris-text)' }}
+            >
+              {displayName}
+            </h2>
+            <p
+              className="text-[11px] leading-tight truncate opacity-80"
+              style={{ color: 'var(--polaris-muted)' }}
+            >
+              {formatSourceDisplayUrl(src.url)}
+            </p>
+          </div>
+        </div>
+
+        <div
+          className="mt-2.5 pt-2 border-t flex items-center gap-1.5 text-[11px] leading-none polaris-num min-w-0"
+          style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
+        >
+          {!st?.loading && dotColor && (
+            <span
+              className="w-[7px] h-[7px] rounded-full shrink-0"
+              style={{ backgroundColor: dotColor }}
+              aria-hidden="true"
+            />
+          )}
+          <span className="min-w-0 truncate">{statusText}</span>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* 上滑自动浮现极薄液态玻璃图标微条（仅 >=2 个源且大源卡滚出顶栏下方时平滑淡入） */}
+      {customSources.length >= 2 && (
+        <div
+          aria-hidden={!showMiniBar}
+          className={`fixed top-[calc(env(safe-area-inset-top)+52px)] left-1/2 -translate-x-1/2 z-20 transition-all duration-200 ${
+            showMiniBar
+              ? 'opacity-100 translate-y-0 pointer-events-auto'
+              : 'opacity-0 -translate-y-2 pointer-events-none'
+          }`}
+        >
+          <div
+            role="tablist"
+            aria-label="快速切换软件源"
+            className="h-[38px] max-w-[calc(100vw-2rem)] px-2 rounded-full polaris-wallet-glass-btn flex items-center gap-1.5 overflow-x-auto polaris-scroll-hide"
+          >
+            {customSources.map((src) => {
+              const st = sourceStates[src.id];
+              const isSelected = activeSource?.id === src.id;
+              const name = st?.sourceName || src.name;
+              return (
+                <button
+                  key={src.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  aria-label={`切换到 ${name}`}
+                  title={name}
+                  tabIndex={showMiniBar ? 0 : -1}
+                  onClick={() =>
+                    selectActiveSource(src.id, {
+                      scrollCarousel: true,
+                      scrollListIntoView: true
+                    })
+                  }
+                  className={`shrink-0 rounded-[8px] p-0.5 transition-all duration-150 polaris-btn-press ${
+                    isSelected
+                      ? 'opacity-100 scale-105 ring-[1.5px] ring-[var(--polaris-gold)]'
+                      : 'opacity-55 hover:opacity-85 scale-95'
+                  }`}
+                >
+                  <SourceIconBadge
+                    name={name}
+                    iconUrl={st?.sourceIconUrl || src.iconUrl}
+                    tintColor={st?.tintColor || src.tintColor}
+                    sizeClass="w-6 h-6 rounded-[6px] text-[10px]"
+                  />
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* 软件源订阅卡片（无订阅源时默认展开；有订阅源时默认收起） */}
+      {/* Apple Wallet 风格横向立体源卡轮播 + 液态玻璃控制行（正常文档流，不 sticky） */}
+      {customSources.length > 0 && activeSource && (
+        <div className="space-y-2.5">
+          {customSources.length === 1 ? (
+            renderHeroSourceCard(customSources[0], true, true)
+          ) : (
+            <div
+              ref={carouselRef}
+              onScroll={handleCarouselScroll}
+              className="-mx-4 px-[7.5%] sm:px-[9%] lg:px-[14%] py-1 flex items-center gap-3 overflow-x-auto polaris-scroll-hide snap-x snap-mandatory"
+            >
+              {customSources.map((src) =>
+                renderHeroSourceCard(src, src.id === activeSource.id, false)
+              )}
+            </div>
+          )}
+
+          {/* 轮播下方控制行：左侧极简圆点指示器 + 右侧 Apple Wallet 液态玻璃控制组 */}
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            {customSources.length >= 2 ? (
+              <div className="flex items-center gap-1" role="tablist" aria-label="软件源分页">
+                {customSources.map((src) => {
+                  const isActive = src.id === activeSource.id;
+                  const name = sourceStates[src.id]?.sourceName || src.name;
+                  return (
+                    <button
+                      key={src.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      aria-label={`切换到 ${name}`}
+                      onClick={() => selectActiveSource(src.id, { scrollCarousel: true })}
+                      className="py-1.5 px-0.5 inline-flex items-center justify-center"
+                    >
+                      <span
+                        className={`block h-1.5 rounded-full transition-all duration-200 ${
+                          isActive ? 'w-4' : 'w-1.5 opacity-35'
+                        }`}
+                        style={{
+                          backgroundColor: isActive ? 'var(--polaris-text)' : 'var(--polaris-muted)'
+                        }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div />
+            )}
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                aria-label={subCardOpen ? '收起添加软件源面板' : '添加软件源'}
+                aria-expanded={subCardOpen}
+                title={subCardOpen ? '收起添加源' : '添加软件源'}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setSubCardOpen((prev) => !prev);
+                }}
+                className="w-8 h-8 rounded-full polaris-wallet-glass-btn inline-flex items-center justify-center polaris-btn-press"
+              >
+                <Plus
+                  size={15}
+                  strokeWidth={1.75}
+                  className={`transition-transform duration-200 ${subCardOpen ? 'rotate-45' : ''}`}
+                />
+              </button>
+
+              <div ref={moreMenuRef} className="relative">
+                <div className="h-8 rounded-full polaris-wallet-glass-btn inline-flex items-stretch overflow-hidden">
+                  <button
+                    type="button"
+                    aria-label="刷新当前软件源"
+                    title="刷新当前源"
+                    disabled={Boolean(activeSourceState?.loading || activeSourceState?.refreshing)}
+                    onClick={() =>
+                      void refreshCustomSource(activeSource, { silent: false, bypassCache: true })
+                    }
+                    className="px-2.5 inline-flex items-center justify-center disabled:opacity-60 polaris-btn-press"
+                  >
+                    <RefreshCw
+                      size={14}
+                      strokeWidth={1.75}
+                      className={
+                        activeSourceState?.loading || activeSourceState?.refreshing
+                          ? 'animate-spin'
+                          : ''
+                      }
+                    />
+                  </button>
+                  <span
+                    aria-hidden="true"
+                    className="w-px my-1.5 shrink-0"
+                    style={{ backgroundColor: 'var(--polaris-border)' }}
+                  />
+                  <button
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={moreMenuOpen}
+                    aria-label="更多软件源操作"
+                    title="更多操作"
+                    onClick={() => {
+                      triggerHaptic('selection');
+                      setMoreMenuOpen((prev) => !prev);
+                    }}
+                    className="px-2.5 inline-flex items-center justify-center polaris-btn-press"
+                  >
+                    <MoreHorizontal size={15} strokeWidth={1.75} />
+                  </button>
+                </div>
+
+                {moreMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="软件源更多操作"
+                    className="absolute right-0 top-full mt-2 z-30 min-w-[176px] rounded-2xl border p-1.5 text-xs polaris-glass"
+                    style={{
+                      borderColor: 'var(--polaris-glass-border)',
+                      color: 'var(--polaris-text)'
+                    }}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        onCopy(activeSource.url, '已复制源地址');
+                      }}
+                      className="w-full px-2.5 py-2 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-80"
+                    >
+                      <Copy size={13} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} />
+                      <span>复制当前源地址</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={refreshingAll}
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        void handleRefreshAllSources();
+                      }}
+                      className="w-full px-2.5 py-2 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-80 disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        size={13}
+                        strokeWidth={1.75}
+                        className={refreshingAll ? 'animate-spin' : ''}
+                        style={{ color: 'var(--polaris-muted)' }}
+                      />
+                      <span>刷新全部软件源</span>
+                    </button>
+                    <div
+                      className="my-1 border-t"
+                      style={{ borderColor: 'var(--polaris-border)' }}
+                    />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleDeleteActiveSource}
+                      className="w-full px-2.5 py-2 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-80"
+                      style={{ color: '#ef4444' }}
+                    >
+                      <Trash2 size={13} strokeWidth={1.75} />
+                      <span>删除当前软件源</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div ref={carouselSentinelRef} aria-hidden="true" className="h-px w-full pointer-events-none" />
+        </div>
+      )}
+
+      {/* 软件源订阅卡片（无订阅源时默认展开；有订阅源时由右上角 + 玻璃按钮切换） */}
       {(customSources.length === 0 || subCardOpen) && (
       <section className="polaris-card border p-4 space-y-3">
         <div className="min-w-0 space-y-0.5">
@@ -1217,259 +1596,87 @@ export default function CustomSourcesPanel({
       </section>
       )}
 
-      {/* 已添加软件源列表（统一 AppCard 格式） */}
-      {customSources.length > 0 && (
-        <div className="space-y-3">
-          {visibleCustomSources.map((src) => {
-            const st = sourceStates[src.id];
+      {/* 当前选中软件源的全尺寸标准 AppCard 应用流（脱离外层容器套娃，与开源库 100% 一致） */}
+      {customSources.length > 0 && activeSource && (
+        <div ref={listTopRef} className="space-y-3">
+          {activeSourceState?.loading && !activeSourceState?.apps ? (
+            <div
+              className="polaris-card border p-6 text-center text-xs space-y-1.5"
+              style={{ color: 'var(--polaris-muted)' }}
+            >
+              <RefreshCw size={16} strokeWidth={1.75} className="animate-spin mx-auto" />
+              <p>正在直连解析软件源应用列表...</p>
+            </div>
+          ) : activeSourceState?.errorMsg && (!activeSourceState.apps || activeSourceState.apps.length === 0) ? (
+            <div
+              className="polaris-card border p-4 text-xs space-y-2.5"
+              style={{ color: 'var(--polaris-muted)' }}
+            >
+              <p className="leading-relaxed">{activeSourceState.errorMsg}</p>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => onCopy(activeSource.url, '已复制源地址')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium polaris-optical-btn polaris-btn-press"
+                >
+                  <Copy size={11} strokeWidth={1.75} />
+                  <span>一键复制源地址</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void refreshCustomSource(activeSource, { silent: false, bypassCache: true })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium polaris-optical-btn polaris-btn-press"
+                >
+                  <RefreshCw size={11} strokeWidth={1.75} />
+                  <span>重试</span>
+                </button>
+              </div>
+            </div>
+          ) : activeSourceState?.apps && activeSourceState.apps.length > 0 ? (() => {
+            const sourceHasIos = activeSourceState.apps.some((a) => a.platform !== 'android');
+            const sourceHasAndroid = activeSourceState.apps.some((a) => a.platform === 'android');
+            const sourceMixed = sourceHasIos && sourceHasAndroid;
             return (
               <div
-                key={src.id}
-                aria-expanded={Boolean(st?.expanded)}
-                onClick={(e) => {
-                  if (
-                    (e.target as HTMLElement | null)?.closest(
-                      'a, button, input, [data-nested-app-card]'
-                    )
-                  ) {
-                    return;
-                  }
-                  if (typeof window !== 'undefined' && window.getSelection()?.toString().trim()) {
-                    return;
-                  }
-                  if (st?.apps || st?.errorMsg) {
-                    setSourceStates((prev) => ({
-                      ...prev,
-                      [src.id]: { ...prev[src.id], expanded: !prev[src.id]?.expanded }
-                    }));
-                  } else if (!st?.loading && !st?.refreshing) {
-                    void refreshCustomSource(src, {
-                      silent: false,
-                      bypassCache: true,
-                      expandAfterLoad: true
-                    });
-                  }
-                }}
-                className="polaris-card border px-2.5 py-3.5 sm:px-3.5 space-y-2.5 cursor-pointer"
+                key={activeSource.id}
+                className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start polaris-fade-in"
               >
-                <div className="flex items-start justify-between gap-2 px-1 sm:px-0">
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <SourceIconBadge
-                      name={st?.sourceName || src.name}
-                      iconUrl={st?.sourceIconUrl || src.iconUrl}
-                      tintColor={st?.tintColor || src.tintColor}
-                    />
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-sm font-semibold truncate">
-                          {st?.sourceName || src.name}
-                        </span>
-                        {isTelegramBackedSource(st?.sourceName || src.name, src.url, st?.apps) && (
-                          <span
-                            title="含 Telegram 源/直达"
-                            aria-label="含 Telegram 源/直达"
-                            className="inline-flex items-center shrink-0"
-                            style={{ color: 'var(--polaris-muted)' }}
-                          >
-                            <Send className="w-3.5 h-3.5 shrink-0" />
-                          </span>
-                        )}
-                        <span
-                          className="px-2 py-0.5 rounded-full text-[10px] border"
-                          style={{
-                            backgroundColor: 'var(--polaris-surface)',
-                            borderColor: 'var(--polaris-border)',
-                            color: 'var(--polaris-muted)'
-                          }}
-                        >
-                          {(() => {
-                            const hasIos = (st?.apps || []).some((a) => a.platform !== 'android');
-                            const hasAndroid = (st?.apps || []).some((a) => a.platform === 'android');
-                            if (hasIos && hasAndroid) return '双端';
-                            if (hasAndroid) return 'Android';
-                            return src.kind === 'fdroid' ? 'F-Droid' : 'AltSource';
-                          })()}
-                        </span>
-                      </div>
-                      <p className="text-[11px] truncate" style={{ color: 'var(--polaris-muted)' }}>
-                        {src.url}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label="刷新该软件源"
-                      title="刷新此源"
-                      disabled={Boolean(st?.loading || st?.refreshing)}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void refreshCustomSource(src, { silent: false, bypassCache: true });
-                      }}
-                      className="p-1.5 rounded-lg border disabled:opacity-60"
-                      style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
-                    >
-                      <RefreshCw size={12} className={st?.loading || st?.refreshing ? 'animate-spin' : ''} />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="复制源地址"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onCopy(src.url, '已复制源地址');
-                      }}
-                      className="p-1.5 rounded-lg border"
-                      style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
-                    >
-                      <Copy size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="删除软件源"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeCustomSourceCacheEntry(src.id);
-                        if (removeCustomSource(src.id)) {
-                          onToast('已删除该软件源');
-                        } else {
-                          onToast('本地存储写入失败，请稍后重试');
-                        }
-                      }}
-                      className="p-1.5 rounded-lg border"
-                      style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                </div>
-
-                <div
-                  className={st?.expanded ? 'pt-2 border-t space-y-2' : 'pt-1.5 border-t'}
-                  style={{ borderColor: 'var(--polaris-border)' }}
-                >
-                  <div
-                    className="flex items-center justify-between gap-2 text-xs px-1 sm:px-0 polaris-num"
-                    style={{ color: 'var(--polaris-muted)' }}
-                  >
-                    {(() => {
-                      const hasApps = Boolean(st?.apps);
-                      const health = evaluateCustomSourceHealth({
-                        hasApps,
-                        lastStatus: st?.lastStatus,
-                        lastLatencyMs: st?.lastLatencyMs,
-                        lastError: st?.lastError || st?.errorMsg,
-                        lastRefreshedAt: st?.lastRefreshedAt
-                      });
-                      const dotColor =
-                        health.level === 'healthy'
-                          ? 'var(--polaris-health-ok)'
-                          : health.level === 'degraded'
-                            ? 'var(--polaris-health-warn)'
-                            : health.level === 'error'
-                              ? 'var(--polaris-health-err)'
-                              : null;
-                      const rel = st?.lastRefreshedAt
-                        ? formatRelativeTime(new Date(st.lastRefreshedAt).toISOString())
-                        : '';
-                      const shortError = (st?.errorMsg || st?.lastError || '').trim();
-                      const metaText = st?.loading
-                        ? '正在直连解析...'
-                        : st?.apps
-                          ? `${st.apps.length} 款应用${
-                              st.refreshing
-                                ? ' · 刷新中…'
-                                : `${rel ? ` · ${rel}` : ''}${
-                                    health.level === 'degraded' && health.statusHint
-                                      ? ` · ${health.statusHint}`
-                                      : health.level === 'healthy' && health.latencyText
-                                        ? ` · ${health.latencyText}`
-                                        : ''
-                                  }`
-                            }`
-                          : health.level === 'error'
-                            ? `无法访问${shortError ? ` · ${shortError}` : ''}`
-                            : '点击加载并展开应用列表';
-                      const tooltip =
-                        health.level === 'degraded' && st?.lastError
-                          ? `${health.statusHint || '状态异常'}：${st.lastError}`
-                          : shortError || health.statusHint || undefined;
-
-                      return (
-                        <span
-                          className="min-w-0 inline-flex items-center gap-1.5"
-                          title={tooltip}
-                        >
-                          {!st?.loading && dotColor && (
-                            <span
-                              className="w-[7px] h-[7px] rounded-full shrink-0"
-                              style={{ backgroundColor: dotColor }}
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span className="min-w-0 truncate">{metaText}</span>
-                        </span>
-                      );
-                    })()}
-                    <span className="shrink-0 inline-flex items-center gap-0.5 text-[11px] opacity-80">
-                      <span>{st?.expanded ? '收起' : '展开'}</span>
-                      {st?.expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                    </span>
-                  </div>
-
-                  {st?.expanded && st.errorMsg && (
-                    <div
-                      className="p-2.5 rounded-xl border text-xs space-y-2"
-                      style={{
-                        backgroundColor: 'var(--polaris-surface)',
-                        borderColor: 'var(--polaris-border)'
-                      }}
-                    >
-                      <p style={{ color: 'var(--polaris-muted)' }}>{st.errorMsg}</p>
-                      <button
-                        type="button"
-                        onClick={() => onCopy(src.url, '已复制源地址')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs"
-                        style={{
-                          backgroundColor: 'var(--polaris-card)',
-                          borderColor: 'var(--polaris-border)',
-                          color: 'var(--polaris-text)'
-                        }}
-                      >
-                        <Copy size={11} />
-                        <span>一键复制源地址</span>
-                      </button>
-                    </div>
-                  )}
-
-                  {st?.expanded && st.apps && st.apps.length > 0 && (() => {
-                    const sourceHasIos = st.apps.some((a) => a.platform !== 'android');
-                    const sourceHasAndroid = st.apps.some((a) => a.platform === 'android');
-                    const sourceMixed = sourceHasIos && sourceHasAndroid;
-                    return (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 items-start">
-                      {st.apps.map((parsedApp) => (
-                        <AppCard
-                          key={parsedApp.canonicalId}
-                          app={parsedApp}
-                          prefs={prefs}
-                          siteConfig={siteConfig}
-                          favorites={favorites}
-                          showCategoryBadge
-                          showPlatformBadge={parsedApp.platform === 'android' || sourceMixed}
-                          nested
-                          onToggleFavorite={onToggleFavorite}
-                          onCopy={onCopy}
-                          onToast={onToast}
-                        />
-                      ))}
-                    </div>
-                    );
-                  })()}
-                </div>
+                {activeSourceState.apps.map((parsedApp) => (
+                  <AppCard
+                    key={parsedApp.canonicalId}
+                    app={parsedApp}
+                    prefs={prefs}
+                    siteConfig={siteConfig}
+                    favorites={favorites}
+                    showCategoryBadge
+                    showPlatformBadge={parsedApp.platform === 'android' || sourceMixed}
+                    onToggleFavorite={onToggleFavorite}
+                    onCopy={onCopy}
+                    onToast={onToast}
+                  />
+                ))}
               </div>
             );
-          })}
+          })() : (
+            <div
+              className="polaris-card border p-6 text-center text-xs space-y-2.5"
+              style={{ color: 'var(--polaris-muted)' }}
+            >
+              <p>当前软件源暂无可展示的应用</p>
+              <button
+                type="button"
+                onClick={() =>
+                  void refreshCustomSource(activeSource, { silent: false, bypassCache: true })
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium polaris-optical-btn polaris-btn-press"
+              >
+                <RefreshCw size={11} strokeWidth={1.75} />
+                <span>重新刷新</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 

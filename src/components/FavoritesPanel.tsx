@@ -693,14 +693,9 @@ export default function FavoritesPanel() {
               }
               disabled={checkingLive}
               onClick={() => void runLiveCheck(true)}
-              className="shrink-0 inline-flex items-center gap-1.5 px-3 h-8 rounded-full border text-xs font-medium polaris-btn-press disabled:opacity-60"
-              style={{
-                backgroundColor: 'var(--polaris-card)',
-                borderColor: 'var(--polaris-border)',
-                color: 'var(--polaris-text)'
-              }}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3 h-8 rounded-full text-xs font-medium polaris-wallet-glass-btn polaris-btn-press disabled:opacity-60"
             >
-              <RefreshCw size={13} className={checkingLive ? 'animate-spin' : ''} />
+              <RefreshCw size={13} strokeWidth={1.75} className={checkingLive ? 'animate-spin' : ''} />
               <span>{checkingLive ? '刷新中' : '刷新'}</span>
             </button>
           </div>

@@ -33,6 +33,17 @@ html[data-theme="dark"] {
   --polaris-update-cta-fg: #0a0a0c;
   --polaris-update-cta-border: rgba(255, 236, 179, 0.38);
   --polaris-update-cta-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.44), 0 4px 14px rgba(245, 192, 79, 0.24);
+  --polaris-wallet-glass-bg: rgba(24, 24, 30, 0.66);
+  --polaris-wallet-glass-sheen: linear-gradient(145deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.025) 45%, rgba(255, 255, 255, 0.07) 100%);
+  --polaris-wallet-glass-border: rgba(255, 255, 255, 0.14);
+  --polaris-wallet-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -0.5px 0 rgba(255, 255, 255, 0.10), 0 6px 18px rgba(0, 0, 0, 0.42);
+  --polaris-hero-card-bg: linear-gradient(180deg, rgba(245, 192, 79, 0.055) 0%, rgba(255, 255, 255, 0.015) 38%, rgba(245, 192, 79, 0.03) 100%), #121216;
+  --polaris-hero-card-border: rgba(255, 255, 255, 0.09);
+  --polaris-hero-card-shadow: inset 0 1px 0 rgba(245, 192, 79, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.04), 0 10px 28px rgba(0, 0, 0, 0.56);
+  --polaris-hero-card-inactive-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.06), 0 4px 12px rgba(0, 0, 0, 0.34);
+  --polaris-optical-btn-bg: rgba(255, 255, 255, 0.055);
+  --polaris-optical-btn-border: rgba(255, 255, 255, 0.09);
+  --polaris-optical-btn-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
   --polaris-topbar-mid: rgba(0, 0, 0, 0.72);
   --polaris-nav-active-bg: var(--polaris-gold-soft);
   --polaris-nav-active-fg: var(--polaris-gold);
@@ -97,10 +108,21 @@ html[data-theme="light"] {
   --polaris-card-cta-border: rgba(17, 19, 24, 0.15);
   --polaris-card-cta-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 3px rgba(17, 19, 24, 0.06);
   --polaris-card-cta-divider: rgba(17, 19, 24, 0.10);
-  --polaris-update-cta-bg: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+  --polaris-update-cta-bg: linear-gradient(180deg, #27272c 0%, #111318 100%);
   --polaris-update-cta-fg: #ffffff;
-  --polaris-update-cta-border: rgba(180, 83, 9, 0.28);
-  --polaris-update-cta-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 2px 8px rgba(180, 83, 9, 0.22);
+  --polaris-update-cta-border: rgba(17, 19, 24, 0.22);
+  --polaris-update-cta-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 3px 10px rgba(17, 19, 24, 0.16);
+  --polaris-wallet-glass-bg: rgba(255, 255, 255, 0.54);
+  --polaris-wallet-glass-sheen: linear-gradient(145deg, rgba(255, 255, 255, 0.46) 0%, rgba(255, 255, 255, 0.08) 48%, rgba(255, 255, 255, 0.26) 100%);
+  --polaris-wallet-glass-border: rgba(255, 255, 255, 0.80);
+  --polaris-wallet-glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 -0.5px 0 rgba(255, 255, 255, 0.62), inset 0 0 0 0.5px rgba(17, 19, 24, 0.07), 0 4px 12px rgba(17, 19, 24, 0.065), 0 1px 2px rgba(17, 19, 24, 0.04);
+  --polaris-hero-card-bg: linear-gradient(180deg, #ffffff 0%, #fafbfe 100%);
+  --polaris-hero-card-border: rgba(17, 19, 24, 0.075);
+  --polaris-hero-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 10px 26px rgba(17, 19, 24, 0.075), 0 2px 6px rgba(17, 19, 24, 0.04);
+  --polaris-hero-card-inactive-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 2px 8px rgba(17, 19, 24, 0.035);
+  --polaris-optical-btn-bg: rgba(17, 19, 24, 0.03);
+  --polaris-optical-btn-border: rgba(17, 19, 24, 0.065);
+  --polaris-optical-btn-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.85);
   --polaris-topbar-mid: rgba(242, 242, 247, 0.78);
   --polaris-nav-active-bg: rgba(17, 19, 24, 0.065);
   --polaris-nav-active-fg: #111318;
@@ -214,6 +236,17 @@ html {
   box-shadow: var(--polaris-glass-shadow);
 }
 
+/* Apple Wallet 风格真液态玻璃按钮与悬浮胶囊（仅用于页头/工具栏/悬浮微条，严禁用于滚动卡片内） */
+.polaris-wallet-glass-btn {
+  background-color: var(--polaris-wallet-glass-bg);
+  background-image: var(--polaris-wallet-glass-sheen);
+  border: 1px solid var(--polaris-wallet-glass-border);
+  color: var(--polaris-text);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--polaris-wallet-glass-shadow);
+}
+
 .polaris-topbar-fade {
   isolation: isolate;
 }
@@ -257,12 +290,33 @@ html[data-theme="light"] .polaris-dock-fade {
   box-shadow: var(--polaris-card-cta-shadow);
 }
 
-/* 有新版本主更新按钮（无 backdrop-filter）：深色液态鎏金 / 浅色琥珀釉面 */
+/* 有新版本主更新按钮（无 backdrop-filter）：深色液态鎏金 / 浅色黑曜石镜面 */
 .polaris-update-cta {
   background: var(--polaris-update-cta-bg);
   color: var(--polaris-update-cta-fg);
   border: 1px solid var(--polaris-update-cta-border);
   box-shadow: var(--polaris-update-cta-shadow);
+}
+
+/* 软件源立体轮播主卡（无 backdrop-filter，保障 120Hz 横滑与滚动） */
+.polaris-source-hero-card {
+  border-radius: 22px;
+  background: var(--polaris-hero-card-bg);
+  border: 1px solid var(--polaris-hero-card-border);
+  box-shadow: var(--polaris-hero-card-shadow);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease, box-shadow 240ms ease;
+}
+
+.polaris-source-hero-card[data-active="false"] {
+  box-shadow: var(--polaris-hero-card-inactive-shadow);
+}
+
+/* 滚动卡片内次级光学按钮（无 backdrop-filter，保障 120Hz 滚动） */
+.polaris-optical-btn {
+  background-color: var(--polaris-optical-btn-bg);
+  border: 1px solid var(--polaris-optical-btn-border);
+  box-shadow: var(--polaris-optical-btn-shadow);
+  color: var(--polaris-text);
 }
 
 /* 收藏页「有新版本」响应式容器：移动端保持单列紧凑分组框，PC 宽屏（lg: 1024px+）拆分为独立双列卡片 */

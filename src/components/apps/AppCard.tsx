@@ -906,18 +906,15 @@ function AppCard({
                   title={isFav ? '取消收藏' : '收藏'}
                   onClick={(e) => onToggleFavorite(e, app)}
                   className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press ${
-                    nested ? 'px-2.5 py-1' : 'px-3 py-1'
-                  } ${isPopping ? 'polaris-pop' : ''}`}
+                    nested ? 'px-2.5 py-1' : 'px-2.5 py-1'
+                  } ${isFav ? 'border border-transparent' : 'polaris-optical-btn'} ${isPopping ? 'polaris-pop' : ''}`}
                   style={
                     isFav
                       ? {
                           backgroundColor: 'var(--polaris-gold-soft)',
                           color: 'var(--polaris-amber)'
                         }
-                      : {
-                          backgroundColor: 'var(--polaris-action-bg)',
-                          color: 'var(--polaris-text)'
-                        }
+                      : undefined
                   }
                 >
                   <Bookmark size={11} strokeWidth={1.75} fill={isFav ? 'currentColor' : 'none'} />
@@ -938,13 +935,7 @@ function AppCard({
                           : '已复制下载直链'
                       );
                     }}
-                    className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press ${
-                      nested ? 'px-2.5 py-1' : 'px-3 py-1'
-                    }`}
-                    style={{
-                      backgroundColor: 'var(--polaris-action-bg)',
-                      color: 'var(--polaris-text)'
-                    }}
+                    className="inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press px-2.5 py-1"
                   >
                     <Copy size={11} strokeWidth={1.75} />
                     <span>复制</span>
@@ -960,13 +951,7 @@ function AppCard({
                       e.stopPropagation();
                       if (isDirectPackage) handleRecordDownload();
                     }}
-                    className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press ${
-                      nested ? 'px-2.5 py-1' : 'px-3 py-1'
-                    }`}
-                    style={{
-                      backgroundColor: 'var(--polaris-action-bg)',
-                      color: 'var(--polaris-text)'
-                    }}
+                    className="inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press px-2.5 py-1"
                   >
                     {isDirectPackage ? <Download size={11} strokeWidth={1.75} /> : <ExternalLink size={11} strokeWidth={1.75} />}
                     <span>{primaryButtonLabel}</span>
