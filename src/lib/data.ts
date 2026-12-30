@@ -1,7 +1,9 @@
 import type {
+  AppCollection,
   AppEntry,
   AppsResponse,
   Channel,
+  CollectionsConfig,
   SiteConfig,
   SupportedPlatform
 } from '@/types/contract';
@@ -312,7 +314,7 @@ function inferChannelAction(
   }
   if (kind === 'post') return 'page';
   if (kind === 'altsource') return 'repo';
-  if (/\.ipa($|\?)/i.test(url)) return 'ipa';
+  if (/\.ipa($|\?)/i.test(url) || /\.tipa($|\?)/i.test(url)) return 'ipa';
   if (/\.apk($|\?)/i.test(url)) return 'apk';
   return 'page';
 }
@@ -525,6 +527,10 @@ async function fetchPlatformApps(
         isOfficial,
         stars:
           typeof item.stars === 'number' && Number.isFinite(item.stars) ? item.stars : undefined,
+        downloads:
+          typeof item.downloads === 'number' && Number.isFinite(item.downloads) && item.downloads >= 0
+            ? Math.round(item.downloads)
+            : undefined,
         starsDelta7d:
           typeof item.starsDelta7d === 'number' && Number.isFinite(item.starsDelta7d)
             ? item.starsDelta7d
@@ -575,7 +581,72 @@ export function fetchAndroidApps(bypassCache = false): Promise<AppsResponse> {
   return fetchPlatformApps('android', bypassCache);
 }
 
-/** Default anti-star-worship Radar recommendation sort (freshness 35% + log stars 40% + 7d velocity 25%). */
+const DEFAULT_COLLECTIONS_CONFIG: CollectionsConfig = {
+  schemaVersion: 1,
+  updatedAt: '',
+  ios: [],
+  android: []
+};
+
+export async function fetchCollectionsConfig(bypassCache = false): Promise<CollectionsConfig> {
+  try {
+    const raw = await fetchJsonWithTimeout<Partial<CollectionsConfig>>('config/collections.json', {
+      bypassCache
+    });
+    const sanitizeList = (list: unknown): AppCollection[] =>
+      Array.isArray(list)
+        ? list
+            .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+            .map((item) => ({
+              id: String(item.id ?? '').trim(),
+              title: String(item.title ?? '').trim(),
+              titleEn: String(item.titleEn ?? '').trim(),
+              subtitle: String(item.subtitle ?? '').trim(),
+              subtitleEn: String(item.subtitleEn ?? '').trim(),
+              appIds: Array.isArray(item.appIds)
+                ? item.appIds.map((id) => String(id ?? '').trim()).filter(Boolean)
+                : []
+            }))
+            .filter((c) => c.id && c.title && c.appIds.length > 0)
+        : [];
+    return {
+      schemaVersion: typeof raw.schemaVersion === 'number' ? raw.schemaVersion : 1,
+      updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
+      ios: sanitizeList(raw.ios),
+      android: sanitizeList(raw.android)
+    };
+  } catch {
+    return DEFAULT_COLLECTIONS_CONFIG;
+  }
+}
+
+/** Resolve actual AppEntry items belonging to a collection, preserving collection order. */
+export function resolveCollectionApps(
+  collection: Pick<AppCollection, 'appIds'> | null | undefined,
+  apps: readonly AppEntry[],
+  platform: 'ios' | 'android'
+): AppEntry[] {
+  if (!collection || !Array.isArray(collection.appIds) || apps.length === 0) return [];
+  const byId = new Map<string, AppEntry>();
+  for (const app of apps) {
+    byId.set(app.canonicalId, app);
+    const bare = app.canonicalId.replace(/^(?:ios|android):/, '');
+    if (bare && !byId.has(bare)) byId.set(bare, app);
+  }
+  const seen = new Set<string>();
+  const matched: AppEntry[] = [];
+  for (const rawId of collection.appIds) {
+    const normalized = normalizeCanonicalId(rawId, platform);
+    const hit = byId.get(normalized) || byId.get(rawId);
+    if (hit && !seen.has(hit.canonicalId)) {
+      seen.add(hit.canonicalId);
+      matched.push(hit);
+    }
+  }
+  return matched;
+}
+
+/** Default anti-star-worship Radar v2 recommendation sort (stars 30% + downloads 25% + freshness 30% + 7d velocity 15%). */
 export function sortAppsByRadar(apps: AppEntry[], opts?: RadarScoreOptions): AppEntry[] {
   const scored = apps.map((app) => ({
     app,
@@ -594,6 +665,21 @@ export function sortAppsByRadar(apps: AppEntry[], opts?: RadarScoreOptions): App
 
 export function sortAppsByHeat(apps: AppEntry[]): AppEntry[] {
   return sortAppsByRadar(apps);
+}
+
+/** Sort by 90d/latest package downloads descending, falling back to stars and updatedAt. */
+export function sortAppsByDownloads(apps: AppEntry[]): AppEntry[] {
+  return [...apps].sort((a, b) => {
+    const dlDiff = (b.downloads ?? 0) - (a.downloads ?? 0);
+    if (dlDiff !== 0) return dlDiff;
+    const starDiff = (b.stars ?? 0) - (a.stars ?? 0);
+    if (starDiff !== 0) return starDiff;
+    const tA = a.versionDate || a.updatedAt || '';
+    const tB = b.versionDate || b.updatedAt || '';
+    const dateDiff = tB.localeCompare(tA);
+    if (dateDiff !== 0) return dateDiff;
+    return a.canonicalId.localeCompare(b.canonicalId);
+  });
 }
 
 /** Dynamic ranking comparator reserving stars/updatedAt fields for Stage C live pipeline. */

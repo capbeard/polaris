@@ -1126,7 +1126,7 @@ export default function SettingsPanel() {
                         <ExternalLink size={12} />
                       </a>
                       <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
-                        页面已自动勾好最小 gist 权限，直接拉到底部生成并复制粘贴即可；同步数据仅存于你的私有 Gist，绝不包含令牌。
+                        页面已自动勾好最小 gist 权限并预选长期有效（也可按需自选期限），直接拉到底部生成并复制粘贴即可；同步数据仅存于你的私有 Gist，绝不包含令牌。
                       </p>
                     </div>
 
@@ -1401,7 +1401,7 @@ export default function SettingsPanel() {
                         </p>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 text-[11px]">
                           <a
-                            href="https://github.com/settings/tokens/new?description=Polaris"
+                            href="https://github.com/settings/tokens/new?description=Polaris&default_expires_at=none"
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 font-medium underline underline-offset-4 transition-opacity hover:opacity-80"
@@ -1411,7 +1411,7 @@ export default function SettingsPanel() {
                             <ExternalLink size={11} />
                           </a>
                           <span style={{ color: 'var(--polaris-muted)' }}>
-                            仅读取公开仓库，无需勾选任何权限
+                            无需勾选权限 · 已预选长期有效，也可按需自选期限
                           </span>
                         </div>
                       </div>

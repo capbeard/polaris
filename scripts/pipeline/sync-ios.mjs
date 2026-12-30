@@ -60,18 +60,25 @@ async function main() {
     throw new Error('Invalid local public/data/apps/ios.json');
   }
 
-  // Build fallback map of existing positive stars so transient batch failures never wipe them
+  // Build fallback maps of existing positive stars & downloads so transient batch failures never wipe them
   const existingStarsByKey = new Map();
+  const existingDownloadsByKey = new Map();
   for (const prevItem of localIos.items) {
-    if (!prevItem || typeof prevItem.stars !== 'number' || prevItem.stars <= 0) continue;
-    if (typeof prevItem.canonicalId === 'string' && prevItem.canonicalId.trim()) {
-      existingStarsByKey.set(prevItem.canonicalId.trim().toLowerCase(), prevItem.stars);
-    }
+    if (!prevItem || typeof prevItem !== 'object') continue;
+    const cidLower =
+      typeof prevItem.canonicalId === 'string' && prevItem.canonicalId.trim()
+        ? prevItem.canonicalId.trim().toLowerCase()
+        : '';
     const prevRepo = extractGitHubOwnerRepo(
       prevItem.repoUrl || prevItem.channels?.[0]?.url || prevItem.channels?.[0]?.releaseUrl || ''
     );
-    if (prevRepo) {
-      existingStarsByKey.set(prevRepo.toLowerCase(), prevItem.stars);
+    if (typeof prevItem.stars === 'number' && prevItem.stars > 0) {
+      if (cidLower) existingStarsByKey.set(cidLower, prevItem.stars);
+      if (prevRepo) existingStarsByKey.set(prevRepo.toLowerCase(), prevItem.stars);
+    }
+    if (typeof prevItem.downloads === 'number' && Number.isFinite(prevItem.downloads) && prevItem.downloads >= 0) {
+      if (cidLower) existingDownloadsByKey.set(cidLower, Math.round(prevItem.downloads));
+      if (prevRepo) existingDownloadsByKey.set(prevRepo.toLowerCase(), Math.round(prevItem.downloads));
     }
   }
 
@@ -232,13 +239,110 @@ async function main() {
       channels: [
         {
           kind: 'official',
-          action: /\.ipa($|\?)/i.test(dl) ? 'ipa' : 'page',
+          action: /\.(ipa|tipa)($|\?)/i.test(dl) ? 'ipa' : 'page',
           label: 'GitHub Releases',
           url: dl,
           ...(ownerRepo ? { releaseUrl: `https://github.com/${ownerRepo}/releases` } : {}),
           ...(ver ? { version: ver } : {}),
           releasedAt: verDate,
           ...(typeof sizeBytes === 'number' && sizeBytes > 0 ? { sizeBytes } : {}),
+          lastCheckedAt: nowIso,
+          status: 'ok'
+        }
+      ]
+    });
+  }
+
+  // Expand catalog with curated open-source iOS repos (strictly gated on real .ipa/.tipa GitHub Release asset)
+  let curatedAdded = 0;
+  const curatedSpecs = Array.isArray(cfg?.iosCuratedRepos) ? cfg.iosCuratedRepos : [];
+  const existingReposLower = new Set(
+    mergedItems
+      .map((it) =>
+        (
+          it.githubOwnerRepo ||
+          extractGitHubOwnerRepo(it.repoUrl || it.channels?.[0]?.url || it.channels?.[0]?.releaseUrl || '') ||
+          ''
+        ).toLowerCase()
+      )
+      .filter(Boolean)
+  );
+  for (const rawSpec of curatedSpecs) {
+    const spec =
+      typeof rawSpec === 'string'
+        ? { repo: rawSpec.trim() }
+        : rawSpec && typeof rawSpec === 'object'
+          ? rawSpec
+          : null;
+    const repo = typeof spec?.repo === 'string' ? spec.repo.trim() : '';
+    if (!repo || !/^[^/\s]+\/[^/\s]+$/.test(repo)) continue;
+    const repoLower = repo.toLowerCase();
+    const [owner, repoName] = repo.split('/');
+    const displayName = stripEmoji(String(spec.name || repoName || '')).trim();
+    const bid = String(spec.bundleId || `com.github.${owner}.${repoName}`.replace(/[^A-Za-z0-9_.-]/g, '')).trim();
+    const canonicalId = String(spec.canonicalId || `ios:${bid}`).trim();
+    if (
+      existingReposLower.has(repoLower) ||
+      seenBundles.has(bid.toLowerCase()) ||
+      seenBundles.has(canonicalId.replace(/^ios:/, '').toLowerCase()) ||
+      seenNames.has(displayName.toLowerCase())
+    ) {
+      continue;
+    }
+
+    const rel = await fetchGitHubLatestReleaseOnly(repo, 'ipa', '');
+    if (!rel?.assetUrl || !/\.(ipa|tipa)($|\?)/i.test(rel.assetUrl)) {
+      console.warn(`[sync-ios] skipped curated repo ${repo}: no .ipa/.tipa release asset`);
+      continue;
+    }
+
+    const summary =
+      pickSummaryZh({ canonicalId, bundleId: bid }, spec.summary || '') ||
+      `${displayName} 开源 iOS 应用（来自 GitHub Releases 公开直链）。`;
+    const verDate = rel.publishedAt || rel.updatedAt || nowIso;
+    const iconUrl =
+      typeof spec.iconUrl === 'string' && spec.iconUrl.startsWith('https://')
+        ? spec.iconUrl.trim()
+        : owner && /^[A-Za-z0-9_.-]+$/.test(owner)
+          ? `https://github.com/${owner}.png?size=128`
+          : undefined;
+
+    existingReposLower.add(repoLower);
+    seenBundles.add(bid.toLowerCase());
+    seenNames.add(displayName.toLowerCase());
+    curatedAdded += 1;
+
+    mergedItems.push({
+      canonicalId,
+      platform: 'ios',
+      name: displayName,
+      author: owner,
+      repoUrl: `https://github.com/${repo}`,
+      bundleId: bid,
+      ...(iconUrl ? { iconUrl } : {}),
+      summary,
+      ...(rel.releaseNotes ? { releaseNotes: rel.releaseNotes } : {}),
+      category: classifyAppCategoryNode(displayName, summary, spec.category),
+      featured: featuredRepoSet.has(repoLower),
+      isOfficial: true,
+      ...(typeof rel.downloads === 'number' ? { downloads: rel.downloads } : {}),
+      ...(Array.isArray(rel.supportedPlatforms) && rel.supportedPlatforms.length > 0
+        ? { supportedPlatforms: rel.supportedPlatforms }
+        : {}),
+      githubOwnerRepo: repo,
+      ...(rel.latestVersion ? { latestVersion: rel.latestVersion } : {}),
+      versionDate: verDate,
+      updatedAt: verDate,
+      channels: [
+        {
+          kind: 'official',
+          action: 'ipa',
+          label: 'GitHub Releases',
+          url: rel.assetUrl,
+          releaseUrl: rel.releaseUrl || `https://github.com/${repo}/releases`,
+          ...(rel.latestVersion ? { version: rel.latestVersion } : {}),
+          releasedAt: verDate,
+          ...(typeof rel.assetSize === 'number' && rel.assetSize > 0 ? { sizeBytes: rel.assetSize } : {}),
           lastCheckedAt: nowIso,
           status: 'ok'
         }
@@ -324,16 +428,16 @@ async function main() {
         rest.featured = featuredRepoSet.has(repo.toLowerCase());
       }
       const currentChUrl = rest.channels?.[0]?.url || '';
-      const isCurrentIpa = /\.ipa($|\?)/i.test(currentChUrl);
+      const isCurrentIpa = /\.(ipa|tipa)($|\?)/i.test(currentChUrl);
       const currentPkgTag =
         extractReleaseTagFromUrl(currentChUrl) ||
         extractReleaseTagFromUrl(rest.channels?.[0]?.releaseUrl);
       const mustRefresh = needsBilingualRefresh(rest.releaseNotes);
-      if (hasToken || ((mustRefresh || !rest.releaseNotes || typeof rest.heatScore !== 'number') && relCalls < maxLocalRel)) {
+      if (hasToken || ((mustRefresh || !rest.releaseNotes || typeof rest.downloads !== 'number') && relCalls < maxLocalRel)) {
         const rel = await fetchGitHubLatestReleaseOnly(repo, 'ipa', currentPkgTag);
         relCalls += 1;
-        if (typeof rel?.heatScore === 'number' && rel.heatScore > 0) {
-          rest.heatScore = rel.heatScore;
+        if (typeof rel?.downloads === 'number' && Number.isFinite(rel.downloads) && rel.downloads >= 0) {
+          rest.downloads = Math.round(rel.downloads);
         }
         if (Array.isArray(rel?.supportedPlatforms) && rel.supportedPlatforms.length > 0) {
           rest.supportedPlatforms = rel.supportedPlatforms;
@@ -346,7 +450,7 @@ async function main() {
             rest.releaseNotes = rel.releaseNotes;
           }
         }
-        // Only bump card/channel version when we also get a matching .ipa asset URL!
+        // Only bump card/channel version when we also get a matching .ipa/.tipa asset URL!
         if (rel?.assetUrl && Array.isArray(rest.channels) && rest.channels[0]) {
           rest.channels[0] = {
             ...rest.channels[0],
@@ -363,7 +467,7 @@ async function main() {
             rest.versionDate = rel.publishedAt;
             rest.updatedAt = rel.publishedAt;
           }
-        } else if (!rest.channels?.[0]?.url?.match(/\.ipa($|\?)/i) && rel?.latestVersion) {
+        } else if (!rest.channels?.[0]?.url?.match(/\.(ipa|tipa)($|\?)/i) && rel?.latestVersion) {
           // Non-.ipa page link can track latest release page safely
           if (rel.releaseUrl && Array.isArray(rest.channels) && rest.channels[0]) {
             rest.channels[0] = {
@@ -380,6 +484,16 @@ async function main() {
           }
         }
         if (hasToken && relCalls % 10 === 0) await sleep(200);
+      }
+    }
+
+    if (typeof rest.downloads !== 'number' || !Number.isFinite(rest.downloads) || rest.downloads < 0) {
+      const cidKey = typeof rest.canonicalId === 'string' ? rest.canonicalId.toLowerCase() : '';
+      const fallbackDl =
+        (cidKey && existingDownloadsByKey.get(cidKey)) ??
+        (repo ? existingDownloadsByKey.get(repo.toLowerCase()) : undefined);
+      if (typeof fallbackDl === 'number' && fallbackDl >= 0) {
+        rest.downloads = fallbackDl;
       }
     }
 
@@ -436,7 +550,7 @@ async function main() {
   });
 
   console.log(
-    `[sync-ios] wrote ${finalItems.length} iOS apps (lcsign matched: ${matchedCount}, AltGallery added: ${extraAdded}, GitHub stars enriched: ${ghMap.size}, releaseNotes: ${notesEnriched}, versions aligned: ${alignedCount}, radar badges: ${badgeCount})`
+    `[sync-ios] wrote ${finalItems.length} iOS apps (lcsign matched: ${matchedCount}, AltGallery added: ${extraAdded}, curated added: ${curatedAdded}, GitHub stars enriched: ${ghMap.size}, releaseNotes: ${notesEnriched}, versions aligned: ${alignedCount}, radar badges: ${badgeCount})`
   );
 }
 

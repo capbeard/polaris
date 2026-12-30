@@ -11,8 +11,10 @@ import {
   fetchSiteConfig
 } from '@/lib/data';
 import {
+  LIVE_RELEASES_UPDATED_EVENT,
   buildRepoIndexMap,
   checkFavoritesLiveUpdates,
+  collectFavoriteLiveTargets,
   extractGitHubRepoKey,
   findCatalogEntryForFavorite,
   getCachedLiveReleases,
@@ -156,13 +158,19 @@ export default function FavoritesPanel() {
 
   useEffect(() => {
     const onChange = () => syncLocal();
+    const onLiveUpdate = () => {
+      setLiveReleases(getCachedLiveReleases());
+      setLiveCheckedAt(getLastLiveCheckAt());
+    };
     const onEsc = () => setReviewFav(null);
     window.addEventListener(STORAGE_CHANGE_EVENT, onChange);
     window.addEventListener('storage', onChange);
+    window.addEventListener(LIVE_RELEASES_UPDATED_EVENT, onLiveUpdate);
     window.addEventListener('polaris:escape', onEsc);
     return () => {
       window.removeEventListener(STORAGE_CHANGE_EVENT, onChange);
       window.removeEventListener('storage', onChange);
+      window.removeEventListener(LIVE_RELEASES_UPDATED_EVENT, onLiveUpdate);
       window.removeEventListener('polaris:escape', onEsc);
     };
   }, [syncLocal]);
@@ -190,25 +198,9 @@ export default function FavoritesPanel() {
   }, [favorites.length, refreshCatalogs]);
 
   const buildLiveTargets = useCallback(
-    (favList: FavoriteRecord[], catalogMap: Record<string, AppEntry>) => {
-      const targets: Array<{ canonicalId: string; repoKey: string }> = [];
-      for (const fav of favList) {
-        if (fav.type !== 'app' || fav.trackingPaused) continue;
-        const catalogApp =
-          catalogMap[fav.canonicalId] ||
-          (fav.snapshot.targetId ? catalogMap[fav.snapshot.targetId] : undefined);
-        const repoKey =
-          extractGitHubRepoKey(catalogApp?.repoUrl) ||
-          extractGitHubRepoKey(catalogApp?.channels[0]?.url) ||
-          extractGitHubRepoKey(fav.snapshot.repoUrl) ||
-          extractGitHubRepoKey(fav.snapshot.url);
-        if (repoKey) {
-          targets.push({ canonicalId: fav.canonicalId, repoKey });
-        }
-      }
-      return targets;
-    },
-    []
+    (favList: FavoriteRecord[], catalogMap: Record<string, AppEntry>) =>
+      collectFavoriteLiveTargets(favList, catalogMap, customCatalog),
+    [customCatalog]
   );
 
   const runLiveCheck = useCallback(
@@ -273,17 +265,25 @@ export default function FavoritesPanel() {
   );
 
   useEffect(() => {
-    if (autoCheckedRef.current || favorites.length === 0) return;
+    if (favorites.length === 0) return;
     const targets = buildLiveTargets(favorites, appCatalog);
     if (targets.length === 0) return;
-    // Wait for catalog only if there are favorites lacking repoUrl in snapshot
+    // Wait for catalog only if there are favorites lacking repoUrl in snapshot/canonicalId
     const allHaveRepo = favorites
-      .filter((f) => f.type === 'app')
-      .every((f) => Boolean(extractGitHubRepoKey(f.snapshot.repoUrl) || extractGitHubRepoKey(f.snapshot.url)));
+      .filter((f) => f.type === 'app' && !f.trackingPaused)
+      .every((f) =>
+        Boolean(
+          extractGitHubRepoKey(f.snapshot.repoUrl) ||
+            extractGitHubRepoKey(f.snapshot.url) ||
+            extractGitHubRepoKey(f.canonicalId)
+        )
+      );
     if (!allHaveRepo && Object.keys(appCatalog).length === 0) return;
+    const hasUncachedTarget = targets.some((t) => !liveReleases[t.repoKey]);
+    if (autoCheckedRef.current && !hasUncachedTarget) return;
     autoCheckedRef.current = true;
     void runLiveCheck(false);
-  }, [favorites, appCatalog, buildLiveTargets, runLiveCheck]);
+  }, [favorites, appCatalog, liveReleases, buildLiveTargets, runLiveCheck]);
 
   useEffect(() => {
     const onTabRefresh = (e: Event) => {

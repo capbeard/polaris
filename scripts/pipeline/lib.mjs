@@ -171,7 +171,7 @@ export async function fetchGitHubBatchRepos(ownerRepos, chunkSize = 8) {
 
   for (let i = 0; i < unique.length; i += chunkSize) {
     const chunk = unique.slice(i, i + chunkSize);
-    const q = chunk.map((r) => `repo:${r}`).join(' ');
+    const q = `${chunk.map((r) => `repo:${r}`).join(' ')} fork:true`;
     const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&per_page=30`;
     const data = await fetchJsonSafe(url, {}, 10000);
     if (data && Array.isArray(data.items)) {
@@ -188,6 +188,27 @@ export async function fetchGitHubBatchRepos(ownerRepos, chunkSize = 8) {
     }
     if (i + chunkSize < unique.length) {
       await sleep(process.env.GITHUB_TOKEN ? 350 : 1250);
+    }
+  }
+
+  // Direct /repos fallback for repos missed by Search API (e.g. forks, archived, or rate-limited chunks)
+  const missing = unique.filter((r) => !map.has(r.toLowerCase()));
+  if (missing.length > 0 && process.env.GITHUB_TOKEN) {
+    for (const r of missing) {
+      const repoData = await fetchJsonSafe(`https://api.github.com/repos/${r}`, {}, 8000);
+      if (repoData && typeof repoData === 'object' && typeof repoData.stargazers_count === 'number') {
+        const info = {
+          stars: repoData.stargazers_count,
+          pushedAt: typeof repoData.pushed_at === 'string' ? repoData.pushed_at : undefined,
+          htmlUrl: typeof repoData.html_url === 'string' ? repoData.html_url : `https://github.com/${r}`,
+          description: stripEmoji(String(repoData.description || ''))
+        };
+        map.set(r.toLowerCase(), info);
+        if (typeof repoData.full_name === 'string' && repoData.full_name) {
+          map.set(repoData.full_name.toLowerCase(), info);
+        }
+      }
+      await sleep(80);
     }
   }
   return map;
@@ -439,7 +460,7 @@ export function extractSupportedPlatformsFromAssets(assets) {
     const rawName = String(asset?.name || asset?.browser_download_url || '').trim().toLowerCase();
     const cleanName = rawName.split(/[?#]/)[0];
     if (!cleanName) continue;
-    if (cleanName.endsWith('.ipa')) found.add('ios');
+    if (cleanName.endsWith('.ipa') || cleanName.endsWith('.tipa')) found.add('ios');
     else if (cleanName.endsWith('.apk')) found.add('android');
     else if (cleanName.endsWith('.dmg') || cleanName.endsWith('.pkg')) found.add('macos');
     else if (cleanName.endsWith('.exe') || cleanName.endsWith('.msi')) found.add('windows');
@@ -454,21 +475,31 @@ export function extractSupportedPlatformsFromAssets(assets) {
   return SUPPORTED_PLATFORM_ORDER.filter((p) => found.has(p));
 }
 
+function matchesWantedPlatformExt(assetName, wantedExt = '') {
+  const n = String(assetName || '').toLowerCase();
+  const ext = String(wantedExt || '').toLowerCase().replace(/^\./, '');
+  if (!ext) return true;
+  if (ext === 'ipa') return n.endsWith('.ipa') || n.endsWith('.tipa');
+  return n.endsWith(`.${ext}`);
+}
+
 export function pickBestReleaseAsset(assets, wantedExt = '') {
   if (!wantedExt || !Array.isArray(assets)) return null;
-  const extLower = `.${wantedExt.toLowerCase()}`;
+  const ext = wantedExt.toLowerCase().replace(/^\./, '');
   const candidates = assets.filter((a) => {
     const n = String(a?.name || '').toLowerCase();
     const u = typeof a?.browser_download_url === 'string' ? a.browser_download_url : '';
-    return n.endsWith(extLower) && u.startsWith('https://');
+    return matchesWantedPlatformExt(n, ext) && u.startsWith('https://');
   });
   if (candidates.length === 0) return null;
 
-  if (wantedExt.toLowerCase() !== 'apk') {
-    return (
-      candidates.find((a) => !/debug/i.test(String(a?.name || ''))) ||
-      candidates[0]
-    );
+  if (ext !== 'apk') {
+    const nonDebug = candidates.filter((a) => !/debug/i.test(String(a?.name || '')));
+    const pool = nonDebug.length > 0 ? nonDebug : candidates;
+    if (ext === 'ipa') {
+      return pool.find((a) => String(a?.name || '').toLowerCase().endsWith('.ipa')) || pool[0];
+    }
+    return pool[0];
   }
 
   const scoreApk = (asset) => {
@@ -492,21 +523,63 @@ export function pickBestReleaseAsset(assets, wantedExt = '') {
   return [...candidates].sort((a, b) => scoreApk(b) - scoreApk(a))[0];
 }
 
-export function computeReleasesHeatScore(releases, wantedExt = '') {
+const DOWNLOADS_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * Compute package downloads for a platform:
+ * - Sum asset.download_count for matching platform assets (.ipa/.tipa for ios, .apk for android)
+ *   across all non-draft releases published within the last 90 days.
+ * - If no matching release was published within 90 days, fall back to the latest 1 release
+ *   containing matching platform assets.
+ */
+export function computeReleasesDownloads(releases, wantedExt = '', nowMs = Date.now()) {
   if (!Array.isArray(releases) || releases.length === 0) return 0;
-  const extLower = wantedExt ? `.${wantedExt.toLowerCase()}` : '';
-  let total = 0;
-  for (const rel of releases.slice(0, 5)) {
-    if (!rel || rel.draft || !Array.isArray(rel.assets)) continue;
+  const safeNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const cutoffMs = safeNow - DOWNLOADS_WINDOW_MS;
+
+  const sumReleaseAssets = (rel) => {
+    if (!rel || rel.draft || !Array.isArray(rel.assets)) return { matched: false, count: 0 };
+    let matched = false;
+    let count = 0;
     for (const asset of rel.assets) {
       const name = String(asset?.name || '').toLowerCase();
-      if (extLower && !name.endsWith(extLower)) continue;
-      if (typeof asset?.download_count === 'number' && Number.isFinite(asset.download_count) && asset.download_count > 0) {
-        total += asset.download_count;
+      if (!matchesWantedPlatformExt(name, wantedExt)) continue;
+      matched = true;
+      if (
+        typeof asset?.download_count === 'number' &&
+        Number.isFinite(asset.download_count) &&
+        asset.download_count > 0
+      ) {
+        count += asset.download_count;
       }
     }
+    return { matched, count };
+  };
+
+  let recentTotal = 0;
+  let hasRecentMatch = false;
+  let latestFallbackCount;
+
+  for (const rel of releases) {
+    if (!rel || rel.draft) continue;
+    const { matched, count } = sumReleaseAssets(rel);
+    if (!matched) continue;
+    if (latestFallbackCount === undefined) {
+      latestFallbackCount = count;
+    }
+    const pubRaw = rel.published_at || rel.created_at;
+    const pubMs = typeof pubRaw === 'string' ? Date.parse(pubRaw) : NaN;
+    if (Number.isFinite(pubMs) && pubMs >= cutoffMs) {
+      hasRecentMatch = true;
+      recentTotal += count;
+    }
   }
-  return total;
+
+  return hasRecentMatch ? recentTotal : (latestFallbackCount ?? 0);
+}
+
+export function computeReleasesHeatScore(releases, wantedExt = '') {
+  return computeReleasesDownloads(releases, wantedExt);
 }
 
 const AUTO_PRERELEASE_RE =
@@ -528,12 +601,12 @@ export async function fetchGitHubLatestReleaseOnly(
 ) {
   if (!ownerRepo) return null;
   const cleanPkgTag = String(currentPackageTag || '').trim();
-  const listRaw = await fetchJsonSafe(`https://api.github.com/repos/${ownerRepo}/releases?per_page=10`);
+  const listRaw = await fetchJsonSafe(`https://api.github.com/repos/${ownerRepo}/releases?per_page=20`);
   const valid = Array.isArray(listRaw)
     ? listRaw.filter((r) => r && typeof r === 'object' && !r.draft)
     : [];
-  const heatScore =
-    valid.length > 0 ? computeReleasesHeatScore(valid.slice(0, 5), wantedExt) : undefined;
+  const downloads =
+    valid.length > 0 ? computeReleasesDownloads(valid, wantedExt) : undefined;
 
   let release = null;
   let tagMatchedCurrent = false;
@@ -595,7 +668,7 @@ export async function fetchGitHubLatestReleaseOnly(
   }
 
   if (!release || typeof release !== 'object') {
-    return typeof heatScore === 'number' && heatScore > 0 ? { heatScore } : null;
+    return typeof downloads === 'number' && downloads >= 0 ? { downloads } : null;
   }
   const rawTag =
     typeof release.tag_name === 'string' && release.tag_name ? release.tag_name.trim() : undefined;
@@ -632,7 +705,7 @@ export async function fetchGitHubLatestReleaseOnly(
     assetUrl,
     assetSize,
     ...(supportedPlatforms.length > 0 ? { supportedPlatforms } : {}),
-    heatScore
+    ...(typeof downloads === 'number' ? { downloads } : {})
   };
 }
 

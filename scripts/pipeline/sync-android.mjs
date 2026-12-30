@@ -72,7 +72,7 @@ async function main() {
       hasToken ||
       bilingualStale ||
       hasLegacy32BitApk ||
-      ((!prev.latestVersion || !prevChannel?.sizeBytes || !prev.releaseNotes || typeof prev.heatScore !== 'number') &&
+      ((!prev.latestVersion || !prevChannel?.sizeBytes || !prev.releaseNotes || typeof prev.downloads !== 'number') &&
         releaseCalls < maxLocalReleaseCalls);
     const prevChUrl = String(prevChannel?.url || '');
     const prevIsApk = /\.apk($|\?)/i.test(prevChUrl);
@@ -84,11 +84,12 @@ async function main() {
       if (hasToken && releaseCalls % 8 === 0) await sleep(200);
     }
 
-    const stars = typeof ghRepo?.stars === 'number'
-      ? ghRepo.stars
-      : typeof prev.stars === 'number'
-        ? prev.stars
-        : undefined;
+    const stars =
+      typeof ghRepo?.stars === 'number' && ghRepo.stars > 0
+        ? ghRepo.stars
+        : typeof prev.stars === 'number' && prev.stars > 0
+          ? prev.stars
+          : undefined;
     if (typeof stars === 'number') starsSynced += 1;
 
     const url =
@@ -134,11 +135,11 @@ async function main() {
       (typeof prev.iconUrl === 'string' && prev.iconUrl.startsWith('https://') && prev.iconUrl) ||
       (owner && /^[A-Za-z0-9_.-]+$/.test(owner) ? `https://github.com/${owner}.png?size=128` : undefined);
 
-    const heatScore =
-      typeof rel?.heatScore === 'number' && rel.heatScore > 0
-        ? rel.heatScore
-        : typeof prev.heatScore === 'number' && prev.heatScore > 0
-          ? prev.heatScore
+    const downloads =
+      typeof rel?.downloads === 'number' && Number.isFinite(rel.downloads) && rel.downloads >= 0
+        ? Math.round(rel.downloads)
+        : typeof prev.downloads === 'number' && Number.isFinite(prev.downloads) && prev.downloads >= 0
+          ? Math.round(prev.downloads)
           : undefined;
     const supportedPlatforms =
       Array.isArray(rel?.supportedPlatforms) && rel.supportedPlatforms.length > 0
@@ -161,7 +162,7 @@ async function main() {
       featured: Boolean(spec.featured),
       isOfficial: true,
       ...(typeof stars === 'number' ? { stars } : {}),
-      ...(typeof heatScore === 'number' ? { heatScore } : {}),
+      ...(typeof downloads === 'number' ? { downloads } : {}),
       ...(supportedPlatforms ? { supportedPlatforms } : {}),
       versionDate: updatedAt,
       updatedAt,

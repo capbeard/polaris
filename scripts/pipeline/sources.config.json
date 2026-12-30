@@ -17,6 +17,43 @@
     "team-spotube/spotube",
     "NuvioMedia/NuvioMobile"
   ],
+  "iosCuratedRepos": [
+    {
+      "repo": "Lessica/TrollFools",
+      "canonicalId": "ios:wiki.qaq.TrollFools",
+      "bundleId": "wiki.qaq.TrollFools",
+      "name": "TrollFools",
+      "category": "tool"
+    },
+    {
+      "repo": "khanhduytran0/SparseBox",
+      "canonicalId": "ios:com.kdt.SparseBox",
+      "bundleId": "com.kdt.SparseBox",
+      "name": "SparseBox",
+      "category": "tool"
+    },
+    {
+      "repo": "MohammedScott/moonlight-ios-monitor-support",
+      "canonicalId": "ios:com.moonlight-stream.MoonlightPlus",
+      "bundleId": "com.moonlight-stream.MoonlightPlus",
+      "name": "MoonlightPlus",
+      "category": "game"
+    },
+    {
+      "repo": "lihaoyun6/OldSend",
+      "canonicalId": "ios:com.lihaoyun6.OldSend",
+      "bundleId": "com.lihaoyun6.OldSend",
+      "name": "OldSend",
+      "category": "tool"
+    },
+    {
+      "repo": "Nyvernn/Swiftfin-HTTPS",
+      "canonicalId": "ios:org.jellyfin.swiftfin.https",
+      "bundleId": "org.jellyfin.swiftfin.https",
+      "name": "Swiftfin-HTTPS",
+      "category": "media"
+    }
+  ],
   "iosExtraSources": {
     "altGalleryUrl": "https://raw.githubusercontent.com/bebound/AltGallery/master/all-apps.json",
     "githubSearchQueries": [

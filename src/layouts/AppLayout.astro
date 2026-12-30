@@ -658,7 +658,13 @@ const navItems = [
     </script>
     <script>
       import { buildCustomSourceAppMap } from '@/lib/customSourceCache';
-      import { extractGitHubRepoKey, getCachedLiveReleases } from '@/lib/githubReleases';
+      import {
+        LIVE_RELEASES_UPDATED_EVENT,
+        checkFavoritesLiveUpdates,
+        extractGitHubRepoKey,
+        getCachedLiveReleases,
+        type LiveCheckTarget
+      } from '@/lib/githubReleases';
       import { compareVersions, isVersionUpdatePending } from '@/lib/mirror';
       import { initNativeShell, initOfflineBanner } from '@/lib/native';
       import {
@@ -760,39 +766,66 @@ const navItems = [
             }
 
             const liveCache = getCachedLiveReleases();
-            if (Object.keys(merged).length === 0 && Object.keys(liveCache).length === 0) return;
-
-            const nowMs = Date.now();
-            let count = 0;
+            const liveTargets: LiveCheckTarget[] = [];
             for (const fav of trackedFavs) {
               const tid = fav.snapshot.targetId || '';
               const baseEntry = merged[fav.canonicalId] || (tid ? merged[tid] : undefined);
-              let latestVer = baseEntry?.version || '';
-              const isAndroidFav =
-                fav.canonicalId.startsWith('android:') || tid.startsWith('android:');
               const repoKey =
                 extractGitHubRepoKey(baseEntry?.repoUrl) ||
                 extractGitHubRepoKey(baseEntry?.channelUrl) ||
                 extractNormalizedRepoKey(fav.canonicalId, fav.snapshot.repoUrl, fav.snapshot.url);
               if (repoKey) {
-                const liveEntry = liveCache[repoKey];
-                const hasSamePlatformAsset = Boolean(
-                  liveEntry?.latestVersion && (isAndroidFav ? liveEntry.apkUrl : liveEntry.ipaUrl)
-                );
-                if (hasSamePlatformAsset && liveEntry?.latestVersion) {
-                  if (!latestVer || compareVersions(latestVer, liveEntry.latestVersion) === 'update') {
-                    latestVer = liveEntry.latestVersion;
-                  }
-                }
-              }
-              if (!latestVer) continue;
-              if (shouldCalibrateFreshFavorite(fav, latestVer, nowMs)) continue;
-              if (isVersionUpdatePending(getFavoriteTrackedVersion(fav), latestVer, fav.ignoredVersion)) {
-                count += 1;
+                liveTargets.push({ canonicalId: fav.canonicalId, repoKey });
               }
             }
-            localStorage.setItem('polaris:updatable-count:v1', String(count));
-            applyFavBadgeCount(count);
+
+            const computeAndApplyCount = (liveMap: Record<string, { latestVersion?: string; ipaUrl?: string; apkUrl?: string }>) => {
+              if (Object.keys(merged).length === 0 && Object.keys(liveMap).length === 0) return;
+              const nowMs = Date.now();
+              let count = 0;
+              for (const fav of trackedFavs) {
+                const tid = fav.snapshot.targetId || '';
+                const baseEntry = merged[fav.canonicalId] || (tid ? merged[tid] : undefined);
+                let latestVer = baseEntry?.version || '';
+                const isAndroidFav =
+                  fav.canonicalId.startsWith('android:') || tid.startsWith('android:');
+                const repoKey =
+                  extractGitHubRepoKey(baseEntry?.repoUrl) ||
+                  extractGitHubRepoKey(baseEntry?.channelUrl) ||
+                  extractNormalizedRepoKey(fav.canonicalId, fav.snapshot.repoUrl, fav.snapshot.url);
+                if (repoKey) {
+                  const liveEntry = liveMap[repoKey];
+                  const hasSamePlatformAsset = Boolean(
+                    liveEntry?.latestVersion && (isAndroidFav ? liveEntry.apkUrl : liveEntry.ipaUrl)
+                  );
+                  if (hasSamePlatformAsset && liveEntry?.latestVersion) {
+                    if (!latestVer || compareVersions(latestVer, liveEntry.latestVersion) === 'update') {
+                      latestVer = liveEntry.latestVersion;
+                    }
+                  }
+                }
+                if (!latestVer) continue;
+                if (shouldCalibrateFreshFavorite(fav, latestVer, nowMs)) continue;
+                if (isVersionUpdatePending(getFavoriteTrackedVersion(fav), latestVer, fav.ignoredVersion)) {
+                  count += 1;
+                }
+              }
+              localStorage.setItem('polaris:updatable-count:v1', String(count));
+              applyFavBadgeCount(count);
+            };
+
+            computeAndApplyCount(liveCache);
+
+            // Silent ETag 304 background check for all tracked GitHub favorites (including non-catalog GitHub search items)
+            if (liveTargets.length > 0) {
+              void checkFavoritesLiveUpdates(liveTargets, { force: false })
+                .then((res) => {
+                  if (!res.fromCache) {
+                    computeAndApplyCount(res.liveByRepo);
+                  }
+                })
+                .catch(() => {});
+            }
           });
         } catch {
           // Ignore storage access errors
@@ -801,6 +834,7 @@ const navItems = [
 
       syncUpdatableBadge();
       window.addEventListener(STORAGE_CHANGE_EVENT, syncUpdatableBadge);
+      window.addEventListener(LIVE_RELEASES_UPDATED_EVENT, syncUpdatableBadge);
       window.addEventListener('storage', syncUpdatableBadge);
     </script>
     {cfBeaconToken && (

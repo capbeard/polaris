@@ -5,6 +5,7 @@ import { sanitizeHttpsUrl, sanitizeSourceUrl } from './url';
 
 export const ETAG_CACHE_KEY = 'polaris:gh-etag-cache:v2';
 const LAST_CHECK_KEY = 'polaris:gh-fav-last-check:v1';
+export const LIVE_RELEASES_UPDATED_EVENT = 'polaris:live-releases-updated';
 export const AUTO_LIVE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 const CONCURRENCY_LIMIT = 4;
 const REQUEST_TIMEOUT_MS = 6500;
@@ -222,18 +223,21 @@ interface GitHubAssetRaw {
   size?: number;
 }
 
-/** Pick best matching release asset for platform (Android prefers arm64-v8a > universal > arm32v7). */
+/** Pick best matching release asset for platform (iOS accepts .ipa/.tipa; Android prefers arm64-v8a > universal > arm32v7). */
 export function pickBestReleaseAssetClient(
   assets: GitHubAssetRaw[] | undefined,
   ext: 'ipa' | 'apk'
 ): { name: string; url: string; size?: number } | null {
   if (!Array.isArray(assets) || assets.length === 0) return null;
-  const suffix = `.${ext}`;
+  const matchesExt = (nameLower: string): boolean =>
+    ext === 'ipa'
+      ? nameLower.endsWith('.ipa') || nameLower.endsWith('.tipa')
+      : nameLower.endsWith('.apk');
   const candidates = assets
     .map((a) => {
       const name = typeof a?.name === 'string' ? a.name.trim() : '';
       const url = sanitizeHttpsUrl(a?.browser_download_url);
-      if (!name || !url || !name.toLowerCase().endsWith(suffix)) return null;
+      if (!name || !url || !matchesExt(name.toLowerCase())) return null;
       return {
         name,
         url,
@@ -244,7 +248,9 @@ export function pickBestReleaseAssetClient(
   if (candidates.length === 0) return null;
 
   if (ext === 'ipa') {
-    return candidates.find((c) => !/debug/i.test(c.name)) || candidates[0];
+    const nonDebug = candidates.filter((c) => !/debug/i.test(c.name));
+    const pool = nonDebug.length > 0 ? nonDebug : candidates;
+    return pool.find((c) => c.name.toLowerCase().endsWith('.ipa')) || pool[0];
   }
 
   const scoreApk = (name: string): number => {
@@ -574,6 +580,36 @@ export function getLastLiveCheckAt(): number | null {
   }
 }
 
+/**
+ * Collect all non-paused app favorites that can be live-checked via GitHub Releases,
+ * including non-catalog GitHub-search favorites whose repoUrl or canonicalId carries owner/repo.
+ */
+export function collectFavoriteLiveTargets(
+  favorites: readonly FavoriteRecord[],
+  catalogMap: Record<string, AppEntry> = {},
+  customCatalogMap: Record<string, AppEntry> = {}
+): LiveCheckTarget[] {
+  const targets: LiveCheckTarget[] = [];
+  for (const fav of favorites) {
+    if (!fav || fav.type !== 'app' || fav.trackingPaused) continue;
+    const tid = fav.snapshot?.targetId;
+    const catalogApp = catalogMap[fav.canonicalId] || (tid ? catalogMap[tid] : undefined);
+    const customApp = customCatalogMap[fav.canonicalId] || (tid ? customCatalogMap[tid] : undefined);
+    const repoKey =
+      extractGitHubRepoKey(catalogApp?.repoUrl) ||
+      extractGitHubRepoKey(catalogApp?.channels?.[0]?.url) ||
+      extractGitHubRepoKey(customApp?.repoUrl) ||
+      extractGitHubRepoKey(customApp?.channels?.[0]?.url) ||
+      extractGitHubRepoKey(fav.snapshot?.repoUrl) ||
+      extractGitHubRepoKey(fav.snapshot?.url) ||
+      extractGitHubRepoKey(fav.canonicalId);
+    if (repoKey) {
+      targets.push({ canonicalId: fav.canonicalId, repoKey });
+    }
+  }
+  return targets;
+}
+
 function saveLiveCache(
   cache: Record<string, LiveReleaseInfo>,
   checkedAt: number
@@ -582,6 +618,7 @@ function saveLiveCache(
   try {
     window.localStorage.setItem(ETAG_CACHE_KEY, JSON.stringify(cache));
     window.localStorage.setItem(LAST_CHECK_KEY, String(checkedAt));
+    window.dispatchEvent(new CustomEvent(LIVE_RELEASES_UPDATED_EVENT));
   } catch {
     // Ignore storage quota errors
   }

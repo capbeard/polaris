@@ -263,25 +263,32 @@ export default function CustomSourcesPanel({
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const listTopRef = useRef<HTMLDivElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
-  const scrollRafRef = useRef<number | null>(null);
-  const scrollSettleTimerRef = useRef<number | null>(null);
   const lastCommittedSourceIdRef = useRef<string>(activeSourceId);
-  const programmaticScrollUntilRef = useRef<number>(0);
   const [showMiniBar, setShowMiniBar] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [refreshingAll, setRefreshingAll] = useState(false);
 
+  const [deckDragX, setDeckDragX] = useState(0);
+  const deckDragRef = useRef<{
+    active: boolean;
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    lockedAxis: 'x' | 'y' | null;
+    lastDeltaX: number;
+    suppressClickUntil: number;
+  }>({
+    active: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    lockedAxis: null,
+    lastDeltaX: 0,
+    suppressClickUntil: 0
+  });
   const scrollCarouselToSource = useCallback(
-    (sourceId: string, behavior: ScrollBehavior = 'smooth') => {
-      const container = carouselRef.current;
-      const slideEl = slideRefs.current[sourceId];
-      if (!container || !slideEl) return;
-      const targetLeft = Math.max(
-        0,
-        slideEl.offsetLeft - (container.clientWidth - slideEl.offsetWidth) / 2
-      );
-      programmaticScrollUntilRef.current = Date.now() + (behavior === 'smooth' ? 480 : 120);
-      container.scrollTo({ left: targetLeft, behavior });
+    (_sourceId: string, _behavior: ScrollBehavior = 'smooth') => {
+      // Stacked 3D Deck is state-driven by activeIndex; no horizontal scroll container needed.
     },
     []
   );
@@ -1076,71 +1083,6 @@ export default function CustomSourcesPanel({
     return () => observer.disconnect();
   }, [totalListApps, visibleAppCount, listSource?.id]);
 
-  useEffect(() => {
-    return () => {
-      if (scrollRafRef.current !== null) {
-        window.cancelAnimationFrame(scrollRafRef.current);
-      }
-      if (scrollSettleTimerRef.current !== null) {
-        window.clearTimeout(scrollSettleTimerRef.current);
-      }
-    };
-  }, []);
-
-  const findClosestSourceId = useCallback((): string => {
-    const container = carouselRef.current;
-    if (!container || customSources.length < 2) return activeSourceIdRef.current;
-    const viewportCenter = container.scrollLeft + container.clientWidth / 2;
-    let closestId = activeSourceIdRef.current;
-    let bestDist = Infinity;
-    for (const src of customSources) {
-      const el = slideRefs.current[src.id];
-      if (!el) continue;
-      const elCenter = el.offsetLeft + el.offsetWidth / 2;
-      const dist = Math.abs(elCenter - viewportCenter);
-      if (dist < bestDist) {
-        bestDist = dist;
-        closestId = src.id;
-      }
-    }
-    return closestId;
-  }, [customSources]);
-
-  const handleCarouselScroll = useCallback(() => {
-    if (Date.now() < programmaticScrollUntilRef.current) return;
-
-    // rAF 实时跟手更新 3D 主卡焦点与分页点，零 85ms 视觉滞后
-    if (scrollRafRef.current === null) {
-      scrollRafRef.current = window.requestAnimationFrame(() => {
-        scrollRafRef.current = null;
-        const closestId = findClosestSourceId();
-        if (closestId && closestId !== activeSourceIdRef.current) {
-          setActiveSourceId(closestId);
-          activeSourceIdRef.current = closestId;
-          setMoreMenuOpen(false);
-          startTransition(() => {
-            setListSourceId(closestId);
-            setVisibleAppCount(18);
-          });
-        }
-      });
-    }
-
-    // 短防抖（60ms）仅用于定格后触发一次触感震动与 sessionStorage 记忆
-    if (scrollSettleTimerRef.current !== null) {
-      window.clearTimeout(scrollSettleTimerRef.current);
-    }
-    scrollSettleTimerRef.current = window.setTimeout(() => {
-      scrollSettleTimerRef.current = null;
-      const settledId = findClosestSourceId();
-      if (settledId && settledId !== lastCommittedSourceIdRef.current) {
-        lastCommittedSourceIdRef.current = settledId;
-        writeSessionActiveSource(platform, settledId);
-        triggerHaptic('selection');
-      }
-    }, 60);
-  }, [findClosestSourceId, platform]);
-
   const handleDeleteActiveSource = useCallback(() => {
     if (!activeSource) return;
     const idx = customSources.findIndex((s) => s.id === activeSource.id);
@@ -1176,12 +1118,82 @@ export default function CustomSourcesPanel({
     return idx >= 0 ? idx : 0;
   }, [customSources, activeSource]);
 
+  const handleDeckPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (customSources.length < 2) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    deckDragRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lockedAxis: null,
+      lastDeltaX: 0,
+      suppressClickUntil: deckDragRef.current.suppressClickUntil
+    };
+  }, [customSources.length]);
+
+  const handleDeckPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = deckDragRef.current;
+    if (!drag.active || (drag.pointerId !== null && drag.pointerId !== e.pointerId)) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.lockedAxis) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      drag.lockedAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+      if (drag.lockedAxis === 'x') {
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore pointer capture errors
+        }
+      }
+    }
+    if (drag.lockedAxis !== 'x') return;
+    const atStart = activeIndex <= 0 && dx > 0;
+    const atEnd = activeIndex >= customSources.length - 1 && dx < 0;
+    const resisted = atStart || atEnd ? dx * 0.32 : dx;
+    const clamped = Math.max(-120, Math.min(120, resisted));
+    drag.lastDeltaX = clamped;
+    setDeckDragX(clamped);
+  }, [activeIndex, customSources.length]);
+
+  const handleDeckPointerEnd = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = deckDragRef.current;
+    if (!drag.active || (drag.pointerId !== null && drag.pointerId !== e.pointerId)) return;
+    const wasHorizontal = drag.lockedAxis === 'x';
+    const finalDx = drag.lastDeltaX;
+    drag.active = false;
+    drag.pointerId = null;
+    drag.lockedAxis = null;
+    drag.lastDeltaX = 0;
+    if (wasHorizontal) {
+      drag.suppressClickUntil = Date.now() + 260;
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore release errors
+      }
+      if (finalDx <= -38 && activeIndex < customSources.length - 1) {
+        selectActiveSource(customSources[activeIndex + 1].id);
+      } else if (finalDx >= 38 && activeIndex > 0) {
+        selectActiveSource(customSources[activeIndex - 1].id);
+      }
+    }
+    setDeckDragX(0);
+  }, [activeIndex, customSources, selectActiveSource]);
+
   const renderHeroSourceCard = (
     src: CustomSource,
     index: number,
     isSingle: boolean
   ) => {
-    const isActive = isSingle || index === activeIndex;
+    const offset = isSingle ? 0 : index - activeIndex;
+    if (!isSingle && Math.abs(offset) > 1) return null;
+    const isActive = isSingle || offset === 0;
+    const isPrev = !isSingle && offset === -1;
+    const isNext = !isSingle && offset === 1;
     const st = sourceStates[src.id];
     const displayName = st?.sourceName || src.name;
     const eyebrow = getSourceEyebrow(src, st?.apps);
@@ -1224,6 +1236,31 @@ export default function CustomSourcesPanel({
           ? `无法访问${shortError ? ` · ${shortError}` : ''}`
           : '等待加载应用列表';
 
+    const dragActiveShift = (deckDragX * 0.45).toFixed(1);
+    const dragSideShift = (deckDragX * 0.16).toFixed(1);
+    const cardStyle: React.CSSProperties | undefined = isSingle
+      ? undefined
+      : isActive
+        ? {
+            transformOrigin: 'center center',
+            transform: `translate3d(${dragActiveShift}px, 0, 0) scale(1)`,
+            opacity: 1,
+            ...(deckDragX !== 0 ? { transition: 'none' } : {})
+          }
+        : isPrev
+          ? {
+              transformOrigin: 'left center',
+              transform: `translate3d(${dragSideShift}px, -50%, 0) perspective(720px) rotateY(8deg) scale(0.88)`,
+              opacity: 0.78,
+              ...(deckDragX !== 0 ? { transition: 'none' } : {})
+            }
+          : {
+              transformOrigin: 'left center',
+              transform: `translate3d(${dragSideShift}px, -50%, 0) perspective(720px) rotateY(-8deg) scale(0.88)`,
+              opacity: 0.78,
+              ...(deckDragX !== 0 ? { transition: 'none' } : {})
+            };
+
     return (
       <div
         key={src.id}
@@ -1232,6 +1269,7 @@ export default function CustomSourcesPanel({
         }}
         data-active={isActive ? 'true' : 'false'}
         onClick={() => {
+          if (Date.now() < deckDragRef.current.suppressClickUntil) return;
           if (!isSingle && !isActive) {
             selectActiveSource(src.id, { scrollCarousel: true });
           }
@@ -1239,27 +1277,15 @@ export default function CustomSourcesPanel({
         className={`polaris-source-hero-card px-3.5 py-3 select-none ${
           isSingle
             ? 'w-full'
-            : `relative shrink-0 w-[84%] sm:w-[78%] lg:w-[66%] snap-center ${
-                isActive ? 'z-10' : 'z-0 cursor-pointer'
-              }`
+            : isActive
+              ? 'relative z-20 mx-auto w-[69%] sm:w-[66%] lg:w-[58%]'
+              : isPrev
+                ? 'absolute top-1/2 left-0 z-10 w-[69%] sm:w-[66%] lg:w-[58%] cursor-pointer'
+                : isNext
+                  ? 'absolute top-1/2 left-[81%] sm:left-[80%] lg:left-[77%] z-10 w-[69%] sm:w-[66%] lg:w-[58%] cursor-pointer'
+                  : 'hidden'
         }`}
-        style={
-          isSingle
-            ? undefined
-            : {
-                transformOrigin: isActive
-                  ? 'center center'
-                  : index < activeIndex
-                    ? 'right center'
-                    : 'left center',
-                transform: isActive
-                  ? 'perspective(600px) rotateY(0deg) scale(1)'
-                  : index < activeIndex
-                    ? 'perspective(600px) translateX(16px) rotateY(18deg) scale(0.88)'
-                    : 'perspective(600px) translateX(-16px) rotateY(-18deg) scale(0.88)',
-                opacity: isActive ? 1 : 0.46
-              }
-        }
+        style={cardStyle}
       >
         <div className="flex items-center gap-3 min-w-0">
           <SourceIconBadge
@@ -1271,7 +1297,7 @@ export default function CustomSourcesPanel({
           <div className="min-w-0 flex-1 space-y-0.5">
             <div
               className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] leading-none"
-              style={{ color: 'var(--polaris-muted)' }}
+              style={{ color: 'var(--polaris-hero-card-muted)' }}
             >
               <span>{eyebrow}</span>
               {hasTg && (
@@ -1285,13 +1311,13 @@ export default function CustomSourcesPanel({
             </div>
             <h2
               className="text-[15px] font-bold leading-snug truncate"
-              style={{ color: 'var(--polaris-text)' }}
+              style={{ color: 'var(--polaris-hero-card-title)' }}
             >
               {displayName}
             </h2>
             <p
               className="text-[11px] leading-tight truncate opacity-80"
-              style={{ color: 'var(--polaris-muted)' }}
+              style={{ color: 'var(--polaris-hero-card-muted)' }}
             >
               {formatSourceDisplayUrl(src.url)}
             </p>
@@ -1300,7 +1326,7 @@ export default function CustomSourcesPanel({
 
         <div
           className="mt-2.5 pt-2 border-t flex items-center gap-1.5 text-[11px] leading-none polaris-num min-w-0"
-          style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
+          style={{ borderColor: 'var(--polaris-hero-card-divider)', color: 'var(--polaris-hero-card-muted)' }}
         >
           {!st?.loading && dotColor && (
             <span
@@ -1378,8 +1404,11 @@ export default function CustomSourcesPanel({
           ) : (
             <div
               ref={carouselRef}
-              onScroll={handleCarouselScroll}
-              className="relative -mx-4 px-[8%] sm:px-[11%] lg:px-[17%] pt-1.5 pb-4 -mb-2.5 flex items-center gap-0 overflow-x-auto polaris-scroll-hide snap-x snap-mandatory"
+              onPointerDown={handleDeckPointerDown}
+              onPointerMove={handleDeckPointerMove}
+              onPointerUp={handleDeckPointerEnd}
+              onPointerCancel={handleDeckPointerEnd}
+              className="relative w-full overflow-hidden pt-1.5 pb-4 -mb-2.5 select-none touch-pan-y"
             >
               {customSources.map((src, idx) => renderHeroSourceCard(src, idx, false))}
             </div>

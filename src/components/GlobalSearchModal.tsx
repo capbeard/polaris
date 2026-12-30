@@ -3,11 +3,17 @@ import { flushSync } from 'react-dom';
 import { ChevronDown, ChevronUp, ExternalLink, Search, X } from 'lucide-react';
 import ModalPortal from '@/components/ModalPortal';
 import AppCard from '@/components/apps/AppCard';
+import CollectionGrid from '@/components/apps/CollectionGrid';
 import {
   readCustomSourceCache,
   type CachedCustomSourceData
 } from '@/lib/customSourceCache';
-import { fetchAndroidApps, fetchIosApps, fetchSiteConfig } from '@/lib/data';
+import {
+  fetchAndroidApps,
+  fetchCollectionsConfig,
+  fetchIosApps,
+  fetchSiteConfig
+} from '@/lib/data';
 import {
   extractGitHubRepoKey,
   getCachedLiveReleases,
@@ -25,7 +31,7 @@ import {
   type GitHubRepoHit
 } from '@/lib/githubSearch';
 import { compareVersions } from '@/lib/mirror';
-import { triggerHaptic } from '@/lib/native';
+import { toNativeRouteUrl, triggerHaptic } from '@/lib/native';
 import { expandQuerySynonyms, scoreLocalAppMatch } from '@/lib/searchSynonyms';
 import {
   STORAGE_CHANGE_EVENT,
@@ -39,7 +45,9 @@ import {
 import { sanitizeAvatarSrc, sanitizeHttpsUrl, sanitizeSourceUrl } from '@/lib/url';
 import type {
   AppCategory,
+  AppCollection,
   AppEntry,
+  CollectionsConfig,
   CustomSource,
   FavoriteRecord,
   SiteConfig,
@@ -142,6 +150,7 @@ export default function GlobalSearchModal() {
   const [sourceCache, setSourceCache] = useState<Record<string, CachedCustomSourceData>>({});
   const [iosApps, setIosApps] = useState<AppEntry[]>([]);
   const [androidApps, setAndroidApps] = useState<AppEntry[]>([]);
+  const [collectionsConfig, setCollectionsConfig] = useState<CollectionsConfig | null>(null);
   const [liveReleases, setLiveReleases] = useState<Record<string, LiveReleaseInfo>>({});
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -177,14 +186,16 @@ export default function GlobalSearchModal() {
     loadingCatalogRef.current = true;
     setCatalogLoading(true);
     try {
-      const [cfg, iosRes, androidRes] = await Promise.all([
+      const [cfg, iosRes, androidRes, colsRes] = await Promise.all([
         fetchSiteConfig().catch(() => null),
         fetchIosApps(false).catch(() => null),
-        fetchAndroidApps(false).catch(() => null)
+        fetchAndroidApps(false).catch(() => null),
+        fetchCollectionsConfig(false).catch(() => null)
       ]);
       if (cfg) setSiteConfig(cfg);
       if (iosRes?.items) setIosApps(iosRes.items);
       if (androidRes?.items) setAndroidApps(androidRes.items);
+      if (colsRes) setCollectionsConfig(colsRes);
       setCatalogLoaded(true);
     } finally {
       loadingCatalogRef.current = false;
@@ -205,6 +216,24 @@ export default function GlobalSearchModal() {
     setShowLowRelGh(false);
     resetLocalExpansion();
   }, [resetLocalExpansion]);
+
+  const handleSelectCollection = useCallback(
+    (col: AppCollection) => {
+      closeModal();
+      const path = typeof window !== 'undefined' ? window.location.pathname : '/';
+      const isHome = path === '/' || path === '/index.html';
+      if (isHome) {
+        window.dispatchEvent(
+          new CustomEvent('polaris:select-collection', {
+            detail: { collectionId: col.id, platform }
+          })
+        );
+      } else {
+        window.location.href = toNativeRouteUrl(`/?collection=${encodeURIComponent(col.id)}`);
+      }
+    },
+    [closeModal, platform]
+  );
 
   const openModalSync = useCallback(
     (opts?: { initialQuery?: string }) => {
@@ -817,14 +846,43 @@ export default function GlobalSearchModal() {
           style={{ paddingBottom: 'calc(2rem + env(safe-area-inset-bottom))' }}
         >
           <div className="mx-auto w-full max-w-[480px] lg:max-w-[880px] space-y-5">
-            {!trimmedQuery && !ghState && (
-              <p
-                className="text-center text-xs py-12"
-                style={{ color: 'var(--polaris-muted)' }}
-              >
-                输入应用名、作者或关键词，检索收藏、软件源、开源库或切换搜 GitHub
-              </p>
-            )}
+            {!trimmedQuery && !ghState && (() => {
+              const activePlatformCollections =
+                platform === 'android'
+                  ? collectionsConfig?.android || []
+                  : collectionsConfig?.ios || [];
+              const activePlatformApps = platform === 'android' ? androidApps : iosApps;
+              return (
+                <div className="space-y-4">
+                  {activePlatformCollections.length > 0 && (
+                    <section className="space-y-2.5">
+                      <div className="flex items-center justify-between px-0.5 text-xs">
+                        <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                          场景专题
+                        </h2>
+                        <span className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
+                          {platform === 'android' ? 'Android 精选' : 'iOS 精选'}
+                        </span>
+                      </div>
+                      <CollectionGrid
+                        collections={activePlatformCollections}
+                        apps={activePlatformApps}
+                        platform={platform}
+                        onSelect={handleSelectCollection}
+                      />
+                    </section>
+                  )}
+                  <p
+                    className={`text-center text-xs ${
+                      activePlatformCollections.length > 0 ? 'pt-1 pb-2' : 'py-12'
+                    }`}
+                    style={{ color: 'var(--polaris-muted)' }}
+                  >
+                    输入应用名、作者或关键词，检索收藏、软件源、开源库或切换搜 GitHub
+                  </p>
+                </div>
+              );
+            })()}
 
             {/* 本地作用域视图 */}
             {searchScope === 'local' && trimmedQuery && (

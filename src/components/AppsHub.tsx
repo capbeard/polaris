@@ -4,14 +4,18 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Layers,
   RefreshCw,
   RotateCcw,
   X
 } from 'lucide-react';
 import {
   fetchAndroidApps,
+  fetchCollectionsConfig,
   fetchIosApps,
   fetchSiteConfig,
+  resolveCollectionApps,
+  sortAppsByDownloads,
   sortAppsByHeat,
   sortAppsByTrending,
   sortAppsByUpdatedAt
@@ -47,22 +51,27 @@ import { usePullToRefresh } from '@/lib/usePullToRefresh';
 import {
   APP_CATEGORY_META,
   type AppCategory,
+  type AppCollection,
   type AppEntry,
+  type CollectionsConfig,
   type CustomSource,
   type FavoriteRecord,
   type SiteConfig,
   type UserPrefs
 } from '@/types/contract';
+import ModalPortal from './ModalPortal';
 import AppCard from './apps/AppCard';
+import CollectionGrid from './apps/CollectionGrid';
 
 const CustomSourcesPanel = lazy(() => import('./apps/CustomSourcesPanel'));
 
 type AppsTab = 'trending' | 'sources';
-type CatalogSort = 'heat' | 'updated' | 'stars';
+type CatalogSort = 'heat' | 'updated' | 'downloads' | 'stars';
 
 const SORT_OPTIONS: Array<{ id: CatalogSort; label: string; triggerLabel: string }> = [
   { id: 'heat', label: '综合推荐', triggerLabel: '综合推荐' },
   { id: 'updated', label: '最近更新', triggerLabel: '最近更新' },
+  { id: 'downloads', label: '最多下载', triggerLabel: '最多下载' },
   { id: 'stars', label: '最多星标', triggerLabel: '最多星标' }
 ];
 
@@ -92,6 +101,9 @@ export default function AppsHub() {
     }
   }, []);
   const [selectedCategory, setSelectedCategory] = useState<'all' | AppCategory>('all');
+  const [collectionsConfig, setCollectionsConfig] = useState<CollectionsConfig | null>(null);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
+  const [collectionSheetOpen, setCollectionSheetOpen] = useState(false);
   const [catalogSort, setCatalogSort] = useState<CatalogSort>('heat');
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const sortMenuRef = useRef<HTMLDivElement | null>(null);
@@ -148,11 +160,25 @@ export default function AppsHub() {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab');
       const appParam = params.get('app')?.trim() || '';
+      const collectionParam = params.get('collection')?.trim() || '';
       const importSource = params.get('importSource');
       const importError = params.get('importError');
       const importRepo = params.get('importRepo')?.trim() || '';
       let effectivePlatform: 'ios' | 'android' =
         getPrefs().platform === 'android' ? 'android' : 'ios';
+      if (collectionParam) {
+        setSelectedCollectionId(collectionParam);
+        setActiveTab('trending');
+        setSavedAppsTab('trending');
+        setSelectedCategory('all');
+        params.delete('collection');
+        const nextQuery = params.toString();
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`
+        );
+      }
       if (appParam) {
         setFocusedAppId(appParam);
         setActiveTab('trending');
@@ -171,7 +197,7 @@ export default function AppsHub() {
       } else if (tabParam === 'trending') {
         setActiveTab('trending');
         setSavedAppsTab('trending');
-      } else if (!appParam) {
+      } else if (!appParam && !collectionParam) {
         setActiveTab(getSavedAppsTab(effectivePlatform));
       }
       if (importRepo) {
@@ -256,7 +282,19 @@ export default function AppsHub() {
         );
       }
     };
+    const onSelectCollectionEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ collectionId?: string }>).detail;
+      const cid = detail?.collectionId?.trim();
+      if (!cid) return;
+      setActiveTab('trending');
+      setSavedAppsTab('trending');
+      setSelectedCategory('all');
+      setSelectedCollectionId(cid);
+      setCollectionSheetOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
     window.addEventListener(SHARE_IMPORT_EVENT, onShareImport);
+    window.addEventListener('polaris:select-collection', onSelectCollectionEvent);
     const pendingShare = consumePendingShareImport();
     if (pendingShare) handleSharePayload(pendingShare);
     window.addEventListener(STORAGE_CHANGE_EVENT, onChange);
@@ -264,6 +302,7 @@ export default function AppsHub() {
     mqLight?.addEventListener?.('change', onSchemeChange);
     return () => {
       window.removeEventListener(SHARE_IMPORT_EVENT, onShareImport);
+      window.removeEventListener('polaris:select-collection', onSelectCollectionEvent);
       window.removeEventListener(STORAGE_CHANGE_EVENT, onChange);
       window.removeEventListener('storage', onChange);
       mqLight?.removeEventListener?.('change', onSchemeChange);
@@ -277,15 +316,17 @@ export default function AppsHub() {
       else setLoading(true);
       setError(null);
       try {
-        const [cfg, appsRes] = await Promise.all([
+        const [cfg, appsRes, colsRes] = await Promise.all([
           fetchSiteConfig(),
           targetPlatform === 'android'
             ? fetchAndroidApps(bypassCache)
-            : fetchIosApps(bypassCache)
+            : fetchIosApps(bypassCache),
+          fetchCollectionsConfig(bypassCache)
         ]);
         if (reqId !== loadReqIdRef.current) return;
         setSiteConfig(cfg);
         setApps(appsRes.items);
+        setCollectionsConfig(colsRes);
         setCatalogUpdatedAt(appsRes.updatedAt || appsRes.generatedAt || '');
         if (getPrefs().mirror.enabled) {
           void ensureAutoMirrorSpeedtest(cfg, false);
@@ -367,18 +408,47 @@ export default function AppsHub() {
     return apps.find((a) => a.canonicalId === focusedAppId) || null;
   }, [apps, focusedAppId]);
 
+  const platformCollections = useMemo<AppCollection[]>(
+    () =>
+      platform === 'android'
+        ? collectionsConfig?.android || []
+        : collectionsConfig?.ios || [],
+    [collectionsConfig, platform]
+  );
+
+  const activeCollection = useMemo<AppCollection | null>(
+    () =>
+      selectedCollectionId
+        ? platformCollections.find((c) => c.id === selectedCollectionId) || null
+        : null,
+    [platformCollections, selectedCollectionId]
+  );
+
+  const activeCollectionIdSet = useMemo<Set<string> | null>(() => {
+    if (!activeCollection) return null;
+    const matched = resolveCollectionApps(activeCollection, apps, platform);
+    return new Set(matched.map((a) => a.canonicalId));
+  }, [activeCollection, apps, platform]);
+
   const trendingApps = useMemo(() => {
     const base =
       catalogSort === 'stars'
         ? sortAppsByTrending(apps)
-        : catalogSort === 'updated'
-          ? sortAppsByUpdatedAt(apps)
-          : sortAppsByHeat(apps);
+        : catalogSort === 'downloads'
+          ? sortAppsByDownloads(apps)
+          : catalogSort === 'updated'
+            ? sortAppsByUpdatedAt(apps)
+            : sortAppsByHeat(apps);
+    const byCollection = activeCollectionIdSet
+      ? base.filter((app) => activeCollectionIdSet.has(app.canonicalId))
+      : base;
     const sorted =
-      selectedCategory === 'all' ? base : base.filter((app) => app.category === selectedCategory);
+      selectedCategory === 'all'
+        ? byCollection
+        : byCollection.filter((app) => app.category === selectedCategory);
     if (!focusedApp) return sorted;
     return [focusedApp, ...sorted.filter((a) => a.canonicalId !== focusedApp.canonicalId)];
-  }, [apps, catalogSort, selectedCategory, focusedApp]);
+  }, [apps, catalogSort, activeCollectionIdSet, selectedCategory, focusedApp]);
 
   useEffect(() => {
     if (!sortMenuOpen) return;
@@ -397,8 +467,15 @@ export default function AppsHub() {
   }, [sortMenuOpen]);
 
   useEffect(() => {
+    if (!collectionSheetOpen) return;
+    const onEsc = () => setCollectionSheetOpen(false);
+    window.addEventListener('polaris:escape', onEsc);
+    return () => window.removeEventListener('polaris:escape', onEsc);
+  }, [collectionSheetOpen]);
+
+  useEffect(() => {
     setVisibleCount(APPS_PAGE_SIZE);
-  }, [activeTab, platform, selectedCategory, catalogSort]);
+  }, [activeTab, platform, selectedCategory, selectedCollectionId, catalogSort]);
 
   const displayedTrendingApps = useMemo(
     () => trendingApps.slice(0, visibleCount),
@@ -791,6 +868,33 @@ export default function AppsHub() {
             </span>
 
             <div className="shrink-0 flex items-center gap-1.5">
+              {platformCollections.length > 0 && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={collectionSheetOpen}
+                  aria-label="选择场景专题"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setSortMenuOpen(false);
+                    setCollectionSheetOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-wallet-glass-btn polaris-btn-press max-w-[110px]"
+                  style={
+                    activeCollection
+                      ? {
+                          borderColor: 'var(--polaris-gold-border)',
+                          color: 'var(--polaris-gold)',
+                          fontWeight: 600
+                        }
+                      : undefined
+                  }
+                >
+                  <Layers size={11} strokeWidth={1.75} className="shrink-0" />
+                  <span className="truncate">{activeCollection ? activeCollection.title : '专题'}</span>
+                </button>
+              )}
+
               <div ref={sortMenuRef} className="relative">
                 <button
                   type="button"
@@ -854,6 +958,36 @@ export default function AppsHub() {
               </div>
             </div>
           </div>
+
+          {activeCollection && (
+            <div
+              className="px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs"
+              style={{
+                backgroundColor: 'var(--polaris-gold-soft)',
+                borderColor: 'var(--polaris-gold-border)',
+                color: 'var(--polaris-text)'
+              }}
+            >
+              <span className="min-w-0 truncate" style={{ color: 'var(--polaris-muted)' }}>
+                <strong className="font-semibold mr-1.5" style={{ color: 'var(--polaris-gold)' }}>
+                  {activeCollection.title}
+                </strong>
+                {activeCollection.subtitle}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setSelectedCollectionId(null);
+                }}
+                className="shrink-0 inline-flex items-center gap-0.5 text-[11px] font-semibold polaris-btn-press"
+                style={{ color: 'var(--polaris-gold)' }}
+              >
+                <X size={12} />
+                <span>清除</span>
+              </button>
+            </div>
+          )}
 
           {trendingApps.length === 0 ? (
             <div
@@ -958,6 +1092,90 @@ export default function AppsHub() {
             onToast={showToast}
           />
         </Suspense>
+      )}
+
+      {collectionSheetOpen && (
+        <ModalPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="场景专题"
+            className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/55"
+            onClick={() => setCollectionSheetOpen(false)}
+          >
+            <div
+              className="w-full max-w-[480px] rounded-t-[26px] sm:rounded-[26px] border-t sm:border p-4 space-y-3.5 max-h-[82vh] overflow-y-auto overscroll-contain polaris-sheet"
+              style={{
+                borderColor: 'var(--polaris-glass-border)',
+                paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))'
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* iOS 顶部拖拽指示条 */}
+              <div className="flex justify-center -mt-1 pb-0.5 sm:hidden" aria-hidden="true">
+                <span
+                  className="w-9 h-1 rounded-full opacity-40"
+                  style={{ backgroundColor: 'var(--polaris-muted)' }}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="text-[15px] font-bold leading-snug" style={{ color: 'var(--polaris-text)' }}>
+                    场景专题
+                  </h2>
+                  <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
+                    按使用场景快速筛选 {platform === 'android' ? 'Android' : 'iOS'} 精选开源应用
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="关闭场景专题"
+                  onClick={() => setCollectionSheetOpen(false)}
+                  className="w-7 h-7 rounded-full border inline-flex items-center justify-center shrink-0 polaris-btn-press"
+                  style={{
+                    backgroundColor: 'var(--polaris-surface)',
+                    borderColor: 'var(--polaris-border)',
+                    color: 'var(--polaris-muted)'
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+
+              <CollectionGrid
+                collections={platformCollections}
+                apps={apps}
+                platform={platform}
+                activeCollectionId={selectedCollectionId}
+                onSelect={(col) => {
+                  setSelectedCollectionId((prev) => (prev === col.id ? null : col.id));
+                  setSelectedCategory('all');
+                  setCollectionSheetOpen(false);
+                }}
+              />
+
+              {activeCollection && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    setSelectedCollectionId(null);
+                    setCollectionSheetOpen(false);
+                  }}
+                  className="w-full py-2.5 rounded-2xl border text-xs font-medium polaris-btn-press"
+                  style={{
+                    backgroundColor: 'var(--polaris-card)',
+                    borderColor: 'var(--polaris-border)',
+                    color: 'var(--polaris-muted)'
+                  }}
+                >
+                  清除当前专题，显示全部应用
+                </button>
+              )}
+            </div>
+          </div>
+        </ModalPortal>
       )}
 
       {toastMsg && (

@@ -97,6 +97,7 @@ export interface AppEntry {
   featured: boolean;
   isOfficial?: boolean;
   stars?: number;
+  downloads?: number;
   starsDelta7d?: number;
   heatScore?: number;
   radarBadge?: RadarBadge;
@@ -117,6 +118,22 @@ export interface AppsResponse {
   version: number;
   updatedAt: string;
   items: AppEntry[];
+}
+
+export interface AppCollection {
+  id: string;
+  title: string;
+  titleEn: string;
+  subtitle: string;
+  subtitleEn: string;
+  appIds: string[];
+}
+
+export interface CollectionsConfig {
+  schemaVersion: number;
+  updatedAt: string;
+  ios: AppCollection[];
+  android: AppCollection[];
 }
 
 export type EnhancementGroup = 'script-repo' | 'net-aggregate';

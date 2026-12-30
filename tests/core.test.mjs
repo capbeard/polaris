@@ -107,17 +107,23 @@ const {
   buildRepoIndexMap,
   checkFavoritesLiveUpdates,
   cleanReleaseNotesText,
+  collectFavoriteLiveTargets,
   enforceChannelVersionSafety,
   findCatalogEntryForFavorite,
   getCachedLiveReleases,
   overlayLiveReleaseOnApp,
   parseGitHubAlertMarker,
+  pickBestReleaseAssetClient,
   pickPreferredReleaseNotes,
   tokenizeInlineMarkdown
 } = await import('@/lib/githubReleases');
 const { getAvatarInitial } = await import('@/lib/format');
 const { formatRelativeTime } = await import('@/lib/time');
-const { extractSupportedPlatformsFromAssets } = await import('../scripts/pipeline/lib.mjs');
+const {
+  computeReleasesDownloads,
+  extractSupportedPlatformsFromAssets,
+  pickBestReleaseAsset
+} = await import('../scripts/pipeline/lib.mjs');
 const {
   buildCustomSourceAppMap,
   evaluateCustomSourceHealth,
@@ -148,12 +154,21 @@ const {
 const { classifyAppCategory } = await import('@/lib/classify');
 const { sanitizeTelegramUrl } = await import('@/lib/url');
 const {
+  computeDownloadsNorm,
+  computeFreshnessNorm,
   computeRadarScore,
   computeStarsDelta7dFromHistory,
   evaluateCatalogRadar,
   updateStarsHistorySnapshot
 } = await import('@/lib/radar');
-const { clearDataMemoryCache, fetchIosApps, fetchJsonWithTimeout, sortAppsByRadar } = await import('@/lib/data');
+const {
+  clearDataMemoryCache,
+  fetchIosApps,
+  fetchJsonWithTimeout,
+  resolveCollectionApps,
+  sortAppsByDownloads,
+  sortAppsByRadar
+} = await import('@/lib/data');
 const {
   FRESH_FAVORITE_CALIBRATION_WINDOW_MS,
   STORAGE_KEYS,
@@ -195,6 +210,7 @@ const {
 } = await import('@/lib/native/signers');
 const {
   GIST_BACKUP_FILENAME,
+  GIST_SYNC_TOKEN_URL,
   connectAndSyncGist,
   mergeSyncPayloads,
   normalizeSourceUrlKey,
@@ -584,7 +600,7 @@ describe('6. 反“唯星标论”热度雷达排序算法（computeRadarScore /
       { now: NOW, dateKey: DATE_KEY, jitter: false }
     );
     assert.ok(
-      surgingSameAgeScore - steadyScore >= 15,
+      surgingSameAgeScore - steadyScore >= 10,
       `expected strong 7d velocity bonus, got ${surgingSameAgeScore - steadyScore}`
     );
 
@@ -2494,5 +2510,242 @@ describe('19. v0.7.2 封板收尾：旧 AltStore 源无感迁移去重与英文�
     // 长度不足 4 或含中文不触发英文拼写容错
     assert.equal(scoreLocalAppMatch({ name: 'VLC' }, expandQuerySynonyms('vlk')), 0);
     assert.equal(scoreLocalAppMatch(getipa, expandQuerySynonyms('极速播放器')), 0);
+  });
+});
+
+describe('20. v0.8.0 第一批：Radar v2、downloads 排序、场景专题、GitHub 搜藏追更门控与长期 Token URL', () => {
+  it('Radar v2 计入对数 downloads、75 天半衰期新鲜度与不足 7 天快照平滑折算防抖', () => {
+    const NOW = '2026-12-30T00:00:00.000Z';
+    const DATE_KEY = '2026-12-30';
+
+    // 75 天半衰期验证：75 天时新鲜度恰好为 0.5
+    assert.ok(Math.abs(computeFreshnessNorm(75) - 0.5) < 1e-6);
+    assert.ok(computeDownloadsNorm(100000) > computeDownloadsNorm(1000));
+    assert.equal(computeDownloadsNorm(0), 0);
+
+    // 同星标、同日期下，高下载量应用综合分显著高于低下载量应用
+    const lowDl = computeRadarScore(
+      { canonicalId: 'ios:a', stars: 1000, downloads: 50, versionDate: '2026-12-20T00:00:00.000Z' },
+      { now: NOW, dateKey: DATE_KEY, jitter: false }
+    );
+    const highDl = computeRadarScore(
+      { canonicalId: 'ios:a', stars: 1000, downloads: 120000, versionDate: '2026-12-20T00:00:00.000Z' },
+      { now: NOW, dateKey: DATE_KEY, jitter: false }
+    );
+    assert.ok(highDl - lowDl > 12, `expected strong downloads boost, got ${highDl - lowDl}`);
+
+    // 不足 7 天历史快照按间隔平滑折算并受 3x 上限防抖
+    const history1d = {
+      schemaVersion: 1,
+      days: { '2026-12-29': { 'ios:com.test.app': 100 } }
+    };
+    const delta1d = computeStarsDelta7dFromHistory('ios:com.test.app', 110, history1d, '2026-12-30');
+    assert.equal(delta1d, 30, '1-day gain of 10 should be capped at 3x (30) instead of 7x (70)');
+
+    const history3d = {
+      schemaVersion: 1,
+      days: { '2026-12-27': { 'ios:com.test.app': 100 } }
+    };
+    const delta3d = computeStarsDelta7dFromHistory('ios:com.test.app', 115, history3d, '2026-12-30');
+    assert.equal(delta3d, 35, '3-day gain of 15 should scale smoothly to 35');
+  });
+
+  it('sortAppsByDownloads 按 downloads 降序，同值回退 stars 与更新时间', () => {
+    const apps = [
+      { canonicalId: 'ios:a', name: 'A', downloads: 500, stars: 9000, versionDate: '2026-12-28T00:00:00.000Z', channels: [] },
+      { canonicalId: 'ios:b', name: 'B', downloads: 5000, stars: 100, versionDate: '2026-12-20T00:00:00.000Z', channels: [] },
+      { canonicalId: 'ios:c', name: 'C', downloads: 500, stars: 9000, versionDate: '2026-12-29T00:00:00.000Z', channels: [] },
+      { canonicalId: 'ios:d', name: 'D', downloads: 500, stars: 12000, versionDate: '2026-12-01T00:00:00.000Z', channels: [] }
+    ];
+    const sorted = sortAppsByDownloads(apps);
+    assert.deepEqual(
+      sorted.map((a) => a.canonicalId),
+      ['ios:b', 'ios:d', 'ios:c', 'ios:a']
+    );
+  });
+
+  it('computeReleasesDownloads 统计 90 天内同平台包下载量，无近期发版则回退最新含资产 Release（支持 .tipa）', () => {
+    const nowMs = Date.parse('2026-12-30T00:00:00.000Z');
+    const recentReleases = [
+      {
+        published_at: '2026-12-20T00:00:00.000Z',
+        assets: [
+          { name: 'App.tipa', download_count: 1200 },
+          { name: 'App.apk', download_count: 9999 }
+        ]
+      },
+      {
+        published_at: '2026-11-15T00:00:00.000Z',
+        assets: [{ name: 'App-old.ipa', download_count: 800 }]
+      },
+      {
+        published_at: '2026-01-01T00:00:00.000Z',
+        assets: [{ name: 'App-ancient.ipa', download_count: 50000 }]
+      }
+    ];
+    assert.equal(computeReleasesDownloads(recentReleases, 'ipa', nowMs), 2000);
+    assert.equal(computeReleasesDownloads(recentReleases, 'apk', nowMs), 9999);
+
+    const oldOnlyReleases = [
+      {
+        published_at: '2025-10-01T00:00:00.000Z',
+        assets: [{ name: 'Legacy.ipa', download_count: 4321 }]
+      },
+      {
+        published_at: '2025-05-01T00:00:00.000Z',
+        assets: [{ name: 'Older.ipa', download_count: 9999 }]
+      }
+    ];
+    assert.equal(computeReleasesDownloads(oldOnlyReleases, 'ipa', nowMs), 4321);
+
+    const pickedTipa = pickBestReleaseAsset(
+      [{ name: 'TrollFools.tipa', browser_download_url: 'https://github.com/Lessica/TrollFools/releases/download/v4.4/TrollFools.tipa' }],
+      'ipa'
+    );
+    assert.equal(pickedTipa?.name, 'TrollFools.tipa');
+  });
+
+  it('public/data/config/collections.json 数据有效且所有 appIds 均存在于对应平台目录', () => {
+    const colCfg = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, 'public/data/config/collections.json'), 'utf8')
+    );
+    const iosCatalog = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, 'public/data/apps/ios.json'), 'utf8')
+    ).items;
+    const androidCatalog = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, 'public/data/apps/android.json'), 'utf8')
+    ).items;
+
+    assert.equal(colCfg.ios.length, 6, 'iOS should have 6 curated collections');
+    assert.equal(colCfg.android.length, 6, 'Android should have 6 curated collections');
+
+    const iosIdSet = new Set(iosCatalog.map((a) => a.canonicalId));
+    const androidIdSet = new Set(androidCatalog.map((a) => a.canonicalId));
+
+    for (const col of colCfg.ios) {
+      assert.ok(col.id && col.title && col.titleEn && col.subtitle && col.subtitleEn);
+      assert.ok(col.appIds.length >= 6, `iOS collection ${col.id} should have >=6 apps`);
+      for (const id of col.appIds) {
+        assert.ok(iosIdSet.has(id), `iOS collection ${col.id} references missing canonicalId: ${id}`);
+      }
+      const normalizedApps = iosCatalog.map((a) => ({
+        ...a,
+        canonicalId: a.canonicalId.includes(':') ? a.canonicalId : `ios:${a.canonicalId}`
+      }));
+      const resolved = resolveCollectionApps(col, normalizedApps, 'ios');
+      assert.equal(resolved.length, col.appIds.length);
+    }
+
+    for (const col of colCfg.android) {
+      assert.ok(col.id && col.title && col.titleEn && col.subtitle && col.subtitleEn);
+      assert.ok(col.appIds.length >= 6, `Android collection ${col.id} should have >=6 apps`);
+      for (const id of col.appIds) {
+        assert.ok(androidIdSet.has(id), `Android collection ${col.id} references missing canonicalId: ${id}`);
+      }
+      const resolved = resolveCollectionApps(col, androidCatalog, 'android');
+      assert.equal(resolved.length, col.appIds.length);
+    }
+  });
+
+  it('GitHub 搜索非目录收藏项自动纳入实时查更目标，且严格执行同平台资产门控（含 .tipa）', () => {
+    const favorites = [
+      {
+        canonicalId: 'ios:gh:lessica/trollfools',
+        type: 'app',
+        id: 'ios:gh:lessica/trollfools',
+        starred: true,
+        savedAt: '2026-12-01T00:00:00.000Z',
+        trackedVersion: '4.3',
+        snapshot: {
+          title: 'TrollFools',
+          summary: 'In-place tweak injection',
+          category: 'tool',
+          repoUrl: 'https://github.com/Lessica/TrollFools'
+        }
+      },
+      {
+        canonicalId: 'android:gh:example/paused-app',
+        type: 'app',
+        id: 'android:gh:example/paused-app',
+        starred: true,
+        savedAt: '2026-12-01T00:00:00.000Z',
+        trackingPaused: true,
+        snapshot: {
+          title: 'Paused',
+          summary: 'Paused repo',
+          category: 'tool',
+          repoUrl: 'https://github.com/example/paused-app'
+        }
+      }
+    ];
+    const targets = collectFavoriteLiveTargets(favorites, {}, {});
+    assert.deepEqual(targets, [
+      { canonicalId: 'ios:gh:lessica/trollfools', repoKey: 'lessica/trollfools' }
+    ]);
+
+    // iOS 客户端资产匹配支持 .tipa
+    const tipaHit = pickBestReleaseAssetClient(
+      [
+        {
+          name: 'TrollFools_4.4-257.tipa',
+          browser_download_url: 'https://github.com/Lessica/TrollFools/releases/download/v4.4-257/TrollFools_4.4-257.tipa',
+          size: 6213777
+        }
+      ],
+      'ipa'
+    );
+    assert.ok(tipaHit?.url.endsWith('.tipa'));
+
+    // 同平台门控：iOS 收藏遇到仅含 .apk 的新 Release 不得误报更新
+    const iosGhApp = {
+      canonicalId: 'ios:gh:lessica/trollfools',
+      platform: 'ios',
+      name: 'TrollFools',
+      summary: 'tweak',
+      category: 'tool',
+      featured: false,
+      latestVersion: '4.3',
+      channels: [
+        {
+          kind: 'official',
+          action: 'ipa',
+          label: 'GitHub Releases',
+          url: 'https://github.com/Lessica/TrollFools/releases/download/v4.3/TrollFools.tipa',
+          version: '4.3',
+          lastCheckedAt: '2026-12-01T00:00:00.000Z',
+          status: 'ok'
+        }
+      ]
+    };
+    const crossPlatBlocked = overlayLiveReleaseOnApp(iosGhApp, {
+      latestVersion: '4.5',
+      apkUrl: 'https://github.com/Lessica/TrollFools/releases/download/v4.5/App.apk',
+      checkedAt: Date.now()
+    });
+    assert.equal(crossPlatBlocked.latestVersion, '4.3');
+
+    const samePlatAccepted = overlayLiveReleaseOnApp(iosGhApp, {
+      latestVersion: '4.4',
+      ipaUrl: 'https://github.com/Lessica/TrollFools/releases/download/v4.4/TrollFools.tipa',
+      ipaSize: 6213777,
+      checkedAt: Date.now()
+    });
+    assert.equal(samePlatAccepted.latestVersion, '4.4');
+    assert.ok(samePlatAccepted.channels[0].url.endsWith('TrollFools.tipa'));
+  });
+
+  it('GitHub 同步令牌与只读令牌链接均预填长期有效参数 default_expires_at=none', () => {
+    assert.ok(
+      GIST_SYNC_TOKEN_URL.includes('default_expires_at=none'),
+      'GIST_SYNC_TOKEN_URL must include default_expires_at=none'
+    );
+    const settingsSrc = fs.readFileSync(
+      path.join(ROOT_DIR, 'src/components/SettingsPanel.tsx'),
+      'utf8'
+    );
+    assert.ok(
+      settingsSrc.includes('https://github.com/settings/tokens/new?description=Polaris&default_expires_at=none'),
+      'SettingsPanel read-only token URL must include default_expires_at=none'
+    );
   });
 });

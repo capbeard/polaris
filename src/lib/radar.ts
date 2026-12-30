@@ -7,6 +7,7 @@ export interface RadarChannelLike {
 export interface RadarAppInput {
   canonicalId?: string;
   stars?: number;
+  downloads?: number;
   starsDelta7d?: number;
   versionDate?: string;
   updatedAt?: string;
@@ -81,13 +82,13 @@ export function getDaysSinceRelease(app?: RadarAppInput | null, nowMs = Date.now
   return null;
 }
 
-/** Freshness component normalized to [0, 1] with 45-day half-life smooth gravity decay. */
+/** Freshness component normalized to [0, 1] with 75-day half-life smooth gravity decay. */
 export function computeFreshnessNorm(daysSinceRelease: number | null): number {
   const d =
     typeof daysSinceRelease === 'number' && Number.isFinite(daysSinceRelease) && daysSinceRelease >= 0
       ? daysSinceRelease
       : DEFAULT_MISSING_DAYS;
-  return 1 / (1 + Math.pow(d / 45, 1.35));
+  return 1 / (1 + Math.pow(d / 75, 1.35));
 }
 
 /** Logarithmic star baseline normalized to [0, 1] using log10(max(stars, 0) + 10). */
@@ -96,6 +97,15 @@ export function computeStarsNorm(stars?: number): number {
   const logVal = Math.log10(Math.max(safeStars, 0) + 10);
   // log10(10) = 1.0 (0 stars) -> 0.0; log10(100010) ≈ 5.0 (100k stars) -> 1.0
   return Math.min(1, Math.max(0, (logVal - 1) / 4));
+}
+
+/** Logarithmic package downloads normalized to [0, 1] using log10(max(downloads, 0) + 10). */
+export function computeDownloadsNorm(downloads?: number): number {
+  const safeDownloads =
+    typeof downloads === 'number' && Number.isFinite(downloads) && downloads > 0 ? downloads : 0;
+  const logVal = Math.log10(Math.max(safeDownloads, 0) + 10);
+  // log10(10) = 1.0 (0 downloads) -> 0.0; log10(1000010) ≈ 6.0 (1M downloads) -> 1.0
+  return Math.min(1, Math.max(0, (logVal - 1) / 5));
 }
 
 /**
@@ -131,10 +141,11 @@ export function dailyJitterFactor(canonicalId: string, dateKey: string): number 
 }
 
 /**
- * Compute anti-star-worship composite Radar Score:
- * - 35% Release freshness (45-day half-life smooth gravity decay)
- * - 40% Logarithmic star baseline
- * - 25% 7-day star growth velocity (absolute + relative growth)
+ * Compute anti-star-worship composite Radar Score v2:
+ * - 30% Logarithmic star baseline
+ * - 25% Logarithmic package downloads (90d / latest release asset downloads)
+ * - 30% Release freshness (75-day half-life smooth gravity decay)
+ * - 15% 7-day star growth velocity (absolute + relative growth)
  * - Abandonment penalty (>365 days without update sinks to bottom)
  * - Deterministic ±3% daily perturbation by YYYY-MM-DD + canonicalId
  */
@@ -143,15 +154,16 @@ export function computeRadarScore(app?: RadarAppInput | null, opts?: RadarScoreO
   const nowMs = resolveNowMs(opts?.now);
   const days = getDaysSinceRelease(safeApp, nowMs);
 
-  const freshnessScore = 35 * computeFreshnessNorm(days);
-  const starsScore = 40 * computeStarsNorm(safeApp.stars);
+  const starsScore = 30 * computeStarsNorm(safeApp.stars);
+  const downloadsScore = 25 * computeDownloadsNorm(safeApp.downloads);
+  const freshnessScore = 30 * computeFreshnessNorm(days);
   const resolvedDelta =
     typeof opts?.starsDelta7d === 'number' && Number.isFinite(opts.starsDelta7d)
       ? opts.starsDelta7d
       : safeApp.starsDelta7d;
-  const velocityScore = 25 * computeVelocityNorm(safeApp.stars, resolvedDelta);
+  const velocityScore = 15 * computeVelocityNorm(safeApp.stars, resolvedDelta);
 
-  let score = freshnessScore + starsScore + velocityScore;
+  let score = starsScore + downloadsScore + freshnessScore + velocityScore;
 
   // Heavy penalty for apps unmaintained > 365 days so abandoned high-star repos sink to bottom
   if (days !== null && days > STALE_PENALTY_DAYS) {
@@ -231,8 +243,15 @@ export function computeStarsDelta7dFromHistory(
 
   if (bestBaseline === undefined) return undefined;
   const rawGain = Math.max(0, currentStars - bestBaseline);
+  if (rawGain === 0) return 0;
   if (bestDaysDiff > 7) {
     return Math.round(rawGain * (7 / bestDaysDiff));
+  }
+  if (bestDaysDiff < 7) {
+    // Smoothly extrapolate shorter snapshot spans (<7d) to 7d equivalent with a 3x multiplier cap
+    // so 1-2 day fluctuations do not spike wildly.
+    const smoothFactor = Math.min(3, 7 / bestDaysDiff);
+    return Math.round(rawGain * smoothFactor);
   }
   return Math.round(rawGain);
 }

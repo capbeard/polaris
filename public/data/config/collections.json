@@ -1,0 +1,220 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-30T07:15:00.000Z",
+  "ios": [
+    {
+      "id": "cn-popular",
+      "title": "中文圈热门",
+      "titleEn": "Chinese Community Picks",
+      "subtitle": "B 站、抖音、短剧与中文社区高频客户端精选",
+      "subtitleEn": "Popular Chinese community clients for video, short drama, and forums",
+      "appIds": [
+        "ios:com.example.piliplus",
+        "ios:dev.bilisail.bilisail",
+        "ios:com.liuliuya.PiliNative",
+        "com.capbeard.ipasource.margbug01-mydouyin",
+        "ios:me.rrmm.douduo",
+        "com.capbeard.ipasource.a54731037-hg-ios",
+        "com.local.STV",
+        "ios:app.asxw.s001.ios",
+        "ios:dev.infinityf4p.tiebapure",
+        "ios:com.huami.wclab"
+      ]
+    },
+    {
+      "id": "sideload-essentials",
+      "title": "侧载必备",
+      "titleEn": "Sideload Essentials",
+      "subtitle": "免电脑续签、多开容器、JIT 调试与巨魔插件装机套",
+      "subtitleEn": "On-device signing, containers, JIT debugging, and TrollStore utilities",
+      "appIds": [
+        "ios:com.SideStore.SideStore",
+        "ios:com.kdt.livecontainer",
+        "ios:com.rileytestut.AltStore",
+        "ios:thewonderofyou.Feather",
+        "ios:com.stik.stikdebug",
+        "ios:wiki.qaq.Asspp",
+        "ios:app.local.iPadn",
+        "ios:wiki.qaq.TrollFools",
+        "ios:com.kdt.SparseBox"
+      ]
+    },
+    {
+      "id": "anime-manga",
+      "title": "追番漫画",
+      "titleEn": "Anime & Manga",
+      "subtitle": "弹幕番剧、原生漫画阅读器与自定义书源一次配齐",
+      "subtitleEn": "Anime streaming, native manga readers, and custom book sources",
+      "appIds": [
+        "ios:com.example.kazumi",
+        "ios:com.linkpass.kazumi",
+        "ios:org.animeko.animeko",
+        "ios:ani.baka",
+        "ios:app.aidoku.Aidoku",
+        "ios:com.github.cyrilpeng.veneranext",
+        "ios:opensource.pikapika",
+        "ios:com.epiboly.legado"
+      ]
+    },
+    {
+      "id": "music-radio",
+      "title": "听歌电台",
+      "titleEn": "Music & Audio",
+      "subtitle": "高解析音频、跨平台曲库、播客与有声听书合集",
+      "subtitleEn": "Hi-Res music players, multi-source libraries, and audiobook apps",
+      "appIds": [
+        "org.spotube.spotube.Spotube",
+        "ios:com.zarz.mornye",
+        "ios:com.antunes.app",
+        "ios:sb.moe.kumone-ios",
+        "ios:moye.MeloX",
+        "ios:com.music.bitchord",
+        "com.capbeard.ipasource.juzinailao-xmgo",
+        "com.capbeard.ipasource.whykang-ssts-android"
+      ]
+    },
+    {
+      "id": "retro-gaming",
+      "title": "复古主机",
+      "titleEn": "Retro & Streaming",
+      "subtitle": "掌机主机经典模拟与低延迟外接屏游戏串流",
+      "subtitleEn": "Classic console emulators and low-latency game streaming clients",
+      "appIds": [
+        "com.capbeard.ipasource.provenance-emu-provenance",
+        "ios:com.aoshuang.manicemu",
+        "ios:me.oatmealdome.DolphiniOS-njb-patreon-beta",
+        "ios:com.armsx2.ios",
+        "ios:com.neogamelab.neostation",
+        "ios:com.willfaust.madeora",
+        "ios:com.moonlight-stream.MoonlightPlus"
+      ]
+    },
+    {
+      "id": "geek-selfhost",
+      "title": "极客自建",
+      "titleEn": "Self-Hosted & Geek",
+      "subtitle": "虚拟机、SSH 运维、远程串流与 NAS 家庭影院套件",
+      "subtitleEn": "VMs, SSH dashboards, remote desktop, and self-hosted media clients",
+      "appIds": [
+        "ios:com.utmapp.UTM",
+        "ios:com.lollipopkit.toolbox",
+        "ios:com.aigch.OpenParsec",
+        "ios:com.twindesk.ios",
+        "ios:nl.jknaapen.fladder",
+        "ios:app.altriayu.jellume",
+        "ios:org.moviepilot.app",
+        "ios:cz.kolbi.wqfiles",
+        "ios:com.lihaoyun6.OldSend",
+        "ios:org.jellyfin.swiftfin.https"
+      ]
+    }
+  ],
+  "android": [
+    {
+      "id": "android-essentials",
+      "title": "装机必备",
+      "titleEn": "Android Essentials",
+      "subtitle": "开源商店、局域网快传、权限调度与日常效率基建",
+      "subtitleEn": "Open-source app stores, LAN transfer, Shizuku, and daily utilities",
+      "appIds": [
+        "android:dev.imranr.obtainium.fdroid",
+        "android:org.localsend.localsend_app",
+        "android:moe.shizuku.privileged.api",
+        "android:me.zhanghai.android.files",
+        "android:com.junkfood.seal",
+        "android:org.fdroid.fdroid",
+        "android:com.looker.droidify",
+        "android:org.breezyweather"
+      ]
+    },
+    {
+      "id": "android-proxy-net",
+      "title": "代理与组网",
+      "titleEn": "Proxy & Networking",
+      "subtitle": "Mihomo / sing-box 分流、内网穿透与本机防火墙",
+      "subtitleEn": "Proxy cores, mesh VPN tunneling, and on-device firewall tools",
+      "appIds": [
+        "android:com.github.metacubex.clash.meta",
+        "android:com.v2ray.ang",
+        "android:moe.nb4a",
+        "android:io.nekohasekai.sfa",
+        "android:app.hiddify.com",
+        "android:com.nebula.karing",
+        "android:com.tailscale.ipn",
+        "android:com.wireguard.android",
+        "android:com.celzero.bravedns",
+        "android:org.adaway"
+      ]
+    },
+    {
+      "id": "android-media-anime",
+      "title": "影音与追番",
+      "titleEn": "Media & Anime",
+      "subtitle": "无广告视频前端、家庭影院、播客与本地无损听歌",
+      "subtitleEn": "Ad-free video frontends, Jellyfin cinema, podcasts, and music players",
+      "appIds": [
+        "android:org.schabi.newpipe",
+        "android:org.jellyfin.mobile",
+        "android:com.arn.scrobble",
+        "android:org.videolan.vlc",
+        "android:com.github.libretube",
+        "android:com.lagradost.cloudstream3",
+        "android:com.zionhuang.music",
+        "android:org.oxycblt.auxio",
+        "android:de.danoeh.antennapod"
+      ]
+    },
+    {
+      "id": "android-manga-reading",
+      "title": "漫画与阅读",
+      "titleEn": "Manga & Reading",
+      "subtitle": "开源漫画阅读器、自定义书源小说与墨水屏排版",
+      "subtitleEn": "Open-source manga readers, novel sources, and e-ink document apps",
+      "appIds": [
+        "android:app.mihon",
+        "android:xyz.jmir.tachiyomi.mi",
+        "android:org.koitharu.kotatsu",
+        "android:io.legado.app",
+        "android:org.koreader.launcher",
+        "android:com.streetwriters.notesnook",
+        "android:net.cozic.joplin"
+      ]
+    },
+    {
+      "id": "android-retro-gaming",
+      "title": "复古模拟",
+      "titleEn": "Retro & Gaming",
+      "subtitle": "多机种经典主机模拟、游戏串流与开源策略佳作",
+      "subtitleEn": "Multi-system emulators, game streaming, and open-source indie gems",
+      "appIds": [
+        "android:com.retroarch",
+        "android:org.ppsspp.ppsspp",
+        "android:org.dolphinemu.dolphinemu",
+        "android:com.swordfish.lemuroid",
+        "android:com.magneticchen.daijishou",
+        "android:com.limelight",
+        "android:io.anuke.mindustry",
+        "android:com.shatteredpixel.shatteredpixeldungeon"
+      ]
+    },
+    {
+      "id": "android-geek-privacy",
+      "title": "极客与隐私",
+      "titleEn": "Geek & Privacy",
+      "subtitle": "终端环境、密码保险库、两步验证与去追踪浏览器",
+      "subtitleEn": "Linux terminal, password vaults, 2FA authenticators, and private browsing",
+      "appIds": [
+        "android:com.termux",
+        "android:com.x8bit.bitwarden",
+        "android:com.kunzisoft.keepass.free",
+        "android:com.beemdevelopment.aegis",
+        "android:io.ente.auth",
+        "android:com.github.catfriend1.syncthingandroid",
+        "android:io.github.muntashirakon.AppManager",
+        "android:eu.darken.sdmse",
+        "android:org.cromite.cromite",
+        "android:app.organicmaps"
+      ]
+    }
+  ]
+}

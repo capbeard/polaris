@@ -34,7 +34,7 @@ import {
 } from './url';
 
 export const GIST_SYNC_TOKEN_URL =
-  'https://github.com/settings/tokens/new?scopes=gist&description=Polaris%20Sync';
+  'https://github.com/settings/tokens/new?scopes=gist&description=Polaris%20Sync&default_expires_at=none';
 export const GIST_BACKUP_FILENAME = 'polaris-sync-backup.json';
 export const GIST_BACKUP_DESCRIPTION = 'Polaris Sync Backup';
 const GIST_API_BASE = 'https://api.github.com/gists';
