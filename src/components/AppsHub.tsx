@@ -979,7 +979,7 @@ export default function AppsHub() {
                   <div
                     role="menu"
                     aria-label={t('apps.sort.menuAria')}
-                    className="absolute right-0 top-full mt-1.5 z-40 w-[216px] rounded-xl border p-1 polaris-glass"
+                    className="absolute right-0 top-full mt-1.5 z-40 w-[228px] rounded-xl border p-1 polaris-glass"
                     style={{
                       borderColor: 'var(--polaris-glass-border)'
                     }}
@@ -998,27 +998,36 @@ export default function AppsHub() {
                             triggerHaptic('selection');
                             setCatalogSort(opt.id);
                           }}
-                          className="w-full px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-between gap-2 text-left whitespace-nowrap transition-colors"
+                          className="w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-left transition-colors"
                           style={
                             active
                               ? {
                                   backgroundColor: 'var(--polaris-nav-active-bg)',
-                                  color: 'var(--polaris-text)',
-                                  fontWeight: 600
+                                  color: 'var(--polaris-text)'
                                 }
-                              : { color: 'var(--polaris-muted)' }
+                              : { color: 'var(--polaris-text)' }
                           }
                         >
                           <span className="min-w-0 flex flex-col gap-0.5">
-                            <span>{opt.label}</span>
                             <span
-                              className="text-[11px] leading-tight truncate"
-                              style={{ color: 'var(--polaris-muted)', fontWeight: 400, opacity: 0.8 }}
+                              className={`text-[13px] leading-tight whitespace-nowrap ${
+                                active ? 'font-semibold' : 'font-medium'
+                              }`}
+                              style={{
+                                color: active ? 'var(--polaris-text)' : 'var(--polaris-text)',
+                                opacity: active ? 1 : 0.88
+                              }}
+                            >
+                              {opt.label}
+                            </span>
+                            <span
+                              className="text-[11px] leading-tight font-normal truncate"
+                              style={{ color: 'var(--polaris-muted)', opacity: 0.72 }}
                             >
                               {opt.hint}
                             </span>
                           </span>
-                          {active && <Check size={12} className="shrink-0" style={{ color: 'var(--polaris-gold)' }} />}
+                          {active && <Check size={13} className="shrink-0" style={{ color: 'var(--polaris-gold)' }} />}
                         </button>
                       );
                     })}

@@ -141,7 +141,13 @@ function getStaleWarningLabel(iso?: string, locale: ResolvedLocale = 'zh-CN'): s
 const COLLAPSED_NOTES_MAX_PX = 320;
 const COLLAPSED_NOTES_THRESHOLD_PX = COLLAPSED_NOTES_MAX_PX + 20;
 
-export function CollapsibleReleaseNotes({ text }: { text: string }) {
+export function CollapsibleReleaseNotes({
+  text,
+  headerTitle
+}: {
+  text: string;
+  headerTitle?: string;
+}) {
   const { t } = useLocale();
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [notesExpanded, setNotesExpanded] = useState(false);
@@ -180,7 +186,7 @@ export function CollapsibleReleaseNotes({ text }: { text: string }) {
             : undefined
         }
       >
-        <ReleaseNotesView text={text} />
+        <ReleaseNotesView text={text} headerTitle={headerTitle} />
       </div>
       {isOverflowing && (
         <div className="flex justify-center pt-0.5">
@@ -913,8 +919,6 @@ function AppCard({
           const hasSplitSigner = Boolean(signerHref && mirroredAction);
           const pillPad = locale === 'en' && hasSplitSigner ? 'px-1.5 py-1' : 'px-2.5 py-1';
           const leftGap = nested || (locale === 'en' && hasSplitSigner) ? 'gap-1' : 'gap-1.5';
-          const shareTargetUrl = copyTargetUrl || resolvedRepoUrl;
-          const localizedSummary = locale === 'en' ? app.summaryEn || app.summary : app.summary;
           return (
             <div className="flex items-center justify-between gap-1.5 flex-nowrap">
               <div className={`flex items-center shrink-0 flex-nowrap ${leftGap}`}>
@@ -959,33 +963,6 @@ function AppCard({
                   >
                     <Copy size={11} strokeWidth={1.75} />
                     <span>{t('card.copy')}</span>
-                  </button>
-                )}
-
-                {shareTargetUrl && (
-                  <button
-                    type="button"
-                    aria-label={t('card.shareAria', { name: app.name })}
-                    title={t('card.shareTitle')}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      triggerHaptic('selection');
-                      const shareDesc = `${app.name}${versionText ? ` ${versionText}` : ''}${
-                        localizedSummary ? ` — ${localizedSummary}` : ''
-                      }`;
-                      void shareContent({
-                        title: app.name,
-                        text: shareDesc,
-                        url: shareTargetUrl
-                      }).then((res) => {
-                        if (res.outcome === 'copied') {
-                          onToast?.(t('card.copiedDirect'));
-                        }
-                      });
-                    }}
-                    className="w-[26px] h-[26px] rounded-full inline-flex items-center justify-center shrink-0 polaris-optical-btn polaris-btn-press"
-                  >
-                    <Share size={11} strokeWidth={1.75} />
                   </button>
                 )}
 
@@ -1194,45 +1171,62 @@ function AppCard({
                   </div>
                 </div>
               )}
-              <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                {t('card.releaseNotes')}
-              </div>
               {notesStatus === 'loading' ? (
-                <div className="space-y-1.5 py-1 animate-pulse">
-                  <div className="h-3 w-4/5 rounded" style={{ backgroundColor: 'var(--polaris-surface)' }} />
-                  <div className="h-3 w-3/5 rounded" style={{ backgroundColor: 'var(--polaris-surface)' }} />
-                </div>
+                <>
+                  <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                    {t('card.releaseNotes')}
+                  </div>
+                  <div className="space-y-1.5 py-1 animate-pulse">
+                    <div className="h-3 w-4/5 rounded" style={{ backgroundColor: 'var(--polaris-surface)' }} />
+                    <div className="h-3 w-3/5 rounded" style={{ backgroundColor: 'var(--polaris-surface)' }} />
+                  </div>
+                </>
               ) : notesStatus === 'error' ? (
-                <div className="flex items-center justify-between gap-2 py-0.5 text-[11px]">
-                  <span style={{ color: 'var(--polaris-muted)' }}>
-                    {notesErrorMsg || t('card.notesLoadFailed')}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setNotesRetryCount((c) => c + 1);
-                    }}
-                    className="shrink-0 px-2.5 py-0.5 rounded-full border font-medium transition-opacity hover:opacity-85"
-                    style={{
-                      backgroundColor: nested ? 'var(--polaris-card)' : 'var(--polaris-surface)',
-                      borderColor: 'var(--polaris-border)',
-                      color: 'var(--polaris-text)'
-                    }}
-                  >
-                    {t('common.retry')}
-                  </button>
-                </div>
+                <>
+                  <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                    {t('card.releaseNotes')}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 py-0.5 text-[11px]">
+                    <span style={{ color: 'var(--polaris-muted)' }}>
+                      {notesErrorMsg || t('card.notesLoadFailed')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setNotesRetryCount((c) => c + 1);
+                      }}
+                      className="shrink-0 px-2.5 py-0.5 rounded-full border font-medium transition-opacity hover:opacity-85"
+                      style={{
+                        backgroundColor: nested ? 'var(--polaris-card)' : 'var(--polaris-surface)',
+                        borderColor: 'var(--polaris-border)',
+                        color: 'var(--polaris-text)'
+                      }}
+                    >
+                      {t('common.retry')}
+                    </button>
+                  </div>
+                </>
               ) : (() => {
                 const cleanedNotes = cleanReleaseNotesText(resolvedNotes);
                 if (notesStatus === 'empty' || !cleanedNotes) {
                   return (
-                    <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                      {t('card.noReleaseNotes')}
-                    </p>
+                    <>
+                      <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                        {t('card.releaseNotes')}
+                      </div>
+                      <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
+                        {t('card.noReleaseNotes')}
+                      </p>
+                    </>
                   );
                 }
-                return <CollapsibleReleaseNotes text={cleanedNotes} />;
+                return (
+                  <CollapsibleReleaseNotes
+                    text={cleanedNotes}
+                    headerTitle={t('card.releaseNotes')}
+                  />
+                );
               })()}
 
               {Array.isArray(app.supportedPlatforms) && app.supportedPlatforms.length >= 2 && (
@@ -1266,7 +1260,7 @@ function AppCard({
                       <span />
                     )}
 
-                    {(safeTelegramUrl || resolvedRepoUrl) && (
+                    {(copyTargetUrl || resolvedRepoUrl || safeTelegramUrl) && (
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                         {safeTelegramUrl && (
                           <a
@@ -1287,6 +1281,37 @@ function AppCard({
                             <Send size={11} />
                             <span>Telegram</span>
                           </a>
+                        )}
+                        {(copyTargetUrl || resolvedRepoUrl) && (
+                          <button
+                            type="button"
+                            aria-label={t('card.shareAria', { name: app.name })}
+                            title={t('card.shareTitle')}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              triggerHaptic('selection');
+                              const shareTargetUrl = resolvedRepoUrl || copyTargetUrl;
+                              const localizedSummary =
+                                locale === 'en' ? app.summaryEn || app.summary : app.summary;
+                              const shareDesc = `${app.name}${versionText ? ` ${versionText}` : ''}${
+                                localizedSummary ? ` — ${localizedSummary}` : ''
+                              }`;
+                              void shareContent({
+                                title: app.name,
+                                text: shareDesc,
+                                url: shareTargetUrl
+                              }).then((res) => {
+                                if (res.outcome === 'copied') {
+                                  onToast?.(t('card.copiedDirect'));
+                                }
+                              });
+                            }}
+                            className="inline-flex items-center gap-1 py-1 text-xs font-medium whitespace-nowrap transition-opacity hover:opacity-80"
+                            style={{ color: 'var(--polaris-muted)' }}
+                          >
+                            <Share size={11} strokeWidth={1.75} />
+                            <span>{t('card.shareTitle')}</span>
+                          </button>
                         )}
                         {resolvedRepoUrl && (
                           <a

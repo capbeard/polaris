@@ -717,51 +717,68 @@ export default function UpdatableAppRow({
                 )}
 
                 <div className="space-y-1.5">
-                  <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                    {t('card.releaseNotes')}
-                  </div>
                   {notesStatus === 'loading' ? (
-                    <div className="space-y-1.5 py-1 animate-pulse">
-                      <div
-                        className="h-3 w-4/5 rounded"
-                        style={{ backgroundColor: 'var(--polaris-card)' }}
-                      />
-                      <div
-                        className="h-3 w-3/5 rounded"
-                        style={{ backgroundColor: 'var(--polaris-card)' }}
-                      />
-                    </div>
+                    <>
+                      <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                        {t('card.releaseNotes')}
+                      </div>
+                      <div className="space-y-1.5 py-1 animate-pulse">
+                        <div
+                          className="h-3 w-4/5 rounded"
+                          style={{ backgroundColor: 'var(--polaris-card)' }}
+                        />
+                        <div
+                          className="h-3 w-3/5 rounded"
+                          style={{ backgroundColor: 'var(--polaris-card)' }}
+                        />
+                      </div>
+                    </>
                   ) : notesStatus === 'error' ? (
-                    <div className="flex items-center justify-between gap-2 py-0.5 text-[11px]">
-                      <span style={{ color: 'var(--polaris-muted)' }}>
-                        {notesErrorMsg || t('card.notesLoadFailed')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setNotesRetryCount((c) => c + 1);
-                        }}
-                        className="shrink-0 px-2.5 py-0.5 rounded-full border font-medium transition-opacity hover:opacity-85"
-                        style={{
-                          backgroundColor: 'var(--polaris-card)',
-                          borderColor: 'var(--polaris-border)',
-                          color: 'var(--polaris-text)'
-                        }}
-                      >
-                        {t('common.retry')}
-                      </button>
-                    </div>
+                    <>
+                      <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                        {t('card.releaseNotes')}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 py-0.5 text-[11px]">
+                        <span style={{ color: 'var(--polaris-muted)' }}>
+                          {notesErrorMsg || t('card.notesLoadFailed')}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setNotesRetryCount((c) => c + 1);
+                          }}
+                          className="shrink-0 px-2.5 py-0.5 rounded-full border font-medium transition-opacity hover:opacity-85"
+                          style={{
+                            backgroundColor: 'var(--polaris-card)',
+                            borderColor: 'var(--polaris-border)',
+                            color: 'var(--polaris-text)'
+                          }}
+                        >
+                          {t('common.retry')}
+                        </button>
+                      </div>
+                    </>
                   ) : (() => {
                     const cleanedNotes = cleanReleaseNotesText(resolvedNotes);
                     if (notesStatus === 'empty' || !cleanedNotes) {
                       return (
-                        <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                          {t('card.noReleaseNotes')}
-                        </p>
+                        <>
+                          <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                            {t('card.releaseNotes')}
+                          </div>
+                          <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
+                            {t('card.noReleaseNotes')}
+                          </p>
+                        </>
                       );
                     }
-                    return <CollapsibleReleaseNotes text={cleanedNotes} />;
+                    return (
+                      <CollapsibleReleaseNotes
+                        text={cleanedNotes}
+                        headerTitle={t('card.releaseNotes')}
+                      />
+                    );
                   })()}
                 </div>
 

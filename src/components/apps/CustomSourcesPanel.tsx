@@ -1230,16 +1230,39 @@ export default function CustomSourcesPanel({
     setDeckDragX(0);
   }, [activeIndex, customSources, selectActiveSource]);
 
+  const getDeckPose = (virtualOffset: number) => {
+    const keyframes: Record<number, { tx: number; ry: number; scale: number; opacity: number }> = {
+      [-2]: { tx: -115, ry: 38, scale: 0.6, opacity: 0 },
+      [-1]: { tx: -86.5, ry: 30, scale: 0.72, opacity: 0.42 },
+      0: { tx: -50, ry: 0, scale: 1, opacity: 1 },
+      1: { tx: 28, ry: -30, scale: 0.72, opacity: 0.42 },
+      2: { tx: 62, ry: -38, scale: 0.6, opacity: 0 }
+    };
+    const clamped = Math.max(-2, Math.min(2, virtualOffset));
+    const lo = Math.floor(clamped);
+    const hi = Math.ceil(clamped);
+    const a = keyframes[lo];
+    const b = keyframes[hi];
+    const frac = clamped - lo;
+    return {
+      tx: a.tx + (b.tx - a.tx) * frac,
+      ry: a.ry + (b.ry - a.ry) * frac,
+      scale: a.scale + (b.scale - a.scale) * frac,
+      opacity: a.opacity + (b.opacity - a.opacity) * frac
+    };
+  };
+
   const renderHeroSourceCard = (
     src: CustomSource,
     index: number,
     isSingle: boolean
   ) => {
     const offset = isSingle ? 0 : index - activeIndex;
-    if (!isSingle && Math.abs(offset) > 1) return null;
+    if (!isSingle && Math.abs(offset) > 2) return null;
+    const dragProgress = isSingle ? 0 : Math.max(-1, Math.min(1, deckDragX / 150));
+    const virtualOffset = isSingle ? 0 : offset + dragProgress;
     const isActive = isSingle || offset === 0;
-    const isPrev = !isSingle && offset === -1;
-    const isNext = !isSingle && offset === 1;
+    const isStaging = !isSingle && Math.abs(offset) >= 2;
     const st = sourceStates[src.id];
     const displayName = st?.sourceName || src.name;
     const eyebrow = getSourceEyebrow(src, st?.apps, locale);
@@ -1285,30 +1308,25 @@ export default function CustomSourcesPanel({
           ? `${t('sources.statusUnreachable')}${shortError ? ` · ${shortError}` : ''}`
           : t('sources.statusPending');
 
-    const dragActiveShift = (deckDragX * 0.45).toFixed(1);
-    const dragSideShift = (deckDragX * 0.16).toFixed(1);
-    const cardStyle: React.CSSProperties | undefined = isSingle
+    const pose = isSingle ? null : getDeckPose(virtualOffset);
+    const deckZIndex = isSingle
       ? undefined
-      : isActive
-        ? {
-            transformOrigin: 'center center',
-            transform: `translate3d(${dragActiveShift}px, 0, 0) scale(1)`,
-            opacity: 1,
-            ...(deckDragX !== 0 ? { transition: 'none' } : {})
-          }
-        : isPrev
-          ? {
-              transformOrigin: 'left center',
-              transform: `translate3d(${dragSideShift}px, -50%, 0) perspective(340px) rotateY(30deg) scale(0.72)`,
-              opacity: 0.42,
-              ...(deckDragX !== 0 ? { transition: 'none' } : {})
-            }
-          : {
-              transformOrigin: 'left center',
-              transform: `translate3d(${dragSideShift}px, -50%, 0) perspective(340px) rotateY(-30deg) scale(0.72)`,
-              opacity: 0.42,
-              ...(deckDragX !== 0 ? { transition: 'none' } : {})
-            };
+      : Math.abs(virtualOffset) < 0.5
+        ? 20
+        : Math.abs(virtualOffset) < 1.5
+          ? 10
+          : 5;
+    const cardStyle: React.CSSProperties | undefined = isSingle || !pose
+      ? undefined
+      : {
+          transformOrigin: 'center center',
+          transform: `translate3d(${pose.tx.toFixed(2)}%, 0, 0) perspective(420px) rotateY(${pose.ry.toFixed(2)}deg) scale(${pose.scale.toFixed(3)})`,
+          opacity: Number(pose.opacity.toFixed(3)),
+          zIndex: deckZIndex,
+          pointerEvents: isStaging ? 'none' : 'auto',
+          willChange: 'transform, opacity',
+          ...(deckDragX !== 0 ? { transition: 'none' } : {})
+        };
 
     return (
       <div
@@ -1317,22 +1335,17 @@ export default function CustomSourcesPanel({
           slideRefs.current[src.id] = el;
         }}
         data-active={isActive ? 'true' : 'false'}
+        aria-hidden={isStaging || undefined}
         onClick={() => {
           if (Date.now() < deckDragRef.current.suppressClickUntil) return;
-          if (!isSingle && !isActive) {
+          if (!isSingle && !isActive && !isStaging) {
             selectActiveSource(src.id, { scrollCarousel: true });
           }
         }}
         className={`polaris-source-hero-card px-3.5 py-3 select-none ${
           isSingle
             ? 'w-full'
-            : isActive
-              ? 'relative z-20 mx-auto w-[69%] sm:w-[66%] lg:w-[58%]'
-              : isPrev
-                ? 'absolute top-1/2 left-0 z-10 w-[69%] sm:w-[66%] lg:w-[58%] cursor-pointer'
-                : isNext
-                  ? 'absolute top-1/2 left-[79%] sm:left-[78%] lg:left-[75%] z-10 w-[69%] sm:w-[66%] lg:w-[58%] cursor-pointer'
-                  : 'hidden'
+            : `absolute top-1.5 left-1/2 w-[69%] sm:w-[66%] lg:w-[58%] ${isActive ? '' : 'cursor-pointer'}`
         }`}
         style={cardStyle}
       >
@@ -1459,6 +1472,21 @@ export default function CustomSourcesPanel({
               onPointerCancel={handleDeckPointerEnd}
               className="relative w-full overflow-x-clip pt-1.5 pb-4 -mb-2.5 select-none touch-pan-y"
             >
+              {/* 不可见占位卡：撑住轮播容器自然高度，使所有真实卡片共享 absolute left-1/2 纯 GPU 补间轨道 */}
+              <div
+                aria-hidden="true"
+                className="invisible pointer-events-none mx-auto w-[69%] sm:w-[66%] lg:w-[58%] px-3.5 py-3 border"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 shrink-0" />
+                  <div className="flex-1 space-y-0.5">
+                    <div className="text-[10px] leading-none">A</div>
+                    <div className="text-[15px] leading-snug">A</div>
+                    <div className="text-[11px] leading-tight">A</div>
+                  </div>
+                </div>
+                <div className="mt-2.5 pt-2 border-t text-[11px] leading-none">A</div>
+              </div>
               {customSources.map((src, idx) => renderHeroSourceCard(src, idx, false))}
             </div>
           )}
