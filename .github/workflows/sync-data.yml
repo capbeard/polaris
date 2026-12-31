@@ -12,6 +12,9 @@ jobs:
   sync:
     if: github.event_name == 'workflow_dispatch' || vars.ENABLE_PIPELINE == 'true'
     runs-on: ubuntu-latest
+    concurrency:
+      group: sync-data-pipeline
+      cancel-in-progress: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -38,4 +41,12 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/data scripts/pipeline/stars-history.json
           git commit -m "chore(pipeline): sync iOS app catalog"
-          git push
+          for i in 1 2 3; do
+            if git push; then
+              exit 0
+            fi
+            echo "Push rejected (attempt $i), rebasing onto origin/main..."
+            git pull --rebase origin main || exit 1
+          done
+          echo "Failed to push after 3 attempts."
+          exit 1
