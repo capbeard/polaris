@@ -52,11 +52,11 @@ AGPL-3.0 open source · No account · Data stays on your device · No ads, no tr
 
 | | Web app (PWA) | iOS client (IPA) |
 |---|---|---|
-| Getting started | Open [polarishub.app](https://polarishub.app/) and go; "Add to Home Screen" in Safari for a near-native feel | Download the unsigned IPA from GitHub Releases and install it with your usual signer |
-| Fetching sources | Subject to browser CORS limits; a few sources may fail to load | Native networking with no CORS limits, including LAN / Tailscale `http://` sources |
-| Release-note translation | Not available | On-device translation via Apple's Translation framework, works offline |
-| Installed-signer detection | Not available | Detects signers already installed on your device and recommends them first |
-| Sharing & shortcuts | Browser share sheet | Native share-menu source import and home-screen shortcuts |
+| Access | Open [polarishub.app](https://polarishub.app/) and go; "Add to Home Screen" in Safari for a near-native feel | Download the unsigned IPA from GitHub Releases and install it with your usual signer |
+| Sources | Subject to browser CORS limits; a few sources may fail to load | Native networking with no CORS limits, including LAN / Tailscale `http://` sources |
+| Translation | Not available | On-device translation via Apple's Translation framework, works offline |
+| Signers | Not available | Detects signers already installed on your device and recommends them first |
+| Sharing | Browser share sheet | Native share-menu source import and home-screen shortcuts |
 | Reminders | Not available | Local update reminders plus a 6-day free-signing re-sign reminder |
 
 Start with the web app to discover apps and track updates; install the client when you need LAN sources, translation, or re-sign reminders. Favorites move between the two via JSON export or Gist sync.
@@ -97,6 +97,8 @@ Non-goals: no signing service or certificate sales; no hosting of IPAs or pirate
 - **Zero backend, zero tracking**: a purely static front end with no accounts, no cloud database, and no server proxy; source fetching and version checks happen directly from your device.
 - **Your data is yours**: favorites, sources, and preferences live only on your device and can be exported as JSON for backup or migration at any time.
 - **Objective presentation**: the UI shows public facts only — source type, version, release time, and maintenance status — and makes no safety guarantee for third-party apps or external sources.
+- **No affiliation**: Polaris is not affiliated with or endorsed by Apple, GitHub, or any third-party signer or source project mentioned in this document; all names and trademarks belong to their respective owners.
+- **Provided as-is**: this software is provided as-is under AGPL-3.0-only; you assume the risks of sideloading and subscribing to external sources, along with any local compliance responsibility. If any project author would like their app removed from the index, please contact us via GitHub Issues and we will act promptly.
 
 ## Local Development & Build
 
@@ -111,6 +113,12 @@ npm run pipeline:sync # sync open-source catalog data
 ```
 
 The unsigned iOS IPA is built automatically by `.github/workflows/build-ipa.yml` on `macos-15` and published to GitHub Releases (on `ipa-v*` tags or manual dispatch).
+
+## Acknowledgments
+
+- The pioneers and maintainers of the AltSource open specification and the open-source sideloading ecosystem;
+- Every open-source app author who keeps publishing official releases on GitHub;
+- Upstream open-source frameworks such as Astro and Capacitor.
 
 ---
 
