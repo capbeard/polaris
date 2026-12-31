@@ -23,11 +23,7 @@ AGPL-3.0 open source · No account · Data stays on your device · No ads, no tr
 ## Preview
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/preview.webp" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/preview-light.webp" />
-    <img src="docs/assets/preview.webp" alt="Polaris iOS Preview" width="820" />
-  </picture>
+  <img src="docs/assets/preview-en.webp" alt="Polaris iOS Preview" width="820" />
 </p>
 
 ## Why Polaris?
