@@ -1,5 +1,43 @@
 # STATE — Polaris 当前状态
 
+## 唯一真相源总控看板（Single Source of Truth）
+> 维护规则：仅由 Muse 单点更新；总控、运营、agy、Muse 所有会话均以本节为唯一准绳。
+
+### 1. 当前基线（截至 2026-12-31）
+- 代码基线：`main @ ffa8755`（版本号 `0.8.0`，未打 tag，已封箱）
+  - 已落地：纯 iOS 聚焦（安卓模块与管线已下线）、GitHub 跨端搜索精确命中 `.ipa`（`9872267`）、设置页底部静态署名 + `去 GitHub 点 Star · 反馈问题`（`95bba51`）、双语 README 与 `suggest_app.yml` 同步（`5d122ac`）、桌面端 Chrome 全站毛玻璃修复（`ffa8755`）
+- 线上域名：`https://polarishub.app` 已上线；旧域名 `polaris.finn199502.workers.dev` 保留 2–4 周迁移提示条（元旦不切 301）
+- 已执行不可逆外部动作（**严禁重复**）：
+  - Reddit `r/sideloaded` Modmail 已于 `2026-12-31` 由 `u/Party-Expression-251` 发送，等版主回复
+  - HelloGitHub `#5627` 已提交自荐
+
+### 2. 今天仅剩（2026-12-31）
+- [ ] 真机最终回归 `v0.8.0`（测搜 `itv` 置顶 `.ipa`、系统语言跟随、归档微标、设置页无安卓切换且底部 Star/反馈外链正常）
+
+### 3. 近期排期（Next）
+- **2027-01-01 元旦正式发版（09:30 +07:00）**
+  - [ ] 触发 `sync-data.yml` → 打 `ipa-v0.8.0` 正式包 → 同步 `altstore-source.json`（升 `0.8.0`）与 `capbeard/ipa-source` → 更新 `docs/STATE.md`
+  - [ ] `@polaris_ipa` 发元旦公告（提醒点 Star + 老 PWA 换域前先备份）并转发 `@polaris_ipa_chat`
+  - [ ] 发 Linux.do 首发帖（200–400 字、4 要素、`polarishub.app` + GitHub + 预览图、自然求 Star、不提 Telegram）
+- **2027-01-02 — 01-08 节后承接**
+  - [ ] 获 Reddit 版主同意后，周二至周四 20:00–22:00（越南时间）发 `r/sideloaded` `[Release]` 帖（严禁 `t.me`，勿重发 Modmail）
+  - [ ] 吸收首波反馈，必要时发 `v0.8.1` 热修，随后发 V2EX `/go/share` 接力
+  - [ ] 2–4 周后再将旧域名切 301
+
+### 4. 未来版本池与否决红线（Backlog & Non-Goals）
+- **`v0.9.0` 排队池（元旦后按前 10 天真实反馈排序）**：
+  - 收藏一键导出标准 AltSource JSON + 可选新建**独立 Secret Gist** 生成个人订阅直链（**严禁复用现有云端同步 Gist**）
+  - 外部源自动关联 GitHub 星标与停更/归档微标（纯前端静态匹配）
+  - 应用详情补包体、开源协议与预览信息（零后端）
+- **远期（`v1.0.0` / Star 200–500+）**：开放静态目录说明完善、关于页底克制赞助入口、Show HN / Product Hunt
+- **明确否决（Non-Goals，禁止回流）**：不做 iOS 桌面小组件（占免费 Apple ID 名额 + App Group 易碎）、不做快捷指令、不做安卓端、不做账号/服务端代理/签名服务/盗版托管
+
+### 5. 数据快照（2026-12-31）
+- 7 日 Cloudflare Analytics：833 Visits / 1.83k PV（iOS 66.15%、Desktop 20.28%、Android 5.52%）
+- 累计下载：1,924 ｜ GitHub Star：49（下载/星标比约 39:1）｜ iOS 收录：176 款
+
+---
+
 更新：2026-12-31（Muse · **Polaris v0.8.0 待发**：中英双语跟随系统、6 大场景专题、更新说明端侧翻译、已归档/超 1 年未更新微标、60px 液态玻璃底栏；安卓模块与数据管线已完整下线，纯 iOS 定位；正式版定于 2027-01-01 打 tag，当前最新 Release 仍为 v0.7.2，分支 `main`）
 
 - 仓库地址：https://github.com/capbeard/polaris
