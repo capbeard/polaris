@@ -126,6 +126,7 @@ export const zhCN = {
   'card.rising': '近期蹿升',
   'card.updatable': '可更新',
   'card.prerelease': '测试版',
+  'card.archived': '已归档',
   'card.staleOverYear': '超 1 年未更新',
   'card.fromSource': '来自 {name}',
   'card.newVersionBanner': '有新版本 {from} → {to}',

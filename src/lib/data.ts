@@ -38,6 +38,7 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
   slogan: '开源应用与侧载雷达',
   curatorName: 'capbeard',
   appVersion: APP_VERSION,
+  siteUrl: 'https://polarishub.app',
   repoUrl: 'https://github.com/capbeard/polaris',
   telegramChannelUrl: 'https://t.me/polaris_ipa',
   telegramFeedbackUrl: '',
@@ -535,6 +536,7 @@ async function fetchPlatformApps(
         category: classifyAppCategory(name, summary, item.category),
         featured: Boolean(item.featured),
         isOfficial,
+        ...(item.archived === true ? { archived: true } : {}),
         stars:
           typeof item.stars === 'number' && Number.isFinite(item.stars) ? item.stars : undefined,
         downloads:
@@ -628,6 +630,32 @@ export async function fetchCollectionsConfig(bypassCache = false): Promise<Colle
   } catch {
     return DEFAULT_COLLECTIONS_CONFIG;
   }
+}
+
+/**
+ * Resolve objective maintenance status badge for an app card's metadata row:
+ * - GitHub archived repositories take priority with a neutral gray "已归档 / Archived" badge
+ * - Otherwise, when `showStaleWarning` is enabled and the release is older than 1 year,
+ *   returns the "超 1 年未更新 / Inactive >1y" label.
+ */
+export function getAppMaintenanceBadge(
+  app: Pick<AppEntry, 'archived'>,
+  releaseDateSource?: string,
+  showStaleWarning = false,
+  locale: ResolvedLocale = 'zh-CN',
+  nowMs: number = Date.now()
+): { kind: 'archived' | 'stale'; label: string } | null {
+  if (app.archived === true) {
+    return { kind: 'archived', label: t('card.archived', undefined, locale) };
+  }
+  if (!showStaleWarning || !releaseDateSource) return null;
+  const ms = Date.parse(releaseDateSource);
+  if (!Number.isFinite(ms)) return null;
+  const days = (nowMs - ms) / (24 * 60 * 60 * 1000);
+  if (days > 365) {
+    return { kind: 'stale', label: t('card.staleOverYear', undefined, locale) };
+  }
+  return null;
 }
 
 /** Resolve localized one-line summary (`summaryEn` in English with fallback to `summary`). */

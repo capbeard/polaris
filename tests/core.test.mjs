@@ -123,7 +123,8 @@ const {
   computeReleasesDownloads,
   dedupeCatalogByOrigin,
   extractSupportedPlatformsFromAssets,
-  pickBestReleaseAsset
+  pickBestReleaseAsset,
+  writeCatalogWithSplitNotes
 } = await import('../scripts/pipeline/lib.mjs');
 const {
   buildCustomSourceAppMap,
@@ -154,7 +155,12 @@ const {
   parseCustomSourcePayload
 } = await import('@/lib/altsource');
 const { classifyAppCategory } = await import('@/lib/classify');
-const { sanitizeTelegramUrl } = await import('@/lib/url');
+const {
+  LEGACY_WEB_HOST,
+  PRIMARY_WEB_ORIGIN,
+  sanitizeTelegramUrl,
+  shouldShowLegacyDomainBanner
+} = await import('@/lib/url');
 const {
   computeDownloadsNorm,
   computeFreshnessNorm,
@@ -168,6 +174,7 @@ const {
   fetchAndroidApps,
   fetchIosApps,
   fetchJsonWithTimeout,
+  getAppMaintenanceBadge,
   getLocalizedCollectionText,
   getLocalizedSummary,
   orderCollectionsForLocale,
@@ -178,6 +185,7 @@ const {
 const {
   LOCALE_CHANGE_EVENT,
   LOCALE_MESSAGES,
+  getStoredLanguagePref,
   resolveLocale,
   t
 } = await import('@/lib/i18n');
@@ -3384,5 +3392,137 @@ describe('23. v0.8.0 封板补丁：同源去重、AltStore 首款应用图标�
       assert.ok(LOCALE_MESSAGES['zh-CN'][`apps.sort.${k}Hint`]);
       assert.ok(LOCALE_MESSAGES.en[`apps.sort.${k}Hint`]);
     }
+  });
+});
+
+describe('24. v0.8.0 发版收口：默认跟随系统语言、已归档微标透传与旧域迁移判断', () => {
+  it('新用户无本地偏好时默认 language=auto（zh* -> zh-CN，其余 -> en），老用户偏好不受影响', () => {
+    memLocal.clear();
+    assert.equal(getDefaultPrefs().language, 'auto');
+    assert.equal(getPrefs().language, 'auto');
+    assert.equal(getStoredLanguagePref(), 'auto');
+    assert.equal(resolveLocale('auto', 'zh-CN'), 'zh-CN');
+    assert.equal(resolveLocale('auto', 'zh-Hant-TW'), 'zh-CN');
+    assert.equal(resolveLocale('auto', 'en-US'), 'en');
+    assert.equal(resolveLocale('auto', 'ja-JP'), 'en');
+
+    savePrefs({ language: 'zh-CN' });
+    assert.equal(getPrefs().language, 'zh-CN');
+    assert.equal(getStoredLanguagePref(), 'zh-CN');
+    assert.equal(resolveLocale(getStoredLanguagePref(), 'en-US'), 'zh-CN');
+
+    savePrefs({ language: 'en' });
+    assert.equal(getPrefs().language, 'en');
+    assert.equal(resolveLocale(getStoredLanguagePref(), 'zh-CN'), 'en');
+  });
+
+  it('archived 字段仅 true 时透传并在卡片状态微标中优先于超 1 年未更新', async () => {
+    // 1. 索引构建器仅保留 archived: true，不写入 archived: false
+    const tmpDir = fs.mkdtempSync(path.join(ROOT_DIR, '.tmp-archived-test-'));
+    try {
+      const fullPath = path.join(tmpDir, 'ios.json');
+      await writeCatalogWithSplitNotes(fullPath, {
+        version: 3,
+        updatedAt: '2026-12-31T00:00:00.000Z',
+        items: [
+          { canonicalId: 'ios:a', name: 'ArchivedApp', archived: true, releaseNotes: 'notes' },
+          { canonicalId: 'ios:b', name: 'ActiveApp', archived: false }
+        ]
+      });
+      const indexJson = JSON.parse(fs.readFileSync(path.join(tmpDir, 'ios-index.json'), 'utf8'));
+      assert.equal(indexJson.items[0].archived, true);
+      assert.equal('archived' in indexJson.items[1], false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+
+    // 2. fetchIosApps 仅在 item.archived === true 时透传
+    clearDataMemoryCache();
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          version: 3,
+          updatedAt: '2026-12-31T00:00:00.000Z',
+          items: [
+            {
+              canonicalId: 'ios:com.demo.archived',
+              platform: 'ios',
+              name: 'DemoArchived',
+              summary: 'Demo',
+              category: 'tool',
+              featured: false,
+              archived: true,
+              channels: []
+            },
+            {
+              canonicalId: 'ios:com.demo.active',
+              platform: 'ios',
+              name: 'DemoActive',
+              summary: 'Demo',
+              category: 'tool',
+              featured: false,
+              archived: false,
+              channels: []
+            }
+          ]
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    try {
+      const res = await fetchIosApps(true);
+      assert.equal(res.items[0].archived, true);
+      assert.equal(res.items[1].archived, undefined);
+    } finally {
+      globalThis.fetch = prevFetch;
+      clearDataMemoryCache();
+    }
+
+    // 3. 卡片状态微标优先展示「已归档 / Archived」，其次保留「超 1 年未更新 / Inactive >1y」
+    const nowMs = Date.parse('2026-12-31T00:00:00Z');
+    const oldDate = '2024-01-01T00:00:00Z';
+    assert.deepEqual(
+      getAppMaintenanceBadge({ archived: true }, oldDate, true, 'zh-CN', nowMs),
+      { kind: 'archived', label: '已归档' }
+    );
+    assert.deepEqual(
+      getAppMaintenanceBadge({ archived: true }, oldDate, false, 'en', nowMs),
+      { kind: 'archived', label: 'Archived' }
+    );
+    assert.deepEqual(
+      getAppMaintenanceBadge({ archived: undefined }, oldDate, true, 'zh-CN', nowMs),
+      { kind: 'stale', label: '超 1 年未更新' }
+    );
+    assert.deepEqual(
+      getAppMaintenanceBadge({ archived: undefined }, oldDate, true, 'en', nowMs),
+      { kind: 'stale', label: 'Inactive >1y' }
+    );
+    assert.equal(
+      getAppMaintenanceBadge({ archived: undefined }, '2026-12-01T00:00:00Z', true, 'zh-CN', nowMs),
+      null
+    );
+  });
+
+  it('旧域迁移横幅仅在非原生壳访问 polaris.finn199502.workers.dev 时触发，新域名与配置已切换至 polarishub.app', () => {
+    assert.equal(PRIMARY_WEB_ORIGIN, 'https://polarishub.app');
+    assert.equal(LEGACY_WEB_HOST, 'polaris.finn199502.workers.dev');
+    assert.equal(shouldShowLegacyDomainBanner('polaris.finn199502.workers.dev', false), true);
+    assert.equal(shouldShowLegacyDomainBanner('POLARIS.FINN199502.WORKERS.DEV', false), true);
+    assert.equal(shouldShowLegacyDomainBanner('polaris.finn199502.workers.dev', true), false);
+    assert.equal(shouldShowLegacyDomainBanner('polarishub.app', false), false);
+    assert.equal(shouldShowLegacyDomainBanner('polarishub.app', true), false);
+    assert.equal(shouldShowLegacyDomainBanner('localhost', false), false);
+
+    const astroCfg = fs.readFileSync(path.join(ROOT_DIR, 'astro.config.mjs'), 'utf8');
+    assert.ok(astroCfg.includes('https://polarishub.app'));
+    assert.equal(astroCfg.includes('polaris.finn199502.workers.dev'), false);
+
+    const siteJson = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, 'public/data/config/site.json'), 'utf8')
+    );
+    assert.equal(siteJson.siteUrl, 'https://polarishub.app');
+
+    const fundingYml = fs.readFileSync(path.join(ROOT_DIR, '.github/FUNDING.yml'), 'utf8');
+    assert.equal(fundingYml.trim(), 'github: [capbeard]');
   });
 });

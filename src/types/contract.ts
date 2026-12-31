@@ -47,6 +47,7 @@ export interface SiteConfig {
   slogan: string;
   curatorName: string;
   appVersion: string;
+  siteUrl?: string;
   repoUrl: string;
   telegramChannelUrl?: string;
   telegramFeedbackUrl?: string;
@@ -98,6 +99,7 @@ export interface AppEntry {
   category: AppCategory;
   featured: boolean;
   isOfficial?: boolean;
+  archived?: boolean;
   stars?: number;
   downloads?: number;
   starsDelta7d?: number;

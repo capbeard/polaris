@@ -15,7 +15,11 @@ import {
   ShieldCheck,
   Star
 } from 'lucide-react';
-import { deriveGitHubRepoUrl, fetchReleaseNotesWithStatus } from '@/lib/data';
+import {
+  deriveGitHubRepoUrl,
+  fetchReleaseNotesWithStatus,
+  getAppMaintenanceBadge
+} from '@/lib/data';
 import {
   cleanReleaseNotesText,
   extractGitHubReleaseTag,
@@ -57,7 +61,7 @@ import {
   toggleFavoriteTrackingPaused
 } from '@/lib/storage';
 import { formatGitHubStars, getAvatarInitial } from '@/lib/format';
-import { getCategoryLabel, t as translateGlobal, useLocale } from '@/lib/i18n';
+import { getCategoryLabel, useLocale } from '@/lib/i18n';
 import { formatRelativeTime } from '@/lib/time';
 import {
   isGitHubAvatarUrl,
@@ -127,15 +131,6 @@ export function extractFileNameFromUrl(url: string, fallbackName: string, ext: s
   }
   const clean = fallbackName.replace(/[\\/:*?"<>|\s]+/g, '_').trim() || 'app';
   return clean.toLowerCase().endsWith(ext) ? clean : `${clean}${ext}`;
-}
-
-function getStaleWarningLabel(iso?: string, locale: ResolvedLocale = 'zh-CN'): string | null {
-  if (!iso) return null;
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return null;
-  const days = (Date.now() - ms) / (24 * 60 * 60 * 1000);
-  if (days > 365) return translateGlobal('card.staleOverYear', undefined, locale);
-  return null;
 }
 
 const COLLAPSED_NOTES_MAX_PX = 320;
@@ -526,9 +521,14 @@ function AppCard({
   const sizeText = formatCompactSize(primary?.sizeBytes);
 
   const releaseDateSource = app.versionDate || app.updatedAt || primary?.releasedAt;
-  const staleWarning = showDownloadedBanner ? getStaleWarningLabel(releaseDateSource, locale) : null;
+  const maintenanceBadge = getAppMaintenanceBadge(
+    app,
+    releaseDateSource,
+    showDownloadedBanner,
+    locale
+  );
   const timeSource = releaseDateSource || primary?.lastCheckedAt;
-  const dateRight = staleWarning || formatShortDate(timeSource, locale);
+  const dateRight = maintenanceBadge?.label || formatShortDate(timeSource, locale);
   const starsText = formatGitHubStars(app.stars);
   const historyRepoKey =
     app.platform === 'ios' || app.platform === 'android'
@@ -860,8 +860,8 @@ function AppCard({
         })();
         const afterVerParts = [sizeText, minOsLabel].filter(Boolean);
         const coreParts = [...beforeVerParts, versionText, ...afterVerParts].filter(Boolean);
-        const dateText = !staleWarning ? dateRight : '';
-        if (coreParts.length === 0 && !dateText && !staleWarning) return null;
+        const dateText = !maintenanceBadge ? dateRight : '';
+        if (coreParts.length === 0 && !dateText && !maintenanceBadge) return null;
         return (
           <div
             className="flex items-center justify-between gap-2 min-w-0 text-[12px] leading-snug polaris-num"
@@ -897,14 +897,25 @@ function AppCard({
                 {dateText}
               </span>
             )}
-            {staleWarning && (
+            {maintenanceBadge?.kind === 'archived' ? (
+              <span
+                className="ml-auto shrink-0 whitespace-nowrap px-1.5 py-[1px] rounded text-[10px] font-medium leading-tight border"
+                style={{
+                  backgroundColor: 'var(--polaris-surface)',
+                  borderColor: 'var(--polaris-border)',
+                  color: 'var(--polaris-muted)'
+                }}
+              >
+                {maintenanceBadge.label}
+              </span>
+            ) : maintenanceBadge?.kind === 'stale' ? (
               <span
                 className="ml-auto shrink-0 whitespace-nowrap text-right text-[11px]"
                 style={{ color: 'var(--polaris-muted)' }}
               >
-                {staleWarning}
+                {maintenanceBadge.label}
               </span>
-            )}
+            ) : null}
           </div>
         );
       })()}

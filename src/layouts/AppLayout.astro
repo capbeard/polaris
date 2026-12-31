@@ -18,7 +18,7 @@ const {
   ogImage = '/icons/icon-512.png?v=22'
 } = Astro.props;
 
-const siteBase = Astro.site || new URL('https://polaris.finn199502.workers.dev');
+const siteBase = Astro.site || new URL('https://polarishub.app');
 const absoluteOgImage = new URL(ogImage, siteBase).toString();
 const canonicalUrl = new URL(Astro.url.pathname, siteBase).toString();
 
@@ -167,6 +167,49 @@ const navItems = [
 
       <!-- 主内容区域（直达内容，保留顶部安全区与底部导航间距） -->
       <main class="flex-1 px-4 pt-[calc(env(safe-area-inset-top))] pb-[calc(7rem+env(safe-area-inset-bottom))]">
+        <!-- 旧域名迁移提醒条（仅非原生壳访问 polaris.finn199502.workers.dev 时展示，新域名与原生 iOS App 内完全不渲染） -->
+        <div
+          id="polaris-legacy-domain-banner"
+          role="region"
+          aria-label="域名迁移提醒"
+          class="hidden mt-2 mb-2 rounded-xl border px-3 py-2.5 text-[11px] flex-col gap-2"
+          style="background-color: var(--polaris-gold-soft); border-color: var(--polaris-gold-border); color: var(--polaris-text);"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <span id="polaris-legacy-domain-text" class="leading-relaxed">
+              新域名已切换至 polarishub.app，请先前往「设置」通过 Gist 或 JSON 备份收藏与软件源
+            </span>
+            <button
+              id="polaris-legacy-domain-close"
+              type="button"
+              aria-label="关闭"
+              class="shrink-0 w-5 h-5 rounded-full inline-flex items-center justify-center text-xs leading-none"
+              style="color: var(--polaris-muted);"
+            >
+              ×
+            </button>
+          </div>
+          <div class="flex items-center gap-2">
+            <a
+              id="polaris-legacy-domain-backup"
+              href="/settings"
+              class="px-2.5 py-1 rounded-full border font-medium"
+              style="background-color: var(--polaris-card); border-color: var(--polaris-gold-border); color: var(--polaris-gold);"
+            >
+              去备份
+            </a>
+            <a
+              id="polaris-legacy-domain-open"
+              href="https://polarishub.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="px-2.5 py-1 rounded-full font-semibold"
+              style="background-color: var(--polaris-primary-bg); color: var(--polaris-primary-fg);"
+            >
+              前往新域名
+            </a>
+          </div>
+        </div>
         <!-- 离线/缓存兜底轻提示条（在线态完全隐藏、零占位偏移） -->
         <div
           id="polaris-offline-banner"
@@ -284,12 +327,7 @@ const navItems = [
                   {item.id === 'favorites' && (
                     <>
                       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                          d="M6.6 3.2h10.8a2.4 2.4 0 0 1 2.4 2.4v14.8c0 .98-1.08 1.56-1.92 1.02L12 17.64l-5.88 3.78c-.84.54-1.92-.04-1.92-1.02V5.6a2.4 2.4 0 0 1 2.4-2.4Zm5.4 3.7c-.28 1.72-.88 2.32-2.6 2.6 1.72.28 2.32.88 2.6 2.6.28-1.72.88-2.32 2.6-2.6-1.72-.28-2.32-.88-2.6-2.6Z"
-                          fill="currentColor"
-                          fill-rule="evenodd"
-                          clip-rule="evenodd"
-                        />
+                        <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M6.32 2.577a49.255 49.255 0 0 1 11.36 0c1.497.174 2.57 1.46 2.57 2.93V21a.75.75 0 0 1-1.085.67L12 18.089l-7.165 3.583A.75.75 0 0 1 3.75 21V5.507c0-1.47 1.073-2.756 2.57-2.93Z" />
                       </svg>
                       <span
                         id="polaris-fav-badge"
@@ -301,12 +339,7 @@ const navItems = [
                   {item.id === 'settings' && (
                     <>
                       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                          d="M10.42 2.32a1.7 1.7 0 0 1 3.16 0l.46 1.24c.16.44.58.74 1.05.76l1.31.05a1.7 1.7 0 0 1 1.58 2.24l-.41 1.26c-.14.44-.01.93.34 1.24l.99.86a1.7 1.7 0 0 1-.52 2.88l-1.22.52a1.2 1.2 0 0 0-.72 1.1l.02 1.32a1.7 1.7 0 0 1-2.22 1.63l-1.26-.39a1.2 1.2 0 0 0-1.24.35l-.85 1a1.7 1.7 0 0 1-2.89-.5l-.53-1.21a1.2 1.2 0 0 0-1.11-.72l-1.32.03a1.7 1.7 0 0 1-1.64-2.21l.39-1.26a1.2 1.2 0 0 0-.35-1.24l-1-.84a1.7 1.7 0 0 1 .5-2.89l1.21-.53a1.2 1.2 0 0 0 .72-1.11l-.03-1.32a1.7 1.7 0 0 1 2.21-1.64l1.26.39c.45.14.94 0 1.24-.35l.84-1Zm1.58 6.48a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Z"
-                          fill="currentColor"
-                          fill-rule="evenodd"
-                          clip-rule="evenodd"
-                        />
+                        <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 0 0-.986.57c-.166.115-.334.126-.45.083L6.3 5.508a1.875 1.875 0 0 0-2.282.819l-.922 1.597a1.875 1.875 0 0 0 .432 2.385l.84.692c.095.078.17.229.154.43a7.598 7.598 0 0 0 0 1.139c.015.2-.059.352-.153.43l-.841.692a1.875 1.875 0 0 0-.432 2.385l.922 1.597a1.875 1.875 0 0 0 2.282.818l1.019-.382c.115-.043.283-.031.45.082.312.214.641.405.985.57.182.088.277.228.297.35l.178 1.071c.151.904.933 1.567 1.85 1.567h1.844c.916 0 1.699-.663 1.85-1.567l.178-1.072c.02-.12.114-.26.297-.349.344-.165.673-.356.985-.57.167-.114.335-.125.45-.082l1.02.382a1.875 1.875 0 0 0 2.28-.819l.923-1.597a1.875 1.875 0 0 0-.432-2.385l-.84-.692c-.095-.078-.17-.229-.154-.43a7.614 7.614 0 0 0 0-1.139c-.016-.2.059-.352.153-.43l.84-.692c.708-.582.891-1.59.433-2.385l-.922-1.597a1.875 1.875 0 0 0-2.282-.818l1.02.382c-.114.043-.282.031-.449-.083a7.49 7.49 0 0 0-.985-.57c-.183-.087-.277-.227-.297-.348l-.179-1.072a1.875 1.875 0 0 0-1.85-1.567h-1.843ZM12 15.75a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5Z" />
                       </svg>
                     <span
                       id="polaris-settings-badge"
@@ -490,6 +523,22 @@ const navItems = [
             }
             var offRefresh = document.getElementById('polaris-offline-banner-refresh');
             if (offRefresh) offRefresh.textContent = isEn ? 'Refresh' : '刷新';
+            var legacyBanner = document.getElementById('polaris-legacy-domain-banner');
+            var legacyText = document.getElementById('polaris-legacy-domain-text');
+            var legacyBackup = document.getElementById('polaris-legacy-domain-backup');
+            var legacyOpen = document.getElementById('polaris-legacy-domain-open');
+            var legacyClose = document.getElementById('polaris-legacy-domain-close');
+            if (legacyBanner) {
+              legacyBanner.setAttribute('aria-label', isEn ? 'Domain migration notice' : '域名迁移提醒');
+            }
+            if (legacyText) {
+              legacyText.textContent = isEn
+                ? 'Polaris has moved to polarishub.app. Please back up your favorites & sources via Gist or JSON in Settings first.'
+                : '新域名已切换至 polarishub.app，请先前往「设置」通过 Gist 或 JSON 备份收藏与软件源';
+            }
+            if (legacyBackup) legacyBackup.textContent = isEn ? 'Backup' : '去备份';
+            if (legacyOpen) legacyOpen.textContent = isEn ? 'Open polarishub.app' : '前往新域名';
+            if (legacyClose) legacyClose.setAttribute('aria-label', isEn ? 'Dismiss' : '关闭');
             var schemaText = document.getElementById('polaris-schema-banner-text');
             if (schemaText && !schemaText.getAttribute('data-custom-msg')) {
               schemaText.textContent = isEn
@@ -584,6 +633,34 @@ const navItems = [
             typeof window.Capacitor.isNativePlatform === 'function' &&
             window.Capacitor.isNativePlatform()
         );
+
+        // 旧域迁移保护横幅：仅非原生壳访问 polaris.finn199502.workers.dev 时展示
+        (function initLegacyDomainBanner() {
+          try {
+            var legacyBanner = document.getElementById('polaris-legacy-domain-banner');
+            if (!legacyBanner) return;
+            var host = String(window.location.hostname || '').trim().toLowerCase();
+            if (isNativeShell || host !== 'polaris.finn199502.workers.dev') {
+              legacyBanner.remove();
+              return;
+            }
+            if (sessionStorage.getItem('polaris:legacy-domain-dismissed') === '1') {
+              return;
+            }
+            legacyBanner.classList.remove('hidden');
+            legacyBanner.classList.add('flex');
+            var closeBtn = document.getElementById('polaris-legacy-domain-close');
+            if (closeBtn) {
+              closeBtn.addEventListener('click', function () {
+                legacyBanner.classList.add('hidden');
+                legacyBanner.classList.remove('flex');
+                try {
+                  sessionStorage.setItem('polaris:legacy-domain-dismissed', '1');
+                } catch (err) {}
+              });
+            }
+          } catch (e) {}
+        })();
 
         function syncSettingsUpdateBadge() {
           try {

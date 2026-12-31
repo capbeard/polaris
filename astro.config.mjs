@@ -9,7 +9,7 @@ const resolvedAppVersion = String(process.env.POLARIS_APP_VERSION || pkg.version
   .replace(/^v/i, '');
 
 export default defineConfig({
-  site: process.env.PUBLIC_SITE_URL || 'https://polaris.finn199502.workers.dev',
+  site: process.env.PUBLIC_SITE_URL || 'https://polarishub.app',
   output: 'static',
   integrations: [react()],
   vite: {

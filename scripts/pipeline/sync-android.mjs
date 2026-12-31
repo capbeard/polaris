@@ -175,6 +175,7 @@ async function main() {
         : typeof prev.downloads === 'number' && Number.isFinite(prev.downloads) && prev.downloads >= 0
           ? Math.round(prev.downloads)
           : undefined;
+    const archived = ghRepo ? ghRepo.archived === true : prev.archived === true;
     const supportedPlatforms =
       Array.isArray(rel?.supportedPlatforms) && rel.supportedPlatforms.length > 0
         ? rel.supportedPlatforms
@@ -196,6 +197,7 @@ async function main() {
       category: classifyAppCategoryNode(cleanName, cleanSummary, spec.category),
       featured: Boolean(spec.featured),
       isOfficial: true,
+      ...(archived ? { archived: true } : {}),
       ...(typeof stars === 'number' ? { stars } : {}),
       ...(typeof downloads === 'number' ? { downloads } : {}),
       ...(supportedPlatforms ? { supportedPlatforms } : {}),

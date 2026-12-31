@@ -128,6 +128,7 @@ export const en: Record<MessageKey, string> = {
   'card.rising': 'Trending up',
   'card.updatable': 'Update',
   'card.prerelease': 'Pre',
+  'card.archived': 'Archived',
   'card.staleOverYear': 'Inactive >1y',
   'card.fromSource': 'From {name}',
   'card.newVersionBanner': 'Update {from} → {to}',

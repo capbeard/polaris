@@ -51,14 +51,15 @@ export async function writeCatalogWithSplitNotes(fullJsonPath, payload) {
   const notes = {};
   const slimItems = items.map((item) => {
     if (!item || typeof item !== 'object') return item;
-    const { releaseNotes, ...rest } = item;
-    const rawId = String(rest.canonicalId || rest.id || '').trim();
+    const { releaseNotes, archived, ...rest } = item;
+    const baseItem = archived === true ? { ...rest, archived: true } : rest;
+    const rawId = String(baseItem.canonicalId || baseItem.id || '').trim();
     const normalizedId = rawId && !rawId.includes(':') ? `${base}:${rawId}` : rawId;
     if (typeof releaseNotes === 'string' && releaseNotes.trim()) {
       if (normalizedId) notes[normalizedId] = releaseNotes.trim();
-      return { ...rest, hasReleaseNotes: true };
+      return { ...baseItem, hasReleaseNotes: true };
     }
-    return rest;
+    return baseItem;
   });
   const indexPath = path.join(dir, `${base}-index.json`);
   const notesPath = path.join(dir, `${base}-notes.json`);
@@ -240,7 +241,8 @@ export async function fetchGitHubBatchRepos(ownerRepos, chunkSize = 8) {
           stars: typeof item.stargazers_count === 'number' ? item.stargazers_count : undefined,
           pushedAt: typeof item.pushed_at === 'string' ? item.pushed_at : undefined,
           htmlUrl: typeof item.html_url === 'string' ? item.html_url : `https://github.com/${item.full_name}`,
-          description: stripEmoji(String(item.description || ''))
+          description: stripEmoji(String(item.description || '')),
+          archived: item.archived === true
         });
       }
     }
@@ -259,7 +261,8 @@ export async function fetchGitHubBatchRepos(ownerRepos, chunkSize = 8) {
           stars: repoData.stargazers_count,
           pushedAt: typeof repoData.pushed_at === 'string' ? repoData.pushed_at : undefined,
           htmlUrl: typeof repoData.html_url === 'string' ? repoData.html_url : `https://github.com/${r}`,
-          description: stripEmoji(String(repoData.description || ''))
+          description: stripEmoji(String(repoData.description || '')),
+          archived: repoData.archived === true
         };
         map.set(r.toLowerCase(), info);
         if (typeof repoData.full_name === 'string' && repoData.full_name) {
@@ -495,6 +498,7 @@ export async function fetchGitHubMetrics(ownerRepo, wantedExt = '', currentPacka
   return {
     htmlUrl: `https://github.com/${ownerRepo}`,
     stars,
+    ...(repo.archived === true ? { archived: true } : {}),
     updatedAt,
     publishedAt,
     releaseNotes,

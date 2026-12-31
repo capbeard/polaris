@@ -441,6 +441,15 @@ async function main() {
     const repo = it._resolvedRepo;
     const { _resolvedRepo, githubOwnerRepo, ...rest } = it;
     const gh = repo ? ghMap.get(repo.toLowerCase()) : null;
+    if (gh) {
+      if (gh.archived === true) {
+        rest.archived = true;
+      } else {
+        delete rest.archived;
+      }
+    } else if (rest.archived !== true) {
+      delete rest.archived;
+    }
     if (gh && typeof gh.stars === 'number' && gh.stars > 0) {
       rest.stars = gh.stars;
     } else if (typeof rest.stars !== 'number' || rest.stars <= 0) {

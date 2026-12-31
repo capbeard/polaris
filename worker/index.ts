@@ -16,7 +16,7 @@ export default {
       const legacyHost = (env.LEGACY_REDIRECT_HOST || 'newworld.finn199502.workers.dev')
         .trim()
         .toLowerCase();
-      const targetBase = (env.REDIRECT_TO_URL || 'https://polaris.finn199502.workers.dev')
+      const targetBase = (env.REDIRECT_TO_URL || 'https://polarishub.app')
         .trim()
         .replace(/\/+$/, '');
 

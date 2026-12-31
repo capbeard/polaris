@@ -128,3 +128,12 @@ export function sanitizeAvatarSrc(raw?: string): string | undefined {
   }
   return isSafeSourceUrl(trimmed) ? trimmed : undefined;
 }
+
+export const PRIMARY_WEB_ORIGIN = 'https://polarishub.app';
+export const LEGACY_WEB_HOST = 'polaris.finn199502.workers.dev';
+
+/** Show the legacy-domain migration banner only on the old workers.dev web host outside the native shell. */
+export function shouldShowLegacyDomainBanner(hostname: string, isNative: boolean): boolean {
+  if (isNative) return false;
+  return String(hostname || '').trim().toLowerCase() === LEGACY_WEB_HOST;
+}
