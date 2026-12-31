@@ -330,7 +330,7 @@
       "canonicalId": "com.capbeard.ipasource.provenance-emu-provenance",
       "name": "Provenance",
       "bundleId": "com.capbeard.ipasource.provenance-emu-provenance",
-      "iconUrl": "https://raw.githubusercontent.com/Provenance-Emu/Provenance/develop/PVUI/Sources/PVUIBase/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon512x512.png",
+      "iconUrl": "https://raw.githubusercontent.com/Provenance-Emu/Provenance/develop/Provenance/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon512x512.png",
       "summary": "在 iPhone 上玩老游戏机的模拟器",
       "category": "game",
       "featured": true,

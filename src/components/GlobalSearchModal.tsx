@@ -26,6 +26,7 @@ import {
   fetchGitHubRepoRelease,
   getAppEntityDedupKey,
   getGitHubHitAuxBadge,
+  isGitHubHitFolded,
   githubHitToAppEntry,
   pickBestLocalRepoIcon,
   searchGitHubRepos,
@@ -395,7 +396,8 @@ export default function GlobalSearchModal() {
                   releasePublishedAt: rel.publishedAt || item.releasePublishedAt,
                   releaseNotes: rel.releaseNotes || item.releaseNotes,
                   latestVersion: rel.latestVersion || item.latestVersion,
-                  assetKind: rel.matched ? 'ipa' : item.assetKind
+                  assetKind: rel.matched ? 'ipa' : item.assetKind,
+                  isLowRelevance: rel.matched ? false : true
                 };
               })
             };
@@ -1176,8 +1178,8 @@ export default function GlobalSearchModal() {
                     )}
 
                     {!ghState.loading && ghState.items.length > 0 && (() => {
-                      const primaryHits = ghState.items.filter((i) => !i.isLowRelevance);
-                      const lowRelHits = ghState.items.filter((i) => i.isLowRelevance);
+                      const primaryHits = ghState.items.filter((i) => !isGitHubHitFolded(i, 'ios'));
+                      const lowRelHits = ghState.items.filter((i) => isGitHubHitFolded(i, 'ios'));
                       const hasMixedGhPlatforms =
                         ghState.items.some((i) => i.hasIpa || i.assetKind === 'ipa') &&
                         ghState.items.some((i) => i.hasApk || i.assetKind === 'apk');

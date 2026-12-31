@@ -636,7 +636,7 @@ export function getAppMaintenanceBadge(
     return { kind: 'archived', label: t('card.archived', undefined, locale) };
   }
   if (!showStaleWarning || !releaseDateSource) return null;
-  const ms = Date.parse(releaseDateSource);
+  const ms = Date.parse(releaseDateSource.trim());
   if (!Number.isFinite(ms)) return null;
   const days = (nowMs - ms) / (24 * 60 * 60 * 1000);
   if (days > 365) {

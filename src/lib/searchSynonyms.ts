@@ -241,6 +241,26 @@ export function expandQuerySynonyms(rawQuery: string): ExpandedSearchQuery {
   return { query, synonyms: Array.from(synSet) };
 }
 
+function directFieldMatchesQuery(rawField: string, q: string): boolean {
+  if (!rawField) return false;
+  const lower = rawField.toLowerCase();
+  if (!/^[a-z0-9]{1,3}$/.test(q)) {
+    return lower.includes(q);
+  }
+  let idx = lower.indexOf(q);
+  while (idx !== -1) {
+    const before = idx > 0 ? lower[idx - 1] : '';
+    const isWordStart = !before || !isAsciiWordChar(before);
+    const isCamelStart =
+      idx > 0 && /[a-z]/.test(rawField[idx - 1]) && /[A-Z]/.test(rawField[idx]);
+    if (isWordStart || isCamelStart) {
+      return true;
+    }
+    idx = lower.indexOf(q, idx + 1);
+  }
+  return false;
+}
+
 /**
  * Score how well a local app entry matches an expanded search query.
  * - Returns 0 when unmatched.
@@ -256,18 +276,24 @@ export function scoreLocalAppMatch(
   const q = expanded.query;
   if (!q) return 0;
 
-  const name = (fields.name || '').toLowerCase();
-  const author = (fields.author || '').toLowerCase();
-  const bundleId = (fields.bundleId || '').toLowerCase();
-  const summary = (fields.summary || '').toLowerCase();
-  const extra = (fields.extra || '').toLowerCase();
+  const rawName = fields.name || '';
+  const rawAuthor = fields.author || '';
+  const rawBundleId = fields.bundleId || '';
+  const rawSummary = fields.summary || '';
+  const rawExtra = fields.extra || '';
+
+  const name = rawName.toLowerCase();
+  const author = rawAuthor.toLowerCase();
+  const bundleId = rawBundleId.toLowerCase();
+  const summary = rawSummary.toLowerCase();
+  const extra = rawExtra.toLowerCase();
 
   // Direct hits (always >= 300)
   if (name === q) return 1000;
   if (name.startsWith(q)) return 800;
-  if (name.includes(q)) return 600;
-  if (author.includes(q) || bundleId.includes(q)) return 450;
-  if (summary.includes(q) || extra.includes(q)) return 300;
+  if (directFieldMatchesQuery(rawName, q)) return 600;
+  if (directFieldMatchesQuery(rawAuthor, q) || directFieldMatchesQuery(rawBundleId, q)) return 450;
+  if (directFieldMatchesQuery(rawSummary, q) || directFieldMatchesQuery(rawExtra, q)) return 300;
 
   // Synonym-expanded hits (strictly <= 120)
   if (expanded.synonyms.length > 0) {

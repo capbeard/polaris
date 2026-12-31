@@ -272,6 +272,16 @@ export function dedupeLocalSearchGroups<TFav, TCat, TCustom>(
   return { favorites, catalog, customSources };
 }
 
+/** Return true when a GitHub search hit should be folded into the bottom non-package section. */
+export function isGitHubHitFolded(
+  hit: Pick<GitHubRepoHit, 'isLowRelevance' | 'inspected' | 'hasIpa' | 'hasApk'>,
+  mode: GitHubSearchMode = 'ios'
+): boolean {
+  if (hit.isLowRelevance) return true;
+  if (!hit.inspected) return false;
+  return mode === 'android' ? hit.hasApk === false : hit.hasIpa === false;
+}
+
 /** Return restrained gray status label for cross-platform or non-package GitHub search hits. */
 export function getGitHubHitAuxBadge(
   hit: Pick<GitHubRepoHit, 'assetKind' | 'hasIpa' | 'hasApk' | 'inspected' | 'isLowRelevance'>,
@@ -644,11 +654,8 @@ async function inspectGitHubHits(
     if (chk.matched) {
       target.assetKind = ext;
       target.isLowRelevance = false;
-    } else if (
-      (mode === 'ios' && chk.hasApk && !chk.hasIpa) ||
-      (mode === 'android' && chk.hasIpa && !chk.hasApk)
-    ) {
-      // Cross-platform-only package (e.g. Android .apk without .ipa under iOS mode): fold to bottom
+    } else {
+      // Completed release probe without a matching package (APK-only, desktop-only, or no assets): fold to bottom
       target.isLowRelevance = true;
     }
   });

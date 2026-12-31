@@ -145,6 +145,7 @@ const {
   fetchGitHubRepoRelease,
   getAppEntityDedupKey,
   getGitHubHitAuxBadge,
+  isGitHubHitFolded,
   isNoiseRepo,
   pickBestLocalRepoIcon,
   searchGitHubAltSources,
@@ -3704,5 +3705,169 @@ describe('24. v0.8.0 发版收口：默认跟随系统语言、已归档微标�
     const swSrc = fs.readFileSync(path.join(ROOT_DIR, 'public/sw.js'), 'utf8');
     assert.equal(swSrc.includes('android-index.json'), false);
     assert.ok(swSrc.includes("CACHE_NAME = 'polaris-cache-v4'"));
+  });
+
+  it('P0：eso (2022-03-04) 与 archived 仓库在开源库与全局搜索卡片中均正确输出中英文维护状态微标', () => {
+    const nowMs = Date.parse('2026-12-31T00:00:00Z');
+    // 1. 兼容 YYYY-MM-DD 与完整 ISO 字符串
+    assert.deepEqual(
+      getAppMaintenanceBadge({ archived: undefined }, '2022-03-04', true, 'zh-CN', nowMs),
+      { kind: 'stale', label: '超 1 年未更新' }
+    );
+    assert.deepEqual(
+      getAppMaintenanceBadge({ archived: undefined }, '2022-03-04T11:39:33Z', true, 'en', nowMs),
+      { kind: 'stale', label: 'Inactive >1y' }
+    );
+    // 2. archived 优先级高于超 1 年未更新
+    assert.deepEqual(
+      getAppMaintenanceBadge({ archived: true }, '2022-03-04', true, 'zh-CN', nowMs),
+      { kind: 'archived', label: '已归档' }
+    );
+    assert.deepEqual(
+      getAppMaintenanceBadge({ archived: true }, '2022-03-04', true, 'en', nowMs),
+      { kind: 'archived', label: 'Archived' }
+    );
+    // 3. 验证 ios-index.json 中 eso 保留发布日期，且 AppCard 不再以 showDownloadedBanner 门控停更微标
+    const indexData = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, 'public/data/apps/ios-index.json'), 'utf8')
+    );
+    const eso = indexData.items.find((x) => x.name === 'eso');
+    assert.ok(eso);
+    assert.equal(eso.versionDate, '2022-03-04T11:39:33Z');
+    const cardSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/apps/AppCard.tsx'), 'utf8');
+    assert.match(cardSrc, /getAppMaintenanceBadge\(\s*app,\s*releaseDateSource,\s*true,\s*locale\s*\)/);
+  });
+
+  it('P1：本地 3 字母短词防跨词误命中（itv 命中 iTV / MyITV，不误命中 GitVault）', () => {
+    const qItv = expandQuerySynonyms('itv');
+    assert.equal(
+      scoreLocalAppMatch(
+        { name: 'GitVault', author: 'example', bundleId: 'com.example.gitvault', summary: 'GitVault client' },
+        qItv
+      ),
+      0
+    );
+    assert.equal(scoreLocalAppMatch({ name: 'iTV' }, qItv), 1000);
+    assert.equal(scoreLocalAppMatch({ name: 'iTV Pro' }, qItv), 800);
+    assert.equal(scoreLocalAppMatch({ name: 'My iTV' }, qItv), 600);
+    assert.equal(scoreLocalAppMatch({ name: 'MyITV' }, qItv), 600);
+    assert.equal(scoreLocalAppMatch({ name: 'Player', bundleId: 'com.itv.player' }, qItv), 450);
+  });
+
+  it('P1：GitHub 直搜探测确认无 .ipa 的桌面端/无资产仓库（hakuneko/kcc 等）统一折叠到底部非安装包区', async () => {
+    assert.equal(
+      isGitHubHitFolded({ isLowRelevance: false, inspected: true, hasIpa: false, hasApk: false }, 'ios'),
+      true
+    );
+    assert.equal(
+      isGitHubHitFolded({ isLowRelevance: false, inspected: true, hasIpa: true, hasApk: false }, 'ios'),
+      false
+    );
+    assert.equal(
+      isGitHubHitFolded({ isLowRelevance: false, inspected: false, hasIpa: false, hasApk: false }, 'ios'),
+      false
+    );
+
+    const prevFetch = globalThis.fetch;
+    window.localStorage.removeItem('polaris:gh-search-cache:v6');
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('/search/repositories')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            items: [
+              {
+                id: 901,
+                full_name: 'manga-download/hakuneko',
+                name: 'hakuneko',
+                description: 'Manga & Anime Downloader for Linux, Windows & macOS',
+                html_url: 'https://github.com/manga-download/hakuneko',
+                stargazers_count: 5200,
+                updated_at: '2026-12-01T00:00:00Z',
+                topics: ['manga']
+              },
+              {
+                id: 902,
+                full_name: 'ciromattia/kcc',
+                name: 'kcc',
+                description: 'Kindle Comic Converter',
+                html_url: 'https://github.com/ciromattia/kcc',
+                stargazers_count: 3400,
+                updated_at: '2026-12-01T00:00:00Z',
+                topics: ['manga']
+              },
+              {
+                id: 903,
+                full_name: 'Aidoku/Aidoku',
+                name: 'Aidoku',
+                description: 'Free and open source manga reader for iOS',
+                html_url: 'https://github.com/Aidoku/Aidoku',
+                stargazers_count: 2800,
+                updated_at: '2026-12-01T00:00:00Z',
+                topics: ['ios', 'manga']
+              }
+            ]
+          })
+        };
+      }
+      if (url.includes('/repos/manga-download/hakuneko/releases/latest')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            tag_name: 'v6.1.7',
+            html_url: 'https://github.com/manga-download/hakuneko/releases/tag/v6.1.7',
+            assets: [{ name: 'hakuneko-desktop.exe', browser_download_url: 'https://example.com/hakuneko.exe', size: 1000 }]
+          })
+        };
+      }
+      if (url.includes('/repos/ciromattia/kcc/releases/latest')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            tag_name: 'v7.0.0',
+            html_url: 'https://github.com/ciromattia/kcc/releases/tag/v7.0.0',
+            assets: [{ name: 'kcc-macos.dmg', browser_download_url: 'https://example.com/kcc.dmg', size: 1000 }]
+          })
+        };
+      }
+      if (url.includes('/repos/Aidoku/Aidoku/releases/latest')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            tag_name: 'v0.6.10',
+            html_url: 'https://github.com/Aidoku/Aidoku/releases/tag/v0.6.10',
+            assets: [{ name: 'Aidoku.ipa', browser_download_url: 'https://example.com/Aidoku.ipa', size: 5000 }]
+          })
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    try {
+      const res = await searchGitHubRepos('漫画', 'ios');
+      assert.equal(res.ok, true);
+      if (res.ok) {
+        const aidoku = res.items.find((x) => x.fullName === 'Aidoku/Aidoku');
+        const hakuneko = res.items.find((x) => x.fullName === 'manga-download/hakuneko');
+        const kcc = res.items.find((x) => x.fullName === 'ciromattia/kcc');
+        assert.ok(aidoku && hakuneko && kcc);
+        assert.equal(aidoku.isLowRelevance, false);
+        assert.equal(isGitHubHitFolded(aidoku, 'ios'), false);
+        assert.equal(hakuneko.isLowRelevance, true);
+        assert.equal(isGitHubHitFolded(hakuneko, 'ios'), true);
+        assert.equal(getGitHubHitAuxBadge(hakuneko, 'ios', 'zh-CN'), '非安装包');
+        assert.equal(kcc.isLowRelevance, true);
+        assert.equal(isGitHubHitFolded(kcc, 'ios'), true);
+        assert.equal(getGitHubHitAuxBadge(kcc, 'ios', 'en'), 'No package');
+      }
+    } finally {
+      globalThis.fetch = prevFetch;
+      window.localStorage.removeItem('polaris:gh-search-cache:v6');
+    }
   });
 });

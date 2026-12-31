@@ -511,7 +511,7 @@ function AppCard({
   const maintenanceBadge = getAppMaintenanceBadge(
     app,
     releaseDateSource,
-    showDownloadedBanner,
+    true,
     locale
   );
   const timeSource = releaseDateSource || primary?.lastCheckedAt;
