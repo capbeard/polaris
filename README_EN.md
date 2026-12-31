@@ -86,7 +86,7 @@ Please follow AGPL-3.0-only when reusing it: keep attribution and a link back to
 
 ## Roadmap & Non-Goals
 
-Near-term: one-tap export of favorites as a standard AltSource JSON; GitHub Issue forms for app and topic submissions; iOS Shortcuts exploration (one-tap Share Sheet bookmarking & scheduled update checks); continued open static catalog data.
+Near-term: one-tap export of favorites as a standard AltSource JSON; GitHub Issue forms for app and topic submissions; continued open static catalog data.
 
 Non-goals: no signing service or certificate sales; no hosting of IPAs or pirated/cracked software; no accounts, ads, or commercial tracking.
 
