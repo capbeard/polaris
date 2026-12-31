@@ -1095,22 +1095,37 @@ export default function SettingsPanel() {
         </button>
       </section>
 
-      {/* 底部静态品牌落款与开发者署名（单行，版本号统一收敛至上方「检查更新」行） */}
+      {/* 底部静态品牌落款与开发者署名（版本号统一收敛至上方「检查更新」行） */}
       <div
-        className="pt-2 pb-1 text-center text-[11px] flex items-center justify-center gap-1.5"
+        className="pt-2 pb-1 text-center text-[11px] space-y-1.5"
         style={{ color: 'var(--polaris-muted)' }}
       >
-        <span className="select-none">Polaris</span>
-        <span aria-hidden="true" className="opacity-50 select-none">·</span>
-        <a
-          href="https://github.com/capbeard"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="no-underline transition-opacity opacity-80 hover:opacity-100"
-          style={{ color: 'var(--polaris-muted)' }}
-        >
-          by capbeard
-        </a>
+        <div className="flex items-center justify-center gap-1.5 select-none">
+          <span>Polaris</span>
+          <span aria-hidden="true" className="opacity-50">·</span>
+          <span>by capbeard</span>
+        </div>
+        <div className="flex items-center justify-center gap-1.5">
+          <a
+            href="https://github.com/capbeard/polaris"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="no-underline transition-opacity opacity-75 hover:opacity-100"
+            style={{ color: 'var(--polaris-muted)' }}
+          >
+            {t('settings.footerStar')}
+          </a>
+          <span aria-hidden="true" className="opacity-45 select-none">·</span>
+          <a
+            href="https://github.com/capbeard/polaris/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="no-underline transition-opacity opacity-75 hover:opacity-100"
+            style={{ color: 'var(--polaris-muted)' }}
+          >
+            {t('settings.footerIssue')}
+          </a>
+        </div>
       </div>
 
       {/* 二级设置抽屉 */}

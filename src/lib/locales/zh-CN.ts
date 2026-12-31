@@ -364,6 +364,8 @@ export const zhCN = {
 
   // SettingsPanel & Modals
   'settings.title': '设置',
+  'settings.footerStar': '去 GitHub 点 Star',
+  'settings.footerIssue': '反馈问题',
   'settings.defaultSigner': '默认签名工具',
   'settings.defaultSignerToast': '默认签名工具已设为 {name}',
   'settings.customSignerSaved': '已保存自定义安装器：{name}',

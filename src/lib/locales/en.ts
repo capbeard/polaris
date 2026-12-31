@@ -366,6 +366,8 @@ export const en: Record<MessageKey, string> = {
 
   // SettingsPanel & Modals
   'settings.title': 'Settings',
+  'settings.footerStar': 'Star on GitHub',
+  'settings.footerIssue': 'Report Issue',
   'settings.defaultSigner': 'Default Signer',
   'settings.defaultSignerToast': 'Default signer set to {name}',
   'settings.customSignerSaved': 'Custom installer saved: {name}',
