@@ -4,9 +4,56 @@ const STORE_NAME = 'json';
 const DB_VERSION = 1;
 
 export const NETWORK_STATE_EVENT = 'polaris:network-state';
+export const TRANSIENT_RETRY_DELAY_MS = 700;
 let legacyDbDeleted = false;
 
 export type OfflineReason = 'offline' | 'network-error' | 'bundled-snapshot';
+
+/** 判断页面是否处于后台（iOS 切后台时会取消在途请求，不应触发断网误报） */
+export function isDocumentHidden(
+  doc?: Pick<Document, 'hidden' | 'visibilityState'> | null
+): boolean {
+  const target = doc !== undefined ? doc : typeof document !== 'undefined' ? document : null;
+  if (!target) return false;
+  return target.hidden === true || target.visibilityState === 'hidden';
+}
+
+/** 判断错误是否属于前后台切换/刚唤醒/4G 短暂抖动导致的瞬时网络异常（可静默重试 1 次） */
+export function isTransientNetworkError(err: unknown, isOffline?: boolean): boolean {
+  const offline =
+    isOffline !== undefined
+      ? isOffline
+      : typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (offline || !err) return false;
+
+  const name =
+    typeof err === 'object' && 'name' in err && typeof (err as { name?: unknown }).name === 'string'
+      ? (err as { name: string }).name
+      : '';
+  const message =
+    typeof err === 'string'
+      ? err
+      : typeof err === 'object' &&
+          'message' in err &&
+          typeof (err as { message?: unknown }).message === 'string'
+        ? (err as { message: string }).message
+        : '';
+
+  // 服务端明确的 HTTP 状态码错误（如 404/503）不视作瞬时传输抖动
+  if (/\bHTTP\s+\d{3}\b/i.test(message) || /内置快照/.test(message)) {
+    return false;
+  }
+  if (name === 'AbortError' || name === 'TimeoutError') return true;
+  if (err instanceof TypeError) return true;
+  return /(?:abort|cancel|timed?\s*out|timeout|network|load failed|failed to fetch|connection\s*(?:lost|reset|closed|refused|aborted)|socket|econn|etimedout|enotfound|nsurlerror|offline|cannot connect|could not connect|cannot find host)/i.test(
+    message
+  );
+}
+
+export function sleepMs(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 export interface CachedJsonRecord<T = unknown> {
   key: string;
@@ -144,6 +191,7 @@ export function reportOfflineCacheHit(
   cachedAt: string | undefined | null,
   reason: OfflineReason
 ): void {
+  if (isDocumentHidden()) return;
   const nextAt = cachedAt || currentState.cachedAt || null;
   if (
     currentState.isUsingCache &&

@@ -185,6 +185,15 @@ const {
   sortAppsByRadar
 } = await import('@/lib/data');
 const {
+  NETWORK_STATE_EVENT,
+  getOfflineBannerState,
+  isDocumentHidden,
+  isTransientNetworkError,
+  reportNetworkOnline,
+  reportOfflineCacheHit,
+  saveCachedJson
+} = await import('@/lib/native/offlineCache');
+const {
   LOCALE_CHANGE_EVENT,
   LOCALE_MESSAGES,
   getStoredLanguagePref,
@@ -3869,5 +3878,117 @@ describe('24. v0.8.0 发版收口：默认跟随系统语言、已归档微标�
       globalThis.fetch = prevFetch;
       window.localStorage.removeItem('polaris:gh-search-cache:v6');
     }
+  });
+});
+
+describe('离线/网络异常提示条误弹收敛（静默重试、后台抑制与恢复自动隐藏）', () => {
+  beforeEach(() => {
+    clearDataMemoryCache();
+    reportNetworkOnline();
+    delete globalThis.document;
+  });
+
+  it('准确识别瞬时网络抖动/取消错误，排除明确 HTTP 状态码与离线状态', () => {
+    assert.equal(isTransientNetworkError(new DOMException('Aborted', 'AbortError'), false), true);
+    assert.equal(isTransientNetworkError(new TypeError('Load failed'), false), true);
+    assert.equal(
+      isTransientNetworkError(new Error('The network connection was lost. (NSURLErrorDomain -1005)'), false),
+      true
+    );
+    assert.equal(isTransientNetworkError(new Error('The request timed out'), false), true);
+    assert.equal(isTransientNetworkError(new Error('数据请求失败（HTTP 503）'), false), false);
+    assert.equal(isTransientNetworkError(new Error('HTTP 404'), false), false);
+    assert.equal(isTransientNetworkError(new TypeError('Failed to fetch'), true), false);
+
+    assert.equal(isDocumentHidden({ hidden: true, visibilityState: 'hidden' }), true);
+    assert.equal(isDocumentHidden({ hidden: false, visibilityState: 'hidden' }), true);
+    assert.equal(isDocumentHidden({ hidden: false, visibilityState: 'visible' }), false);
+    assert.equal(isDocumentHidden(null), false);
+  });
+
+  it('document.hidden 切后台期间失败不触发警告条，前台失败后拉取成功自动隐藏', async () => {
+    const origFetch = globalThis.fetch;
+    const key = 'apps/test-offline-banner.json';
+    await saveCachedJson(key, { version: 3, updatedAt: '2026-12-31T12:55:00Z', items: [{ id: 1 }] });
+
+    let events = [];
+    const onState = (e) => events.push(e.detail);
+    window.addEventListener(NETWORK_STATE_EVENT, onState);
+
+    try {
+      // 1) 切后台期间请求被系统取消 -> 回退缓存但不弹警告条
+      globalThis.document = { hidden: true, visibilityState: 'hidden' };
+      globalThis.fetch = async () => {
+        throw new DOMException('Cancelled', 'AbortError');
+      };
+      const bgData = await fetchJsonWithTimeout(key, { retryDelayMs: 0 });
+      assert.deepEqual(bgData.items, [{ id: 1 }]);
+      assert.equal(getOfflineBannerState().isUsingCache, false);
+      assert.equal(events.length, 0);
+
+      // 2) 切回前台，首次 AbortError 瞬时失败、静默重试第 2 次成功 -> 不弹警告条
+      globalThis.document = { hidden: false, visibilityState: 'visible' };
+      let attempt = 0;
+      globalThis.fetch = async () => {
+        attempt += 1;
+        if (attempt === 1) {
+          throw new DOMException('Aborted on wake', 'AbortError');
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ version: 3, updatedAt: '2026-12-31T13:00:00Z', items: [{ id: 2 }] })
+        };
+      };
+      const retriedData = await fetchJsonWithTimeout(key, { bypassCache: true, retryDelayMs: 0 });
+      assert.equal(attempt, 2);
+      assert.deepEqual(retriedData.items, [{ id: 2 }]);
+      assert.equal(getOfflineBannerState().isUsingCache, false);
+
+      // 3) 连续 2 次均失败 -> 回退缓存并触发 network-error 提示条，且不锁死短时内存缓存
+      clearDataMemoryCache();
+      let failCount = 0;
+      globalThis.fetch = async () => {
+        failCount += 1;
+        throw new TypeError('Load failed');
+      };
+      const fallbackData = await fetchJsonWithTimeout(key, { retryDelayMs: 0 });
+      assert.equal(failCount, 2);
+      assert.deepEqual(fallbackData.items, [{ id: 2 }]);
+      assert.equal(getOfflineBannerState().isUsingCache, true);
+      assert.equal(getOfflineBannerState().reason, 'network-error');
+
+      // 4) 后续任意一次拉取成功 -> 立即自动隐藏提示条（不因内存缓存卡死）
+      globalThis.fetch = async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ version: 3, updatedAt: '2026-12-31T13:05:00Z', items: [{ id: 3 }] })
+      });
+      const recoveredData = await fetchJsonWithTimeout(key, { retryDelayMs: 0 });
+      assert.deepEqual(recoveredData.items, [{ id: 3 }]);
+      assert.equal(getOfflineBannerState().isUsingCache, false);
+      assert.equal(getOfflineBannerState().reason, null);
+    } finally {
+      window.removeEventListener(NETWORK_STATE_EVENT, onState);
+      globalThis.fetch = origFetch;
+      delete globalThis.document;
+      reportNetworkOnline();
+      clearDataMemoryCache();
+    }
+  });
+
+  it('reportOfflineCacheHit 在后台态直接抑制，前台态正常上报并可被 reportNetworkOnline 清空', () => {
+    globalThis.document = { hidden: true, visibilityState: 'hidden' };
+    reportOfflineCacheHit('2026-12-31T12:55:00Z', 'network-error');
+    assert.equal(getOfflineBannerState().isUsingCache, false);
+
+    globalThis.document = { hidden: false, visibilityState: 'visible' };
+    reportOfflineCacheHit('2026-12-31T12:55:00Z', 'network-error');
+    assert.equal(getOfflineBannerState().isUsingCache, true);
+    assert.equal(getOfflineBannerState().reason, 'network-error');
+
+    reportNetworkOnline();
+    assert.equal(getOfflineBannerState().isUsingCache, false);
+    assert.equal(getOfflineBannerState().cachedAt, null);
   });
 });

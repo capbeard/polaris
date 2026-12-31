@@ -87,7 +87,7 @@ export function initOfflineBanner(): void {
       recoverTimer = null;
     }
     const detail = (e as CustomEvent<OfflineBannerState>).detail || getOfflineBannerState();
-    if (detail.isUsingCache) wasOffline = true;
+    wasOffline = detail.isUsingCache;
     renderBanner(detail);
   };
 
@@ -133,7 +133,7 @@ export function initOfflineBanner(): void {
     }).catch(() => {});
   }
 
-  if (wasOffline) {
+  if (wasOffline || getOfflineBannerState().isUsingCache) {
     renderBanner(getOfflineBannerState());
   }
 }

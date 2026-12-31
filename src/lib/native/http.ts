@@ -1,10 +1,14 @@
 import { CapacitorHttp } from '@capacitor/core';
 import {
+  TRANSIENT_RETRY_DELAY_MS,
   extractDataUpdatedAt,
+  isDocumentHidden,
+  isTransientNetworkError,
   readCachedJson,
   reportNetworkOnline,
   reportOfflineCacheHit,
-  saveCachedJson
+  saveCachedJson,
+  sleepMs
 } from './offlineCache';
 
 const DEFAULT_REMOTE_DATA_BASE = 'https://polarishub.app/data';
@@ -40,16 +44,22 @@ async function fetchBundledJsonFallback<T>(cleanPath: string, timeoutMs: number)
  */
 export async function nativeFetchJson<T>(
   relativePath: string,
-  opts?: { timeoutMs?: number; bypassCache?: boolean }
+  opts?: {
+    timeoutMs?: number;
+    bypassCache?: boolean;
+    retryDelayMs?: number;
+    onCacheFallback?: () => void;
+  }
 ): Promise<T> {
   const timeoutMs = opts?.timeoutMs ?? 8000;
+  const retryDelayMs = opts?.retryDelayMs ?? TRANSIENT_RETRY_DELAY_MS;
   const cleanPath = relativePath.replace(/^\/+/, '');
   const remoteBase = getRemoteDataBaseUrl();
   const url = opts?.bypassCache
     ? `${remoteBase}/${cleanPath}?t=${Date.now()}`
     : `${remoteBase}/${cleanPath}`;
 
-  try {
+  const runAttempt = async (): Promise<T> => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       throw new Error('当前处于离线状态');
     }
@@ -65,23 +75,46 @@ export async function nativeFetchJson<T>(
     if (res.status < 200 || res.status >= 300) {
       throw new Error(`数据请求失败（HTTP ${res.status}）`);
     }
-    const parsed = (typeof res.data === 'string' ? JSON.parse(res.data) : res.data) as T;
+    return (typeof res.data === 'string' ? JSON.parse(res.data) : res.data) as T;
+  };
+
+  try {
+    let parsed: T;
+    try {
+      parsed = await runAttempt();
+    } catch (firstErr) {
+      const canRetry =
+        !isDocumentHidden() &&
+        isTransientNetworkError(firstErr) &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false);
+      if (!canRetry) throw firstErr;
+      await sleepMs(retryDelayMs);
+      if (isDocumentHidden()) throw firstErr;
+      parsed = await runAttempt();
+    }
     void saveCachedJson(cleanPath, parsed);
     reportNetworkOnline();
     return parsed;
   } catch (remoteErr) {
+    const hidden = isDocumentHidden();
     const reason =
       typeof navigator !== 'undefined' && navigator.onLine === false
         ? 'offline'
         : 'network-error';
     const cached = await readCachedJson<T>(cleanPath);
     if (cached) {
-      reportOfflineCacheHit(cached.fetchedAt || cached.dataUpdatedAt, reason);
+      opts?.onCacheFallback?.();
+      if (!hidden) {
+        reportOfflineCacheHit(cached.fetchedAt || cached.dataUpdatedAt, reason);
+      }
       return cached.data;
     }
     try {
       const bundled = await fetchBundledJsonFallback<T>(cleanPath, Math.min(timeoutMs, 4000));
-      reportOfflineCacheHit(extractDataUpdatedAt(bundled), 'bundled-snapshot');
+      opts?.onCacheFallback?.();
+      if (!hidden) {
+        reportOfflineCacheHit(extractDataUpdatedAt(bundled), 'bundled-snapshot');
+      }
       return bundled;
     } catch {
       throw remoteErr instanceof Error ? remoteErr : new Error('数据加载失败');

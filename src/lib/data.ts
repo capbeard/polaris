@@ -13,10 +13,14 @@ import { enforceChannelVersionSafety } from './githubReleases';
 import { t } from './i18n';
 import { nativeFetchJson } from './native/http';
 import {
+  TRANSIENT_RETRY_DELAY_MS,
+  isDocumentHidden,
+  isTransientNetworkError,
   readCachedJson,
   reportNetworkOnline,
   reportOfflineCacheHit,
-  saveCachedJson
+  saveCachedJson,
+  sleepMs
 } from './native/offlineCache';
 import { isNativeApp } from './native/platform';
 import { computeRadarScore, type RadarScoreOptions } from './radar';
@@ -108,9 +112,10 @@ export function clearDataMemoryCache(): void {
 /** Fetch JSON with AbortController timeout, in-flight dedup, and short-lived memory cache. */
 export async function fetchJsonWithTimeout<T>(
   relativePath: string,
-  opts?: { timeoutMs?: number; bypassCache?: boolean }
+  opts?: { timeoutMs?: number; bypassCache?: boolean; retryDelayMs?: number }
 ): Promise<T> {
   const timeoutMs = opts?.timeoutMs ?? 8000;
+  const retryDelayMs = opts?.retryDelayMs ?? TRANSIENT_RETRY_DELAY_MS;
   const cleanPath = relativePath.replace(/^\/+/, '');
   const bypassCache = opts?.bypassCache === true;
 
@@ -130,28 +135,55 @@ export async function fetchJsonWithTimeout<T>(
 
   const task: Promise<T> = (async () => {
     if (isNativeApp()) {
-      const data = await nativeFetchJson<T>(cleanPath, opts);
-      dataMemoryCache.set(cleanPath, { data, expiresAt: Date.now() + MEMORY_CACHE_TTL_MS });
+      let usedFallback = false;
+      const data = await nativeFetchJson<T>(cleanPath, {
+        ...opts,
+        onCacheFallback: () => {
+          usedFallback = true;
+        }
+      });
+      if (!usedFallback) {
+        dataMemoryCache.set(cleanPath, { data, expiresAt: Date.now() + MEMORY_CACHE_TTL_MS });
+      }
       return data;
     }
     const base = `${getDataBaseUrl()}/${cleanPath}`;
     const url = bypassCache ? `${base}?t=${Date.now()}` : base;
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const runWebAttempt = async (): Promise<T> => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          throw new Error(t('data.errOffline'));
+        }
+        const res = await fetch(url, {
+          signal: controller.signal,
+          cache: bypassCache ? 'no-store' : 'default'
+        });
+        if (!res.ok) {
+          throw new Error(t('data.errHttp', { status: res.status }));
+        }
+        return (await res.json()) as T;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
 
     try {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        throw new Error(t('data.errOffline'));
+      let parsed: T;
+      try {
+        parsed = await runWebAttempt();
+      } catch (firstErr) {
+        const canRetry =
+          !isDocumentHidden() &&
+          isTransientNetworkError(firstErr) &&
+          (typeof navigator === 'undefined' || navigator.onLine !== false);
+        if (!canRetry) throw firstErr;
+        await sleepMs(retryDelayMs);
+        if (isDocumentHidden()) throw firstErr;
+        parsed = await runWebAttempt();
       }
-      const res = await fetch(url, {
-        signal: controller.signal,
-        cache: bypassCache ? 'no-store' : 'default'
-      });
-      if (!res.ok) {
-        throw new Error(t('data.errHttp', { status: res.status }));
-      }
-      const parsed = (await res.json()) as T;
       dataMemoryCache.set(cleanPath, {
         data: parsed,
         expiresAt: Date.now() + MEMORY_CACHE_TTL_MS
@@ -160,21 +192,22 @@ export async function fetchJsonWithTimeout<T>(
       reportNetworkOnline();
       return parsed;
     } catch (err) {
+      const hidden = isDocumentHidden();
       const reason =
         typeof navigator !== 'undefined' && navigator.onLine === false
           ? 'offline'
           : 'network-error';
       const cached = await readCachedJson<T>(cleanPath);
       if (cached) {
-        reportOfflineCacheHit(cached.fetchedAt || cached.dataUpdatedAt, reason);
+        if (!hidden) {
+          reportOfflineCacheHit(cached.fetchedAt || cached.dataUpdatedAt, reason);
+        }
         return cached.data;
       }
       if (err instanceof DOMException && err.name === 'AbortError') {
         throw new Error(t('data.errTimeout'));
       }
       throw err instanceof Error ? err : new Error(t('data.errLoadFailed'));
-    } finally {
-      clearTimeout(timer);
     }
   })();
 

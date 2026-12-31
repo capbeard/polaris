@@ -42,9 +42,12 @@ export {
 export { initOfflineBanner } from './offlineBanner';
 export {
   NETWORK_STATE_EVENT,
+  TRANSIENT_RETRY_DELAY_MS,
   extractDataUpdatedAt,
   formatCacheTimestamp,
   getOfflineBannerState,
+  isDocumentHidden,
+  isTransientNetworkError,
   readCachedJson,
   reportNetworkOnline,
   reportOfflineCacheHit,
