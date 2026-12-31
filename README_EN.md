@@ -62,7 +62,7 @@ AGPL-3.0 open source · No account · Data stays on your device · No ads, no tr
 | Translation | Not available | On-device translation via Apple's Translation framework, works offline |
 | Signers | Not available | Detects signers already installed on your device and recommends them first |
 | Sharing | Browser share sheet | Native share-menu source import and home-screen shortcuts |
-| Reminders | Not available | Local update reminders plus a 6-day free-signing re-sign reminder |
+| Reminders | Not available | 6-day free-signing re-sign reminder |
 
 Start with the web app to discover apps and track updates; install the client when you need LAN sources, translation, or re-sign reminders. Favorites move between the two via JSON export or Gist sync.
 
