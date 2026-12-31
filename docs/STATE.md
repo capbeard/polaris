@@ -1,12 +1,12 @@
 # STATE — Polaris 当前状态
 
-更新：2026-12-30（Muse · **Polaris v0.7.2**：软件源三横拖拽排序、「添加软件源」面板精简、设置页合并 GitHub 令牌、本地搜索英文单字母拼写容错、AltStore 直链修复与旧址无感迁移、严格源 404 纯净重试、简介标签前缀净化、原生端 Polaris 自身更新基线对齐，分支 `main`）
+更新：2026-12-31（Muse · **Polaris v0.8.0 待发**：中英双语跟随系统、6 大场景专题、更新说明端侧翻译、已归档/超 1 年未更新微标、60px 液态玻璃底栏；安卓模块与数据管线已完整下线，纯 iOS 定位；正式版定于 2027-01-01 打 tag，当前最新 Release 仍为 v0.7.2，分支 `main`）
 
 - 仓库地址：https://github.com/capbeard/polaris
-- 生产域名：https://polaris.finn199502.workers.dev/（`wrangler.jsonc` 服务名 `polaris`，GitHub 唯一自动构建检查为 `Workers Builds: polaris`）
+- 生产域名：https://polarishub.app/（隔离 Cloudflare 账号 Worker `polaris` 自定义域名，2026-12-31 绑定验证 200；旧域 https://polaris.finn199502.workers.dev/ 保留服务并挂迁移横幅，2–4 周后上 301）
 - 旧域名 301 跳转桩：https://newworld.finn199502.workers.dev/（已断开 Git 自动部署，仅保留为 301 跳转桩：`ENABLE_LEGACY_REDIRECT=true` + `assets.run_worker_first=true`）
-- 个人自定义域名规划：`fnhubx.com` 留待终版定型后绑定，本轮不操作 DNS / Workers 路由。
-- 主分支：`main`（基于 `345e551`）
+- 域名隔离红线：`polarishub.app` 为 Polaris 公开产品域名，子域名不给家庭 NAS 用；私人域名 `fnhubx.com` 永不用于 Polaris 推广，两域名永不交叉。
+- 主分支：`main`
 - **产品形态**：纯净第三方应用目录，三底栏 **应用（`/`）/ 收藏（`/favorites`）/ 设置（`/settings`）**；对外 Slogan 统一为 **「Polaris — 开源应用与侧载雷达」**（英文副标 `Open-source app & sideload radar.`），首页顶栏保持极简 `[北极星图标] Polaris` 不加口号。
 - **历史 Release**：
   - `ipa-v0.1.0`：https://github.com/capbeard/polaris/releases/tag/ipa-v0.1.0
@@ -134,7 +134,7 @@
   6. **严格源 404 纯净重试**：部分软件源强制刷新携带防缓存参数返回错误时，自动回退纯净地址重试一次，提升拉取成功率。
   7. **简介标签前缀净化**：自动去除外部软件源简介开头的搬运分类标签前缀；收藏页合并展示优先保留开源库干净简介。
   8. **原生端 Polaris 自身更新基线对齐**：iOS 收藏页中 Polaris 自身更新追踪基线与真机安装版本严格对齐，与设置页「检查更新」一致。
-- **下一步**：Polaris v0.7.2 已正式发布并同步 `ipa-source` 与独立 AltStore Classic 源；启动 `v0.8.0` 规划；自定义域名 `fnhubx.com` 留待定版后绑定。
+- **下一步**：2027-01-01 正式发布 v0.8.0（打 tag、出包验收、同步 ipa-source 与独立 AltStore Classic 源）；生产域名已定版 polarishub.app，旧域迁移横幅挂 2–4 周后上 301。
 - **低优备忘与明确不做**：
   1. **可选极客扩展（低优）**：视需要评估将 GitHub 搜索收藏项纳入本地通知检查；在「备份与恢复」中提供次级「导出为 AltSource JSON」。
   2. **明确不做**：不做自定义源横滑胶囊长按拖拽排序（iOS 手势冲突高、频次低）；不做面向普通用户的“收藏夹一键生成订阅源”主功能（零后端无公网托管 URL）。
