@@ -357,7 +357,13 @@ export function ImportBackupModal({
               borderColor: 'var(--polaris-border)'
             }}
           >
-            <div className={importFeedback.ok ? 'text-emerald-400' : 'text-red-400'}>
+            <div
+              style={{
+                color: importFeedback.ok
+                  ? 'var(--polaris-health-ok)'
+                  : 'var(--polaris-health-err)'
+              }}
+            >
               {importFeedback.message}
             </div>
             {importFeedback.warnings.map((w, i) => (

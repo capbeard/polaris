@@ -3,7 +3,7 @@ import {
   DATA_DIR,
   fetchWithTimeout,
   readJsonSafe,
-  writeJsonPretty
+  writeCatalogWithSplitNotes
 } from './lib.mjs';
 
 const REQUEST_HEADERS = {
@@ -138,7 +138,7 @@ async function main() {
   if (!dryRun) {
     for (const entry of loaded) {
       if (entry.dirty) {
-        await writeJsonPretty(entry.filePath, entry.doc);
+        await writeCatalogWithSplitNotes(entry.filePath, entry.doc);
       }
     }
   }

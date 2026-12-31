@@ -311,7 +311,7 @@ export default function UpdatableAppRow({
   const isIosIpa =
     app.platform === 'ios' &&
     primary?.action !== 'page' &&
-    Boolean(rawPrimaryUrl && /\.ipa($|\?)/i.test(rawPrimaryUrl));
+    Boolean(rawPrimaryUrl && /\.t?ipa(?:$|\?|#)/i.test(rawPrimaryUrl));
   const isDirectPackage = isIosIpa;
 
   const fallbackPageUrl = rawReleaseUrl || rawPrimaryUrl || resolvedRepoUrl || '';

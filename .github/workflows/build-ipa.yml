@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Semantic version without v prefix (e.g. 0.7.2)
+        description: Semantic version without v prefix (e.g. 0.8.0)
         type: string
-        default: '0.7.2'
+        default: '0.8.0'
         required: false
   push:
     tags:
@@ -39,7 +39,7 @@ jobs:
             TAG_NAME="${GITHUB_REF_NAME}"
             IPA_VERSION="${TAG_NAME#ipa-v}"
           else
-            RAW="${INPUT_VERSION:-0.7.2}"
+            RAW="${INPUT_VERSION:-0.8.0}"
             RAW="${RAW#ipa-v}"
             RAW="${RAW#v}"
             IPA_VERSION="${RAW}"
@@ -226,7 +226,7 @@ jobs:
           - 如提示存在旧的 Embedded 配置或扩展签名冲突，勾选「移除扩展 / 仅签主应用」或删除 \`embedded.mobileprovision\` 后重新签名即可。
 
           ### 4. 版本与合规说明
-          - 最低系统：iOS 16.0 · 文件大小：${SIZE_MB} MB（${SIZE_BYTES} 字节）· 线上免签 PWA：[polaris.finn199502.workers.dev](https://polaris.finn199502.workers.dev/)
+          - 最低系统：iOS 16.0 · 文件大小：${SIZE_MB} MB（${SIZE_BYTES} 字节）· 线上免签 PWA：[polarishub.app](https://polarishub.app/)
           - 本项目仅索引公开开源项目与外链，不托管安装包本体，不提供签名服务或证书销售；详见仓库 [README](https://github.com/capbeard/polaris#readme)。
 
           </details>

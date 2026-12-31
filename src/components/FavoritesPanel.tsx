@@ -72,7 +72,7 @@ function isValidAppCategory(cat?: string): cat is AppCategory {
 
 function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh-CN'): AppEntry {
   const safeUrl = sanitizeSourceUrl(fav.snapshot.url) || '';
-  const isIpa = /\.ipa($|\?)/i.test(safeUrl);
+  const isIpa = /\.t?ipa(?:$|\?|#)/i.test(safeUrl);
   const ghRepoMatch = safeUrl.match(/^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/i);
   const repoUrl = sanitizeHttpsUrl(fav.snapshot.repoUrl) || (ghRepoMatch ? `https://github.com/${ghRepoMatch[1]}/${ghRepoMatch[2]}` : undefined);
   const owner = fav.snapshot.author || ghRepoMatch?.[1];
@@ -84,7 +84,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh
 
   return {
     canonicalId: fav.canonicalId,
-    platform: 'ios',
+    platform: fav.canonicalId.startsWith('android:') ? 'android' : 'ios',
     name: fav.snapshot.title,
     ...(owner ? { author: owner } : {}),
     ...(repoUrl ? { repoUrl } : {}),
@@ -212,7 +212,7 @@ export default function FavoritesPanel() {
       const targets = buildLiveTargets(favList, appCatalog);
       if (force) {
         refreshCatalogs(true);
-        const sources = getCustomSources();
+        const sources = getCustomSources().filter((s) => (s.platform || 'ios') === 'ios');
         if (sources.length > 0) {
           void Promise.all(
             sources.map(async (src) => {

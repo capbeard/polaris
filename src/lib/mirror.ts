@@ -249,6 +249,10 @@ export async function ensureAutoMirrorSpeedtest(
   const curr = getPrefs();
   if (!curr.mirror.enabled) return null;
   if (curr.mirror.customPrefix.trim()) return null;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+  if (typeof document !== 'undefined' && (document.hidden || document.visibilityState === 'hidden')) {
+    return null;
+  }
 
   if (!force) {
     const cached = getCachedMirrorBenchmark();
@@ -282,22 +286,22 @@ export async function ensureAutoMirrorSpeedtest(
             }
           });
         }
+        if (typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined') {
+          try {
+            window.sessionStorage.setItem(
+              MIRROR_BENCH_SESSION_KEY,
+              JSON.stringify({
+                testedAt: report.testedAt,
+                fastestId: report.fastestId,
+                fastestLatencyMs
+              })
+            );
+          } catch {
+            // ignore
+          }
+        }
       } else {
         runtimeFallbackDirect = true;
-      }
-      if (typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined') {
-        try {
-          window.sessionStorage.setItem(
-            MIRROR_BENCH_SESSION_KEY,
-            JSON.stringify({
-              testedAt: report.testedAt,
-              fastestId: report.fastestId,
-              fastestLatencyMs
-            })
-          );
-        } catch {
-          // ignore
-        }
       }
       return report;
     })

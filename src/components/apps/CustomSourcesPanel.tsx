@@ -1649,7 +1649,7 @@ export default function CustomSourcesPanel({
                       role="menuitem"
                       onClick={handleDeleteActiveSource}
                       className="w-full px-2.5 py-2 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-80"
-                      style={{ color: '#ef4444' }}
+                      style={{ color: 'var(--polaris-health-err)' }}
                     >
                       <Trash2 size={13} strokeWidth={1.75} />
                       <span>{t('sources.deleteCurrent')}</span>
@@ -1831,7 +1831,11 @@ export default function CustomSourcesPanel({
             </div>
           )}
 
-          {sourceError && <p className="text-xs text-red-400">{sourceError}</p>}
+          {sourceError && (
+            <p className="text-xs" style={{ color: 'var(--polaris-health-err)' }}>
+              {sourceError}
+            </p>
+          )}
 
           <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
             {t('sources.formatHint')}
@@ -2065,7 +2069,11 @@ export default function CustomSourcesPanel({
                     color: 'var(--polaris-muted)'
                   }}
                 >
-                  <AlertTriangle size={14} className="shrink-0 mt-0.5" style={{ color: '#f87171' }} />
+                  <AlertTriangle
+                    size={14}
+                    className="shrink-0 mt-0.5"
+                    style={{ color: 'var(--polaris-health-err)' }}
+                  />
                   <div className="space-y-1.5 min-w-0">
                     <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
                       {t('sources.previewFailedTitle')}

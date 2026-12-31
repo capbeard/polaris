@@ -174,7 +174,7 @@ function parseAltStoreApps(
 
     if (!downloadUrl) continue;
 
-    const isIpaUrl = /\.ipa(?:$|\?|#)/i.test(downloadUrl);
+    const isIpaUrl = /\.t?ipa(?:$|\?|#)/i.test(downloadUrl);
     const detectedPlatform = 'ios' as const;
 
     const bundleId =
@@ -330,7 +330,7 @@ function parseNewWorldApps(
       if (!url) continue;
       channels.push({
         kind: 'altsource',
-        action: /\.ipa(?:$|\?|#)/i.test(url) ? 'ipa' : 'page',
+        action: /\.t?ipa(?:$|\?|#)/i.test(url) ? 'ipa' : 'page',
         label: typeof c.label === 'string' && c.label ? c.label : sourceLabel,
         url,
         version:

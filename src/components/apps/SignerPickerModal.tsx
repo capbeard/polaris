@@ -275,7 +275,9 @@ export default function SignerPickerModal({
                       style={{
                         backgroundColor: 'var(--polaris-bg)',
                         borderColor:
-                          validation && !validation.valid ? '#f87171' : 'var(--polaris-border)',
+                          validation && !validation.valid
+                            ? 'var(--polaris-health-err)'
+                            : 'var(--polaris-border)',
                         color: 'var(--polaris-text)'
                       }}
                     />
@@ -290,7 +292,11 @@ export default function SignerPickerModal({
                   {validation && (
                     <p
                       className="text-[11px] leading-relaxed"
-                      style={{ color: validation.valid ? 'var(--polaris-gold)' : '#f87171' }}
+                      style={{
+                        color: validation.valid
+                          ? 'var(--polaris-gold)'
+                          : 'var(--polaris-health-err)'
+                      }}
                     >
                       {validation.valid
                         ? t('signer.customValid', {

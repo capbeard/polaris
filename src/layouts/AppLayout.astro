@@ -916,8 +916,10 @@ const navItems = [
                   extractNormalizedRepoKey(fav.canonicalId, fav.snapshot.repoUrl, fav.snapshot.url);
                 if (repoKey) {
                   const liveEntry = liveMap[repoKey];
+                  const isLegacyAndroidFav = fav.canonicalId.startsWith('android:');
                   const hasSamePlatformAsset = Boolean(
-                    liveEntry?.latestVersion && liveEntry.ipaUrl
+                    liveEntry?.latestVersion &&
+                      (isLegacyAndroidFav ? liveEntry.apkUrl : liveEntry.ipaUrl)
                   );
                   if (hasSamePlatformAsset && liveEntry?.latestVersion) {
                     if (!latestVer || compareVersions(latestVer, liveEntry.latestVersion) === 'update') {

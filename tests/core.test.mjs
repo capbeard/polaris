@@ -97,7 +97,10 @@ registerHooks({
 
 const {
   compareVersions,
+  ensureAutoMirrorSpeedtest,
   formatVersionBadge,
+  getCachedMirrorBenchmark,
+  isMirrorRuntimeFallbackDirect,
   isPrereleaseVersion,
   isVersionUpdatePending,
   normalizeVersionTag
@@ -3990,5 +3993,279 @@ describe('离线/网络异常提示条误弹收敛（静默重试、后台抑制
     reportNetworkOnline();
     assert.equal(getOfflineBannerState().isUsingCache, false);
     assert.equal(getOfflineBannerState().cachedAt, null);
+  });
+});
+
+describe('v0.8.0 Batch 1 审计修复回归测试', () => {
+  beforeEach(() => {
+    memLocal.clear();
+    memSession.clear();
+  });
+
+  it('[P0-1] AppsHub hydrated effect 不递增 ghReqIdRef 也不清空 ghState，避免打断冷启动 importRepo', () => {
+    const src = fs.readFileSync(path.join(SRC_DIR, 'components/AppsHub.tsx'), 'utf8');
+    const hydratedEffect = src.match(
+      /useEffect\(\(\)\s*=>\s*\{\s*if\s*\(!hydrated\)\s*return;([\s\S]*?)\},\s*\[hydrated,\s*loadData\]\);/
+    );
+    assert.ok(hydratedEffect, '应存在 hydrated loadData effect');
+    assert.equal(hydratedEffect[1].includes('ghReqIdRef'), false);
+    assert.equal(hydratedEffect[1].includes('setGhState(null)'), false);
+    assert.equal(hydratedEffect[1].includes('loadData(false)'), true);
+  });
+
+  it('[P1-1] .tipa 直链在 AltStore/Polaris 源解析与组件正则中均按 ipa 处理并保留 .tipa 文件名', () => {
+    const altPayload = {
+      name: 'Troll Repo',
+      apps: [
+        {
+          name: 'TrollFools',
+          bundleIdentifier: 'wiki.qaq.TrollFools',
+          version: '2.5',
+          downloadURL: 'https://example.com/releases/TrollFools_2.5.tipa?dl=1'
+        }
+      ]
+    };
+    const altParsed = parseCustomSourcePayload(altPayload, 'https://example.com/repo.json', 'ios');
+    assert.equal(altParsed.ok, true);
+    assert.equal(altParsed.apps.length, 1);
+    assert.equal(altParsed.apps[0].channels[0].action, 'ipa');
+
+    const polarisPayload = {
+      version: 3,
+      items: [
+        {
+          name: 'TrollRecorder',
+          channels: [
+            {
+              url: 'https://example.com/TrollRecorder.tipa#asset',
+              version: '1.9.0'
+            }
+          ]
+        }
+      ]
+    };
+    const polarisParsed = parseCustomSourcePayload(
+      polarisPayload,
+      'https://example.com/polaris.json',
+      'ios'
+    );
+    assert.equal(polarisParsed.ok, true);
+    assert.equal(polarisParsed.apps.length, 1);
+    assert.equal(polarisParsed.apps[0].channels[0].action, 'ipa');
+
+    for (const rel of [
+      'components/apps/AppCard.tsx',
+      'components/apps/UpdatableAppRow.tsx',
+      'components/FavoritesPanel.tsx',
+      'components/GlobalSearchModal.tsx'
+    ]) {
+      const content = fs.readFileSync(path.join(SRC_DIR, rel), 'utf8');
+      assert.ok(
+        content.includes('/\\.t?ipa(?:$|\\?|#)/i'),
+        `${rel} 应使用 /\\.t?ipa(?:$|\\?|#)/i 匹配 .ipa 与 .tipa`
+      );
+    }
+
+    const appCardSrc = fs.readFileSync(path.join(SRC_DIR, 'components/apps/AppCard.tsx'), 'utf8');
+    assert.ok(
+      appCardSrc.includes("lower.endsWith('.ipa') || lower.endsWith('.tipa')"),
+      'extractFileNameFromUrl 应兼容保留 .tipa 后缀'
+    );
+  });
+
+  it('[P1-13] sync-ios 在 evaluateCatalogRadar 前清理旧 starsDelta7d/radarBadge，解除 7 日增速冻结', () => {
+    const syncSrc = fs.readFileSync(path.join(ROOT_DIR, 'scripts/pipeline/sync-ios.mjs'), 'utf8');
+    const clearIdx = syncSrc.indexOf('delete item.starsDelta7d;');
+    const evalIdx = syncSrc.indexOf('evaluateCatalogRadar(finalItems');
+    assert.ok(clearIdx > 0 && evalIdx > 0 && clearIdx < evalIdx, '清理旧字段必须在 evaluateCatalogRadar 之前');
+
+    const history = {
+      schemaVersion: 1,
+      days: {
+        '2026-12-24': { 'ios:app-a': 100, 'ios:app-b': 500 }
+      }
+    };
+    const items = [
+      {
+        canonicalId: 'ios:app-a',
+        stars: 260,
+        starsDelta7d: 5,
+        radarBadge: 'rising',
+        versionDate: '2026-12-30T00:00:00Z'
+      },
+      {
+        canonicalId: 'ios:app-b',
+        stars: 502,
+        starsDelta7d: 99,
+        radarBadge: 'rising',
+        versionDate: '2026-12-30T00:00:00Z'
+      }
+    ];
+    for (const item of items) {
+      delete item.starsDelta7d;
+      delete item.radarBadge;
+    }
+    const metrics = evaluateCatalogRadar(items, {
+      now: '2026-12-31T00:00:00Z',
+      dateKey: '2026-12-31',
+      history
+    });
+    assert.equal(metrics[0].starsDelta7d, 160);
+    assert.equal(metrics[0].radarBadge, 'rising');
+    assert.equal(metrics[1].starsDelta7d, 2);
+    assert.equal(metrics[1].radarBadge, undefined);
+  });
+
+  it('[P1-4] GlobalSearchModal 仅在 iosRes.items.length > 0 时将 catalogLoaded 置为 true', () => {
+    const src = fs.readFileSync(path.join(SRC_DIR, 'components/GlobalSearchModal.tsx'), 'utf8');
+    assert.ok(
+      /if\s*\(iosRes\s*&&\s*iosRes\.items\.length\s*>\s*0\)\s*\{\s*setCatalogLoaded\(true\);/.test(src),
+      'GlobalSearchModal 应在目录非空时才标记 catalogLoaded'
+    );
+  });
+
+  it('[P1-6] ensureAutoMirrorSpeedtest 离线或后台态跳过测速，且全败时不写入 30 分钟长缓存', async () => {
+    const origFetch = globalThis.fetch;
+    const origDoc = globalThis.document;
+    const origNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const setMockNavigator = (onLine) => {
+      Object.defineProperty(globalThis, 'navigator', {
+        value: { onLine },
+        configurable: true,
+        writable: true
+      });
+    };
+
+    const makeMockDoc = (hidden) => ({
+      hidden,
+      visibilityState: hidden ? 'hidden' : 'visible',
+      documentElement: { setAttribute: () => {}, style: {} },
+      querySelector: () => null
+    });
+    globalThis.document = makeMockDoc(false);
+
+    const config = {
+      mirrors: [
+        { id: 'm1', name: 'M1', prefix: 'https://m1.example.com/' },
+        { id: 'm2', name: 'M2', prefix: 'https://m2.example.com/' }
+      ]
+    };
+    savePrefs({
+      mirror: {
+        enabled: true,
+        mode: 'auto',
+        activeMirrorId: 'm1',
+        customPrefix: ''
+      }
+    });
+
+    try {
+      let fetchCalls = 0;
+      globalThis.fetch = async () => {
+        fetchCalls += 1;
+        throw new TypeError('network down');
+      };
+
+      // 1) 离线时直接跳过
+      setMockNavigator(false);
+      globalThis.document = makeMockDoc(false);
+      const offlineRes = await ensureAutoMirrorSpeedtest(config, true);
+      assert.equal(offlineRes, null);
+      assert.equal(fetchCalls, 0);
+
+      // 2) document.hidden 时直接跳过
+      setMockNavigator(true);
+      globalThis.document = makeMockDoc(true);
+      const hiddenRes = await ensureAutoMirrorSpeedtest(config, true);
+      assert.equal(hiddenRes, null);
+      assert.equal(fetchCalls, 0);
+
+      // 3) 在线且前台全败：设置运行时回退，但不写入 30 分钟 sessionStorage 缓存
+      globalThis.document = makeMockDoc(false);
+      const failedReport = await ensureAutoMirrorSpeedtest(config, true);
+      assert.ok(failedReport);
+      assert.equal(failedReport.fastestId, null);
+      assert.equal(isMirrorRuntimeFallbackDirect(), true);
+      assert.equal(memSession.getItem('polaris:mirror-bench:v1'), null);
+      assert.equal(getCachedMirrorBenchmark().fresh, false);
+
+      // 4) 网络恢复后可立即重试成功并写入缓存
+      globalThis.fetch = async () => ({
+        ok: true,
+        status: 200,
+        text: async () => '{"appVersion":"0.8.0"}'
+      });
+      const recovered = await ensureAutoMirrorSpeedtest(config, false);
+      assert.ok(recovered?.fastestId);
+      assert.equal(isMirrorRuntimeFallbackDirect(), false);
+      assert.equal(getCachedMirrorBenchmark().fresh, true);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (origDoc === undefined) delete globalThis.document;
+      else globalThis.document = origDoc;
+      if (origNavDesc) Object.defineProperty(globalThis, 'navigator', origNavDesc);
+      else delete globalThis.navigator;
+    }
+  });
+
+  it('[P1-12] 消费端过滤非 iOS 自定义源，且保留 android: 前缀避免给旧安卓收藏误叠 iOS .ipa 更新', () => {
+    const legacyAndroidApp = {
+      canonicalId: 'android:gh:org/cross-app',
+      platform: 'android',
+      name: 'CrossApp',
+      latestVersion: '1.0.0',
+      summary: 'legacy android favorite',
+      category: 'tool',
+      featured: false,
+      isOfficial: true,
+      channels: [
+        {
+          kind: 'official',
+          action: 'page',
+          label: 'GitHub',
+          url: 'https://github.com/org/cross-app/releases/tag/v1.0.0',
+          version: '1.0.0',
+          lastCheckedAt: '2026-12-01T00:00:00Z',
+          status: 'ok'
+        }
+      ]
+    };
+    const iosOnlyLive = {
+      repoKey: 'org/cross-app',
+      latestVersion: '2.0.0',
+      ipaUrl: 'https://github.com/org/cross-app/releases/download/v2.0.0/CrossApp.ipa',
+      releaseUrl: 'https://github.com/org/cross-app/releases/tag/v2.0.0',
+      checkedAt: Date.now()
+    };
+    const overlaid = overlayLiveReleaseOnApp(legacyAndroidApp, iosOnlyLive);
+    assert.equal(overlaid.latestVersion, '1.0.0');
+    assert.equal(overlaid.channels[0].url, 'https://github.com/org/cross-app/releases/tag/v1.0.0');
+
+    for (const rel of [
+      'components/AppsHub.tsx',
+      'components/FavoritesPanel.tsx',
+      'components/GlobalSearchModal.tsx'
+    ]) {
+      const content = fs.readFileSync(path.join(SRC_DIR, rel), 'utf8');
+      assert.ok(
+        content.includes("getCustomSources().filter((s) => (s.platform || 'ios') === 'ios')"),
+        `${rel} 应过滤非 ios 自定义源`
+      );
+    }
+
+    for (const rel of ['components/FavoritesPanel.tsx', 'components/GlobalSearchModal.tsx']) {
+      const content = fs.readFileSync(path.join(SRC_DIR, rel), 'utf8');
+      assert.ok(
+        content.includes("fav.canonicalId.startsWith('android:') ? 'android' : 'ios'"),
+        `${rel} 应保留 android: 平台前缀判定`
+      );
+    }
+
+    const layoutSrc = fs.readFileSync(path.join(SRC_DIR, 'layouts/AppLayout.astro'), 'utf8');
+    assert.ok(
+      layoutSrc.includes("fav.canonicalId.startsWith('android:')") &&
+        layoutSrc.includes('isLegacyAndroidFav ? liveEntry.apkUrl : liveEntry.ipaUrl'),
+      'AppLayout.astro 角标计算应区分旧 android: 收藏与 iOS 收藏'
+    );
   });
 });

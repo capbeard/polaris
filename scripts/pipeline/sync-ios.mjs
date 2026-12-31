@@ -573,6 +573,10 @@ async function main() {
   const starsHistoryPath = path.join(PIPELINE_DIR, 'stars-history.json');
   const todayKey = nowIso.slice(0, 10);
   const prevStarsHistory = await readJsonSafe(starsHistoryPath, { schemaVersion: 1, days: {} });
+  for (const item of finalItems) {
+    delete item.starsDelta7d;
+    delete item.radarBadge;
+  }
   const radarMetrics = evaluateCatalogRadar(finalItems, {
     now: nowIso,
     dateKey: todayKey,
@@ -582,8 +586,6 @@ async function main() {
   for (let i = 0; i < finalItems.length; i += 1) {
     const item = finalItems[i];
     const m = radarMetrics[i];
-    delete item.starsDelta7d;
-    delete item.radarBadge;
     item.heatScore = m.heatScore;
     if (typeof m.starsDelta7d === 'number') {
       item.starsDelta7d = m.starsDelta7d;

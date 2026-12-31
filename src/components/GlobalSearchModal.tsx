@@ -80,7 +80,7 @@ function isValidAppCategory(cat?: string): cat is AppCategory {
 
 function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh-CN'): AppEntry {
   const safeUrl = sanitizeSourceUrl(fav.snapshot.url) || '';
-  const isIpa = /\.ipa($|\?)/i.test(safeUrl);
+  const isIpa = /\.t?ipa(?:$|\?|#)/i.test(safeUrl);
   const ghRepoMatch = safeUrl.match(
     /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/i
   );
@@ -98,7 +98,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh
 
   return {
     canonicalId: fav.canonicalId,
-    platform: 'ios',
+    platform: fav.canonicalId.startsWith('android:') ? 'android' : 'ios',
     name: fav.snapshot.title,
     ...(owner ? { author: owner } : {}),
     ...(repoUrl ? { repoUrl } : {}),
@@ -177,7 +177,7 @@ export default function GlobalSearchModal() {
   const syncLocal = useCallback(() => {
     setPrefs(getPrefs());
     setFavorites(getFavorites());
-    setCustomSources(getCustomSources());
+    setCustomSources(getCustomSources().filter((s) => (s.platform || 'ios') === 'ios'));
     setSourceCache(readCustomSourceCache());
     setLiveReleases(getCachedLiveReleases());
   }, []);
@@ -195,7 +195,9 @@ export default function GlobalSearchModal() {
       if (cfg) setSiteConfig(cfg);
       if (iosRes?.items) setIosApps(iosRes.items);
       if (colsRes) setCollectionsConfig(colsRes);
-      setCatalogLoaded(true);
+      if (iosRes && iosRes.items.length > 0) {
+        setCatalogLoaded(true);
+      }
     } finally {
       loadingCatalogRef.current = false;
       setCatalogLoading(false);
@@ -509,7 +511,7 @@ export default function GlobalSearchModal() {
         iconUrl: fav.snapshot.iconUrl,
         isOfficial: fav.snapshot.isOfficial,
         canonicalId: fav.canonicalId,
-        platform: 'ios',
+        platform: fav.canonicalId.startsWith('android:') ? 'android' : 'ios',
         telegramUrl: fav.snapshot.telegramUrl
       });
     }

@@ -123,14 +123,25 @@ export function formatShortDate(iso?: string, locale: ResolvedLocale = 'zh-CN'):
 }
 
 export function extractFileNameFromUrl(url: string, fallbackName: string, ext: string): string {
+  const normalizedExt = ext.toLowerCase();
+  const matchesExt = (name: string): boolean => {
+    const lower = name.toLowerCase();
+    if (normalizedExt === '.ipa') {
+      return lower.endsWith('.ipa') || lower.endsWith('.tipa');
+    }
+    return lower.endsWith(normalizedExt);
+  };
   try {
     const seg = new URL(url).pathname.split('/').filter(Boolean).pop() || '';
-    if (seg && seg.toLowerCase().endsWith(ext)) return decodeURIComponent(seg);
+    if (seg) {
+      const decoded = decodeURIComponent(seg);
+      if (matchesExt(decoded)) return decoded;
+    }
   } catch {
     // ignore
   }
   const clean = fallbackName.replace(/[\\/:*?"<>|\s]+/g, '_').trim() || 'app';
-  return clean.toLowerCase().endsWith(ext) ? clean : `${clean}${ext}`;
+  return matchesExt(clean) ? clean : `${clean}${ext}`;
 }
 
 const COLLAPSED_NOTES_MAX_PX = 320;
@@ -428,7 +439,7 @@ function AppCard({
   const isIosIpa =
     app.platform === 'ios' &&
     primary?.action !== 'page' &&
-    Boolean(rawPrimaryUrl && /\.ipa($|\?)/i.test(rawPrimaryUrl));
+    Boolean(rawPrimaryUrl && /\.t?ipa(?:$|\?|#)/i.test(rawPrimaryUrl));
   const isDirectPackage = isIosIpa;
 
   const primaryButtonLabel = isDirectPackage ? t('card.download') : t('card.open');

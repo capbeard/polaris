@@ -11,13 +11,13 @@
   "vars": {
     "ENABLE_LEGACY_REDIRECT": "true",
     "LEGACY_REDIRECT_HOST": "newworld.finn199502.workers.dev",
-    "REDIRECT_TO_URL": "https://polaris.finn199502.workers.dev"
+    "REDIRECT_TO_URL": "https://polarishub.app"
   },
   "previews": {
     "vars": {
       "ENABLE_LEGACY_REDIRECT": "true",
       "LEGACY_REDIRECT_HOST": "newworld.finn199502.workers.dev",
-      "REDIRECT_TO_URL": "https://polaris.finn199502.workers.dev"
+      "REDIRECT_TO_URL": "https://polarishub.app"
     }
   },
   "observability": {

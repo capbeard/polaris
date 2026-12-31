@@ -1247,7 +1247,9 @@ export default function SettingsPanel() {
                         style={{
                           backgroundColor: 'var(--polaris-bg)',
                           borderColor:
-                            gistFeedback?.kind === 'error' ? '#f87171' : 'var(--polaris-border)',
+                            gistFeedback?.kind === 'error'
+                              ? 'var(--polaris-health-err)'
+                              : 'var(--polaris-border)',
                           color: 'var(--polaris-text)'
                         }}
                       />
@@ -1287,7 +1289,7 @@ export default function SettingsPanel() {
                           className="inline-flex items-center gap-1.5 font-semibold"
                           style={{ color: 'var(--polaris-text)' }}
                         >
-                          <Check size={13} style={{ color: '#22c55e' }} />
+                          <Check size={13} style={{ color: 'var(--polaris-health-ok)' }} />
                           <span>{t('settings.gistConnectedTitle')}</span>
                         </span>
                         {gistSyncMeta?.gistId && (
@@ -1418,7 +1420,7 @@ export default function SettingsPanel() {
                             style={{
                               backgroundColor: 'var(--polaris-card)',
                               borderColor: 'var(--polaris-border)',
-                              color: '#f87171'
+                              color: 'var(--polaris-health-err)'
                             }}
                           >
                             <Unlink size={12} />
@@ -1434,7 +1436,10 @@ export default function SettingsPanel() {
                   <p
                     className="text-[11px] leading-relaxed polaris-num"
                     style={{
-                      color: gistFeedback.kind === 'error' ? '#f87171' : 'var(--polaris-muted)'
+                      color:
+                        gistFeedback.kind === 'error'
+                          ? 'var(--polaris-health-err)'
+                          : 'var(--polaris-muted)'
                     }}
                   >
                     {gistFeedback.text}
@@ -1545,7 +1550,9 @@ export default function SettingsPanel() {
                           style={{
                             backgroundColor: 'var(--polaris-bg)',
                             borderColor:
-                              tokenFeedback?.kind === 'error' ? '#f87171' : 'var(--polaris-border)',
+                              tokenFeedback?.kind === 'error'
+                                ? 'var(--polaris-health-err)'
+                                : 'var(--polaris-border)',
                             color: 'var(--polaris-text)'
                           }}
                         />
@@ -1614,7 +1621,7 @@ export default function SettingsPanel() {
                           style={{
                             color:
                               tokenFeedback.kind === 'error'
-                                ? '#f87171'
+                                ? 'var(--polaris-health-err)'
                                 : tokenFeedback.kind === 'warn'
                                   ? 'var(--polaris-amber)'
                                   : 'var(--polaris-muted)'

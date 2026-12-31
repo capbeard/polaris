@@ -148,7 +148,7 @@ export default function AppsHub() {
     const nextPrefs = getPrefs();
     setPrefs(nextPrefs);
     setFavoritesList(getFavorites());
-    setCustomSources(getCustomSources());
+    setCustomSources(getCustomSources().filter((s) => (s.platform || 'ios') === 'ios'));
     if (typeof document !== 'undefined') {
       setResolvedTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
     }
@@ -369,8 +369,6 @@ export default function AppsHub() {
 
   useEffect(() => {
     if (!hydrated) return;
-    ghReqIdRef.current += 1;
-    setGhState(null);
     void loadData(false);
   }, [hydrated, loadData]);
 

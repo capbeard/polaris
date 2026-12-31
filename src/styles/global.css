@@ -97,7 +97,7 @@ html[data-theme="light"] {
   --polaris-border: rgba(17, 19, 24, 0.075);
   --polaris-card-border: rgba(17, 19, 24, 0.06);
   --polaris-glass-border: rgba(255, 255, 255, 0.72);
-  --polaris-action-bg: transparent;
+  --polaris-action-bg: rgba(17, 19, 24, 0.06);
   --polaris-icon-ring: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
   --polaris-star-fg: #6b7280;
   --polaris-text: #111827;
@@ -477,7 +477,7 @@ html[data-theme="light"] .polaris-dock-fade {
 .polaris-sheet {
   border-top-left-radius: 24px;
   border-top-right-radius: 24px;
-  background-color: var(--polaris-glass-bg);
+  background-color: var(--polaris-sheet-bg);
   background-image: var(--polaris-glass-sheen);
   border-color: var(--polaris-glass-border);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
