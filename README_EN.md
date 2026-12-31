@@ -36,13 +36,13 @@ AGPL-3.0 open source · No account · Data stays on your device · No ads, no tr
 | AltStore / SideStore | Signing & installation foundation via Apple ID | Polaris hands off installs to them |
 | Feather | Certificate signing & source management | Polaris hands off installs to it |
 | AltGallery | AltSource directory for discovering sources | It curates sources; Polaris curates apps |
-| Obtainium | The Android benchmark for GitHub update tracking | Polaris brings discovery & tracking to iOS and beyond |
+| Obtainium | The Android benchmark for GitHub update tracking | Polaris brings discovery & tracking to iOS |
 | **Polaris** | Open-source discovery, curated topics, cross-source tracking | The discovery layer above your signer |
 
 ## Core Features
 
-- **Curated Open-Source Catalog + Heat Radar**: continuously tracks official Releases of active iOS & Android open-source projects (with direct GitHub search and custom sources for anything beyond the catalog), ranked by release freshness, star baseline, and 7-day star growth (switchable between Recommended / Recently Updated / Most Starred), so long-abandoned projects don't hog the screen and rising newcomers surface on their own. The interface is fully bilingual (English / 简体中文) and follows your system language on first launch. Archived repositories are labeled "Archived" and projects with no release in over a year "No update in 1+ year", so you know whether an app is still alive before installing; on iOS, English release notes can be translated on-device in one tap.
-- **Six curated collections**: filter by scenario in one tap — on iOS: Chinese Community Picks, Sideload Essentials, Anime & Manga, Music & Radio, Retro Consoles, and Self-Hosted Geek; Android gets its own six, including Essentials and Proxy & Networking.
+- **Curated Open-Source Catalog + Heat Radar**: continuously tracks official Releases of active iOS open-source projects (with direct GitHub search and custom sources for anything beyond the catalog), ranked by release freshness, star baseline, and 7-day star growth (switchable between Recommended / Recently Updated / Most Starred), so long-abandoned projects don't hog the screen and rising newcomers surface on their own. The interface is fully bilingual (English / 简体中文) and follows your system language on first launch. Archived repositories are labeled "Archived" and projects with no release in over a year "No update in 1+ year", so you know whether an app is still alive before installing; on iOS, English release notes can be translated on-device in one tap.
+- **Six curated collections**: filter by scenario in one tap — on iOS: Chinese Community Picks, Sideload Essentials, Anime & Manga, Music & Radio, Retro Consoles, and Self-Hosted Geek.
 - **Favorite once, track updates automatically**: favoriting or downloading remembers the current version and checks upstream directly; apps with updates gather into a compact update list pinned to the top of Favorites, with one-tap install of the new version, plus "mark updated", "skip this version", and "pause tracking" to keep noise down. Search Favorites, Sources, and the Catalog in one place — Chinese scenario keywords match English-named apps, and a dedicated GitHub view searches all of GitHub when nothing is found locally.
 - **One-tap handoff to six installers**: each app card uses a split primary button — tap to launch your default tool, tap `▾` to switch between **LCSign / Feather / SideStore / AltStore / TrollStore / LiveContainer** (container runtime that breaks the free Apple ID 3-app limit). If the chosen tool isn't installed, Polaris falls back to copying the direct link; custom installers can be added in Settings via URL scheme templates (e.g. Gonix).
 - **Open source compatibility**: subscribe to public **AltSource / Polaris JSON / TeleStore** sources, or import via the system share sheet. Subscribed sources browse as a horizontal 3D layered carousel — swipe to switch, drag to reorder — and custom sources show green/yellow/red health dots with response times, keeping the last cache on screen when a source hiccups.
@@ -72,7 +72,7 @@ Start with the web app to discover apps and track updates; install the client wh
 
 ### 2. Configure your signer and sources
 
-- **Default signing tool**: pick your usual signer under Settings → Default Signing Tool, or tap `▾` on any app card to switch temporarily; the iOS/Android platform switch also lives in Settings, keeping the Apps page clean.
+- **Default signing tool**: pick your usual signer under Settings → Default Signing Tool, or tap `▾` on any app card to switch temporarily.
 - **Add sources**: enable the preset public sources or paste a third-party source URL under Apps → Sources; on native iOS you can also send a source link to "Import to Polaris" from the system share menu.
 - **Raise GitHub rate limits (optional)**: for heavy real-time update checks or GitHub search, add a personal GitHub Token under Settings → Cloud Sync & GitHub Token (stored only in local browser storage, never exported with backups; with cloud sync on, the sync token is reused for higher limits by default).
 
@@ -81,13 +81,12 @@ Start with the web app to discover apps and track updates; install the client wh
 The catalog ships as static JSON in this repository, free for community scripts and third-party tools to reference read-only:
 
 - iOS catalog: `public/data/apps/ios.json`
-- Android catalog: `public/data/apps/android.json`
 
 Please follow AGPL-3.0-only when reusing it: keep attribution and a link back to this project, and license derivative works under AGPL-3.0-only as well. The data is synced from upstream official releases on a schedule and is not real-time; cache it and handle staleness on your side.
 
 ## Roadmap & Non-Goals
 
-Near-term: one-tap export of favorites as a standard AltSource JSON; GitHub Issue forms for app and topic submissions; iOS home-screen widget exploration (pending updates & re-sign countdown); continued open static catalog data.
+Near-term: one-tap export of favorites as a standard AltSource JSON; GitHub Issue forms for app and topic submissions; iOS Shortcuts exploration (one-tap Share Sheet bookmarking & scheduled update checks); continued open static catalog data.
 
 Non-goals: no signing service or certificate sales; no hosting of IPAs or pirated/cracked software; no accounts, ads, or commercial tracking.
 
