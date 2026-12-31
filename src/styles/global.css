@@ -198,8 +198,8 @@ body {
 
 .polaris-status-backdrop {
   background-color: var(--polaris-nav-bg);
-  backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
 }
 
 .polaris-mask-fade-r {
@@ -234,8 +234,8 @@ html {
   background-color: var(--polaris-glass-bg);
   background-image: var(--polaris-glass-sheen);
   border-color: var(--polaris-glass-border);
-  backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
   box-shadow: var(--polaris-glass-shadow);
 }
 
@@ -243,8 +243,8 @@ html {
   background-color: var(--polaris-nav-bg);
   background-image: var(--polaris-glass-sheen);
   border-color: var(--polaris-glass-border);
-  backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
   box-shadow: var(--polaris-glass-shadow);
 }
 
@@ -254,8 +254,8 @@ html {
   background-image: var(--polaris-wallet-glass-sheen);
   border: 1px solid var(--polaris-wallet-glass-border);
   color: var(--polaris-text);
-  backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
   box-shadow: var(--polaris-wallet-glass-shadow);
 }
 
@@ -480,8 +480,8 @@ html[data-theme="light"] .polaris-dock-fade {
   background-color: var(--polaris-glass-bg);
   background-image: var(--polaris-glass-sheen);
   border-color: var(--polaris-glass-border);
-  backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
   box-shadow: var(--polaris-glass-shadow);
 }
 
