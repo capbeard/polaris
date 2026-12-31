@@ -10,7 +10,6 @@ import {
   X
 } from 'lucide-react';
 import {
-  fetchAndroidApps,
   fetchCollectionsConfig,
   fetchIosApps,
   fetchSiteConfig,
@@ -48,7 +47,6 @@ import {
   getFavorites,
   getPrefs,
   getSavedAppsTab,
-  savePrefs,
   setSavedAppsTab,
   toggleFavorite
 } from '@/lib/storage';
@@ -135,8 +133,6 @@ export default function AppsHub() {
   const ghReqIdRef = useRef(0);
   const inspectingGhIdsRef = useRef<Set<string>>(new Set());
 
-  const platform: 'ios' | 'android' = prefs.platform === 'android' ? 'android' : 'ios';
-
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
   }, []);
@@ -169,8 +165,6 @@ export default function AppsHub() {
       const importError = params.get('importError');
       const importRepo = params.get('importRepo')?.trim() || '';
       const quickActionParam = params.get('quickAction')?.trim() || '';
-      let effectivePlatform: 'ios' | 'android' =
-        getPrefs().platform === 'android' ? 'android' : 'ios';
       if (quickActionParam === 'add-source') {
         setActiveTab('sources');
         setSavedAppsTab('sources');
@@ -200,13 +194,6 @@ export default function AppsHub() {
         setFocusedAppId(appParam);
         setActiveTab('trending');
         setSelectedCategory('all');
-        if (appParam.startsWith('android:')) {
-          savePrefs({ platform: 'android' });
-          effectivePlatform = 'android';
-        } else if (appParam.startsWith('ios:')) {
-          savePrefs({ platform: 'ios' });
-          effectivePlatform = 'ios';
-        }
       }
       if (tabParam === 'sources' || importSource || importError || quickActionParam === 'add-source') {
         setActiveTab('sources');
@@ -215,14 +202,14 @@ export default function AppsHub() {
         setActiveTab('trending');
         setSavedAppsTab('trending');
       } else if (!appParam && !collectionParam) {
-        setActiveTab(getSavedAppsTab(effectivePlatform));
+        setActiveTab(getSavedAppsTab('ios'));
       }
       if (importRepo) {
         setActiveTab('trending');
         setSavedAppsTab('trending');
         const reqId = ++ghReqIdRef.current;
         setGhState({ loading: true, query: importRepo, items: [] });
-        void fetchGitHubRepoByFullName(importRepo, effectivePlatform).then((hit) => {
+        void fetchGitHubRepoByFullName(importRepo, 'ios').then((hit) => {
           if (reqId !== ghReqIdRef.current) return;
           if (hit) {
             setGhState({ loading: false, query: importRepo, items: [hit] });
@@ -261,8 +248,7 @@ export default function AppsHub() {
         setSavedAppsTab('trending');
         const reqId = ++ghReqIdRef.current;
         setGhState({ loading: true, query: repoName, items: [] });
-        const currPlat: 'ios' | 'android' = getPrefs().platform === 'android' ? 'android' : 'ios';
-        void fetchGitHubRepoByFullName(repoName, currPlat).then((hit) => {
+        void fetchGitHubRepoByFullName(repoName, 'ios').then((hit) => {
           if (reqId !== ghReqIdRef.current) return;
           if (hit) {
             setGhState({ loading: false, query: repoName, items: [hit] });
@@ -344,7 +330,7 @@ export default function AppsHub() {
   }, [syncLocalState]);
 
   const loadData = useCallback(
-    async (bypassCache = false, targetPlatform: 'ios' | 'android' = platform) => {
+    async (bypassCache = false) => {
       const reqId = ++loadReqIdRef.current;
       if (bypassCache) setRefreshing(true);
       else setLoading(true);
@@ -352,9 +338,7 @@ export default function AppsHub() {
       try {
         const [cfg, appsRes, colsRes] = await Promise.all([
           fetchSiteConfig(),
-          targetPlatform === 'android'
-            ? fetchAndroidApps(bypassCache)
-            : fetchIosApps(bypassCache),
+          fetchIosApps(bypassCache),
           fetchCollectionsConfig(bypassCache)
         ]);
         if (reqId !== loadReqIdRef.current) return;
@@ -379,19 +363,19 @@ export default function AppsHub() {
         }
       }
     },
-    [platform, showToast]
+    [showToast]
   );
 
   useEffect(() => {
     if (!hydrated) return;
     ghReqIdRef.current += 1;
     setGhState(null);
-    void loadData(false, platform);
-  }, [hydrated, platform, loadData]);
+    void loadData(false);
+  }, [hydrated, loadData]);
 
   const { pullDistance, readyToRefresh } = usePullToRefresh({
     tab: 'apps',
-    onRefresh: () => loadData(true, platform),
+    onRefresh: () => loadData(true),
     disabled: refreshing
   });
 
@@ -443,14 +427,8 @@ export default function AppsHub() {
   }, [apps, focusedAppId]);
 
   const platformCollections = useMemo<AppCollection[]>(
-    () =>
-      orderCollectionsForLocale(
-        platform === 'android'
-          ? collectionsConfig?.android || []
-          : collectionsConfig?.ios || [],
-        locale
-      ),
-    [collectionsConfig, platform, locale]
+    () => orderCollectionsForLocale(collectionsConfig?.ios || [], locale),
+    [collectionsConfig, locale]
   );
 
   const activeCollection = useMemo<AppCollection | null>(
@@ -468,9 +446,9 @@ export default function AppsHub() {
 
   const activeCollectionIdSet = useMemo<Set<string> | null>(() => {
     if (!activeCollection) return null;
-    const matched = resolveCollectionApps(activeCollection, apps, platform);
+    const matched = resolveCollectionApps(activeCollection, apps);
     return new Set(matched.map((a) => a.canonicalId));
-  }, [activeCollection, apps, platform]);
+  }, [activeCollection, apps]);
 
   const trendingApps = useMemo(() => {
     const base =
@@ -517,7 +495,7 @@ export default function AppsHub() {
 
   useEffect(() => {
     setVisibleCount(APPS_PAGE_SIZE);
-  }, [activeTab, platform, selectedCategory, selectedCollectionId, catalogSort]);
+  }, [activeTab, selectedCategory, selectedCollectionId, catalogSort]);
 
   const displayedTrendingApps = useMemo(
     () => trendingApps.slice(0, visibleCount),
@@ -563,11 +541,11 @@ export default function AppsHub() {
 
   const handleInspectGhHit = useCallback(
     (hit: GitHubRepoHit) => {
-      const flightKey = `${platform}:${hit.id}`;
+      const flightKey = `ios:${hit.id}`;
       if (hit.inspected || inspectingGhIdsRef.current.has(flightKey)) return;
       const reqId = ghReqIdRef.current;
       inspectingGhIdsRef.current.add(flightKey);
-      void fetchGitHubRepoRelease(hit.fullName, platform)
+      void fetchGitHubRepoRelease(hit.fullName, 'ios')
         .then((rel) => {
           if (reqId !== ghReqIdRef.current || !rel.inspected) return;
           setGhState((prev) => {
@@ -587,7 +565,7 @@ export default function AppsHub() {
                   releasePublishedAt: rel.publishedAt || item.releasePublishedAt,
                   releaseNotes: rel.releaseNotes || item.releaseNotes,
                   latestVersion: rel.latestVersion || item.latestVersion,
-                  assetKind: rel.matched ? (platform === 'android' ? 'apk' : 'ipa') : item.assetKind
+                  assetKind: rel.matched ? 'ipa' : item.assetKind
                 };
               })
             };
@@ -597,7 +575,7 @@ export default function AppsHub() {
           inspectingGhIdsRef.current.delete(flightKey);
         });
     },
-    [platform]
+    []
   );
 
   const sortOptions = useMemo<Array<{ id: CatalogSort; label: string; hint: string; triggerLabel: string }>>(
@@ -764,7 +742,7 @@ export default function AppsHub() {
                   ghState.items.some((i) => i.hasIpa || i.assetKind === 'ipa') &&
                   ghState.items.some((i) => i.hasApk || i.assetKind === 'apk');
                 const renderHitCard = (hit: GitHubRepoHit) => {
-                  const hitApp = githubHitToAppEntry(hit, platform);
+                  const hitApp = githubHitToAppEntry(hit, 'ios');
                   const hasHitPackage = hit.assetKind === 'ipa' || hit.assetKind === 'apk';
                   return (
                     <AppCard
@@ -774,7 +752,7 @@ export default function AppsHub() {
                       siteConfig={siteConfig}
                       favorites={favoritesList}
                       showCategoryBadge={false}
-                      auxBadgeLabel={getGitHubHitAuxBadge(hit, platform, locale)}
+                      auxBadgeLabel={getGitHubHitAuxBadge(hit, 'ios', locale)}
                       showPlatformBadge={
                         hasHitPackage &&
                         (hasMixedGhPlatforms || Boolean(hit.hasIpa && hit.hasApk))
@@ -899,7 +877,7 @@ export default function AppsHub() {
           </p>
           <button
             type="button"
-            onClick={() => void loadData(false, platform)}
+            onClick={() => void loadData(false)}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border text-xs"
             style={{
               backgroundColor: 'var(--polaris-surface)',
@@ -918,7 +896,6 @@ export default function AppsHub() {
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2 text-xs" style={{ color: 'var(--polaris-muted)' }}>
             <span className="polaris-num min-w-0 truncate">
-              {platform === 'android' ? t('apps.statsAndroidPrefix') : ''}
               {t('apps.statsCount', { count: trendingApps.length })}
               {(() => {
                 const rel = catalogUpdatedAt ? formatRelativeTime(catalogUpdatedAt, locale) : '';
@@ -1164,7 +1141,6 @@ export default function AppsHub() {
       {!loading && !error && activeTab === 'sources' && (
         <Suspense fallback={null}>
           <CustomSourcesPanel
-            platform={platform}
             prefs={prefs}
             siteConfig={siteConfig}
             customSources={customSources}
@@ -1210,9 +1186,7 @@ export default function AppsHub() {
                     {t('apps.collections.title')}
                   </h2>
                   <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                    {t('apps.collections.subtitle', {
-                      platform: platform === 'android' ? 'Android' : 'iOS'
-                    })}
+                    {t('apps.collections.subtitle', { platform: 'iOS' })}
                   </p>
                 </div>
                 <button
@@ -1233,7 +1207,6 @@ export default function AppsHub() {
               <CollectionGrid
                 collections={platformCollections}
                 apps={apps}
-                platform={platform}
                 activeCollectionId={selectedCollectionId}
                 onSelect={(col) => {
                   setSelectedCollectionId((prev) => (prev === col.id ? null : col.id));

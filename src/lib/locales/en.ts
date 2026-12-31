@@ -37,7 +37,6 @@ export const en: Record<MessageKey, string> = {
   'common.storageWriteFailed': 'Storage full — change not saved',
   'common.storageWriteRetry': 'Failed to save locally. Please retry.',
   'common.platformIos': 'iOS',
-  'common.platformAndroid': 'Android',
 
   // Categories
   'category.all': 'All',
@@ -57,7 +56,6 @@ export const en: Record<MessageKey, string> = {
   'apps.loadFailed': 'Failed to load apps',
   'apps.loadFailedDefault': 'Could not load app catalog',
   'apps.statsCount': '{count} apps',
-  'apps.statsAndroidPrefix': 'Android · ',
   'apps.statsSynced': ' · {time}',
   'apps.sort.heat': 'Recommended',
   'apps.sort.heatShort': 'Recommended',
@@ -181,7 +179,6 @@ export const en: Record<MessageKey, string> = {
   'card.signerSwitchedToast': 'Switched to {name}',
   'card.signerFallbackCopy': '{name} not detected. Copied .ipa link — paste it in your signer.',
   'card.updateOpenSignerTitle': 'Open {version} in {signer}',
-  'card.updateDownloadApkTitle': 'Download APK ({version})',
   'card.updateFallbackTitle': 'No direct package link — open releases page',
   'card.updateMenuAria': 'More update options for {name}',
   'card.updateMenuTitle': 'Switch signer, download, or copy link',
@@ -218,7 +215,6 @@ export const en: Record<MessageKey, string> = {
   'signer.note.livecontainer': 'Run apps in container (bypass 3-app limit)',
 
   // CustomSourcesPanel
-  'sources.eyebrowDual': 'DUAL',
   'sources.statusParsing': 'Fetching source...',
   'sources.statusAppCount': '{count} apps',
   'sources.statusRefreshing': ' · Refreshing…',
@@ -361,7 +357,6 @@ export const en: Record<MessageKey, string> = {
   'search.ghNoMatch': 'No matching repositories found on GitHub.',
   'search.ghOnlyLowRel': 'No direct package repos for this platform. {count} other results collapsed below.',
   'search.badgeApkOnly': 'APK only',
-  'search.badgeIpaOnly': 'IPA only',
   'search.badgeNonPackage': 'No package',
 
   // SettingsPanel & Modals
@@ -406,9 +401,6 @@ export const en: Record<MessageKey, string> = {
   'settings.defaultHome': 'Default Home',
   'settings.defaultHomeAppsToast': 'Default home set to Apps',
   'settings.defaultHomeFavsToast': 'Default home set to Favorites',
-  'settings.platform': 'Platform',
-  'settings.platformIosToast': 'Switched to iOS apps',
-  'settings.platformAndroidToast': 'Switched to Android apps',
   'settings.notifications': 'Notifications',
   'settings.statusOn': 'On',
   'settings.statusOff': 'Off',
@@ -548,10 +540,9 @@ export const en: Record<MessageKey, string> = {
   'gist.okCreatedLocal': 'Created private Gist with local data ({favs} favorites · {sources} sources)',
   'altsource.fallbackCommunitySummary': 'App from community source',
   'altsource.fallbackCustomSummary': 'App from custom source',
-  'altsource.fallbackFdroidSummary': 'App from F-Droid repository',
   'altsource.errNotJson': 'Response is not valid JSON (may be blocked or an HTML page). Copy the URL to verify.',
   'altsource.errInvalidStructure': 'Response is not a valid JSON object. Copy the URL to add it in your signer.',
-  'altsource.errUnrecognizedFields': 'Unrecognized source format (expected AltSource, F-Droid, or Polaris JSON).',
+  'altsource.errUnrecognizedFields': 'Unrecognized source format (expected AltSource or Polaris JSON).',
   'altsource.errEmptyApps': 'Source connected, but no apps with valid download links were found.',
   'altsource.errHttpStatus': 'Source returned HTTP {status}. Copy the URL to add it directly in your signer.',
   'altsource.errTimeout': 'Source request timed out (6s). Retry later or copy the URL into your signer.',

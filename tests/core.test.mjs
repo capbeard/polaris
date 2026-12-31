@@ -139,6 +139,7 @@ const {
   scoreLocalAppMatch
 } = await import('@/lib/searchSynonyms');
 const {
+  buildGitHubBareSearchQualifier,
   buildGitHubSearchQualifier,
   dedupeLocalSearchGroups,
   fetchGitHubRepoRelease,
@@ -147,7 +148,8 @@ const {
   isNoiseRepo,
   pickBestLocalRepoIcon,
   searchGitHubAltSources,
-  searchGitHubRepos
+  searchGitHubRepos,
+  shouldSupplementBareGitHubSearch
 } = await import('@/lib/githubSearch');
 const {
   cleanSourceSummary,
@@ -171,7 +173,6 @@ const {
 } = await import('@/lib/radar');
 const {
   clearDataMemoryCache,
-  fetchAndroidApps,
   fetchIosApps,
   fetchJsonWithTimeout,
   getAppMaintenanceBadge,
@@ -234,8 +235,10 @@ const {
   GIST_SYNC_TOKEN_URL,
   connectAndSyncGist,
   mergeSyncPayloads,
+  mergeUserPrefs,
   normalizeSourceUrlKey,
   sanitizeSyncPayload,
+  sanitizeSyncPrefs,
   syncNowGist
 } = await import('@/lib/gistSync');
 const {
@@ -368,21 +371,21 @@ describe('3. 自定义源解析（AltSource / Polaris JSON / APK / 容错）', (
     }
   });
 
-  it('解析 Polaris JSON items 并识别 Android .apk', () => {
+  it('解析 Polaris JSON items 并识别 iOS .ipa', () => {
     const res = parseCustomSourcePayload(
       {
         name: 'Polaris Feed',
         items: [
           {
-            canonicalId: 'android:org.demo.app',
-            name: 'DemoAPK',
+            canonicalId: 'ios:org.demo.app',
+            name: 'DemoIPA',
             channels: [
               {
-                url: 'https://github.com/org/demo/releases/download/v2.0.0/demo-arm64-v8a.apk',
+                url: 'https://github.com/org/demo/releases/download/v2.0.0/demo-ios.ipa',
                 version: '2.0.0'
               }
             ],
-            summary: '安卓测试包'
+            summary: 'iOS 测试包'
           }
         ]
       },
@@ -392,8 +395,8 @@ describe('3. 自定义源解析（AltSource / Polaris JSON / APK / 容错）', (
     assert.equal(res.ok, true);
     if (res.ok) {
       assert.equal(res.apps.length, 1);
-      assert.equal(res.apps[0].platform, 'android');
-      assert.equal(res.apps[0].channels[0].action, 'apk');
+      assert.equal(res.apps[0].platform, 'ios');
+      assert.equal(res.apps[0].channels[0].action, 'ipa');
     }
   });
 
@@ -2641,22 +2644,18 @@ describe('20. v0.8.0 第一批：Radar v2、downloads 排序、场景专题、Gi
     assert.equal(pickedTipa?.name, 'TrollFools.tipa');
   });
 
-  it('public/data/config/collections.json 数据有效且所有 appIds 均存在于对应平台目录', () => {
+  it('public/data/config/collections.json 数据有效且所有 appIds 均存在于 iOS 目录', () => {
     const colCfg = JSON.parse(
       fs.readFileSync(path.join(ROOT_DIR, 'public/data/config/collections.json'), 'utf8')
     );
     const iosCatalog = JSON.parse(
       fs.readFileSync(path.join(ROOT_DIR, 'public/data/apps/ios.json'), 'utf8')
     ).items;
-    const androidCatalog = JSON.parse(
-      fs.readFileSync(path.join(ROOT_DIR, 'public/data/apps/android.json'), 'utf8')
-    ).items;
 
     assert.equal(colCfg.ios.length, 6, 'iOS should have 6 curated collections');
-    assert.equal(colCfg.android.length, 6, 'Android should have 6 curated collections');
+    assert.equal(colCfg.android, undefined, 'Android collections should be removed');
 
     const iosIdSet = new Set(iosCatalog.map((a) => a.canonicalId));
-    const androidIdSet = new Set(androidCatalog.map((a) => a.canonicalId));
 
     for (const col of colCfg.ios) {
       assert.ok(col.id && col.title && col.titleEn && col.subtitle && col.subtitleEn);
@@ -2668,17 +2667,7 @@ describe('20. v0.8.0 第一批：Radar v2、downloads 排序、场景专题、Gi
         ...a,
         canonicalId: a.canonicalId.includes(':') ? a.canonicalId : `ios:${a.canonicalId}`
       }));
-      const resolved = resolveCollectionApps(col, normalizedApps, 'ios');
-      assert.equal(resolved.length, col.appIds.length);
-    }
-
-    for (const col of colCfg.android) {
-      assert.ok(col.id && col.title && col.titleEn && col.subtitle && col.subtitleEn);
-      assert.ok(col.appIds.length >= 6, `Android collection ${col.id} should have >=6 apps`);
-      for (const id of col.appIds) {
-        assert.ok(androidIdSet.has(id), `Android collection ${col.id} references missing canonicalId: ${id}`);
-      }
-      const resolved = resolveCollectionApps(col, androidCatalog, 'android');
+      const resolved = resolveCollectionApps(col, normalizedApps);
       assert.equal(resolved.length, col.appIds.length);
     }
   });
@@ -2876,13 +2865,6 @@ describe('21. v0.8.0 第二批：零依赖中英双语底座、专题排序、�
       'Chinese Community Picks'
     );
     assert.ok(getLocalizedCollectionText(enIos[0], 'en').subtitle.includes('On-device signing'));
-
-    // Android 列表在英文态保持原序不乱排
-    const enAndroid = orderCollectionsForLocale(colsJson.android, 'en');
-    assert.deepEqual(
-      enAndroid.map((c) => c.id),
-      colsJson.android.map((c) => c.id)
-    );
   });
 
   it('UserPrefs.language 持久化、派发实时切换事件、兼容旧备份且支持 Gist 合并', () => {
@@ -3047,26 +3029,16 @@ describe('22. v0.8.0 第三批：顶栏/切源滚动修复、语言简写、summ
     );
   });
 
-  it('summaryEn 数据集全量覆盖、fetchPlatformApps 解析与中英切换无损回退', async () => {
+  it('summaryEn 数据集全量覆盖、fetchIosApps 解析与中英切换无损回退', async () => {
     const iosCatalog = JSON.parse(
       fs.readFileSync(path.join(ROOT_DIR, 'public/data/apps/ios-index.json'), 'utf8')
-    );
-    const androidCatalog = JSON.parse(
-      fs.readFileSync(path.join(ROOT_DIR, 'public/data/apps/android-index.json'), 'utf8')
     );
     const siteCfg = JSON.parse(
       fs.readFileSync(path.join(ROOT_DIR, 'public/data/config/site.json'), 'utf8')
     );
 
     assert.ok(iosCatalog.items.length >= 150);
-    assert.ok(androidCatalog.items.length >= 50);
     for (const item of iosCatalog.items) {
-      assert.equal(typeof item.summary, 'string');
-      assert.ok(item.summary.length > 0);
-      assert.equal(typeof item.summaryEn, 'string', `missing summaryEn for ${item.canonicalId}`);
-      assert.ok(item.summaryEn.length > 0);
-    }
-    for (const item of androidCatalog.items) {
       assert.equal(typeof item.summary, 'string');
       assert.ok(item.summary.length > 0);
       assert.equal(typeof item.summaryEn, 'string', `missing summaryEn for ${item.canonicalId}`);
@@ -3085,60 +3057,37 @@ describe('22. v0.8.0 第三批：顶栏/切源滚动修复、语言简写、summ
     assert.equal(getLocalizedSummary(zhOnlyItem, 'en'), '仅中文简介');
     assert.equal(getLocalizedSummary(null, 'en'), '');
 
-    // fetchIosApps / fetchAndroidApps 正确解析 summaryEn，缺失时保持 undefined
+    // fetchIosApps 正确解析 summaryEn，缺失时保持 undefined
     const origFetch = globalThis.fetch;
     clearDataMemoryCache();
-    globalThis.fetch = async (url) => {
-      const u = String(url);
-      if (u.includes('ios-index.json')) {
-        return new Response(
-          JSON.stringify({
-            version: 3,
-            updatedAt: '2026-12-30T00:00:00.000Z',
-            items: [
-              {
-                canonicalId: 'ios:app.polaris.ios',
-                name: 'Polaris',
-                summary: '中文雷达简介',
-                summaryEn: 'Open-source app & sideload radar.',
-                channels: [{ kind: 'official', action: 'ipa', label: 'GitHub', url: 'https://github.com/capbeard/polaris/releases/download/v0.8.0/polaris.ipa' }]
-              },
-              {
-                canonicalId: 'ios:com.legacy.app',
-                name: 'LegacyApp',
-                summary: '无英文简介的老条目',
-                channels: []
-              }
-            ]
-          }),
-          { status: 200 }
-        );
-      }
-      return new Response(
+    globalThis.fetch = async () =>
+      new Response(
         JSON.stringify({
           version: 3,
           updatedAt: '2026-12-30T00:00:00.000Z',
           items: [
             {
-              canonicalId: 'android:app.mihon',
-              name: 'Mihon',
-              summary: '开源漫画阅读器',
-              summaryEn: 'Open-source manga reader for Android.',
+              canonicalId: 'ios:app.polaris.ios',
+              name: 'Polaris',
+              summary: '中文雷达简介',
+              summaryEn: 'Open-source app & sideload radar.',
+              channels: [{ kind: 'official', action: 'ipa', label: 'GitHub', url: 'https://github.com/capbeard/polaris/releases/download/v0.8.0/polaris.ipa' }]
+            },
+            {
+              canonicalId: 'ios:com.legacy.app',
+              name: 'LegacyApp',
+              summary: '无英文简介的老条目',
               channels: []
             }
           ]
         }),
         { status: 200 }
       );
-    };
     try {
       const iosRes = await fetchIosApps(true);
       assert.equal(iosRes.items[0].summary, '中文雷达简介');
       assert.equal(iosRes.items[0].summaryEn, 'Open-source app & sideload radar.');
       assert.equal(iosRes.items[1].summaryEn, undefined);
-
-      const andRes = await fetchAndroidApps(true);
-      assert.equal(andRes.items[0].summaryEn, 'Open-source manga reader for Android.');
 
       // 收藏快照与 Gist 合并同样保留 summaryEn
       const snap = buildAppFavoriteSnapshot(iosRes.items[0]);
@@ -3358,7 +3307,7 @@ describe('23. v0.8.0 封板补丁：同源去重、AltStore 首款应用图标�
     assert.deepEqual(res.items.map((i) => i.canonicalId), ['ios:mumu.pduola.HDManager', 'ios:other']);
     assert.equal(res.removed[0].removed, 'ios:mumu.pduola.WQManager');
 
-    for (const f of ['ios', 'android']) {
+    for (const f of ['ios']) {
       const items = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, `public/data/apps/${f}.json`), 'utf8')).items;
       assert.equal(dedupeCatalogByOrigin(items).removed.length, 0, `${f} catalog still has same-origin duplicates`);
     }
@@ -3544,5 +3493,216 @@ describe('24. v0.8.0 发版收口：默认跟随系统语言、已归档微标�
     assert.equal(res.apps.length, 1);
     assert.equal(res.apps[0].telegramUrl, 'https://t.me/mockchannel/1234');
     assert.equal(res.apps[0].repoUrl, undefined);
+  });
+
+  it('GitHub 搜索对跨端仓库（如 itv）自动补充裸关键词检索，含 .ipa 置顶、仅 APK/无包折叠', async () => {
+    // 1. 裸关键词构造与触发判定
+    assert.equal(buildGitHubBareSearchQualifier('itv'), 'itv');
+    assert.equal(buildGitHubBareSearchQualifier('听歌'), 'music');
+    assert.equal(buildGitHubBareSearchQualifier('冷门词'), '"冷门词"');
+    assert.equal(shouldSupplementBareGitHubSearch('itv', [], 'ios'), true);
+    assert.equal(shouldSupplementBareGitHubSearch('itv ios', [], 'ios'), false);
+    assert.equal(
+      shouldSupplementBareGitHubSearch(
+        'itv',
+        [
+          { id: 1, fullName: 'a/itv-fork', name: 'itv-fork', description: '', htmlUrl: 'https://github.com/a/itv-fork', stars: 10, updatedAt: '', topics: [], assetKind: 'ipa', isLowRelevance: false },
+          { id: 2, fullName: 'b/itv-1', name: 'itv-1', description: '', htmlUrl: 'https://github.com/b/itv-1', stars: 9, updatedAt: '', topics: [], assetKind: 'none', isLowRelevance: false },
+          { id: 3, fullName: 'c/itv-2', name: 'itv-2', description: '', htmlUrl: 'https://github.com/c/itv-2', stars: 8, updatedAt: '', topics: [], assetKind: 'none', isLowRelevance: false },
+          { id: 4, fullName: 'd/itv-3', name: 'itv-3', description: '', htmlUrl: 'https://github.com/d/itv-3', stars: 7, updatedAt: '', topics: [], assetKind: 'none', isLowRelevance: false }
+        ],
+        'ios'
+      ),
+      true,
+      'specific project query without exact-name .ipa match should trigger bare supplement'
+    );
+    assert.equal(
+      shouldSupplementBareGitHubSearch(
+        'itv',
+        [
+          { id: 1, fullName: 'crossdev/itv', name: 'itv', description: '', htmlUrl: 'https://github.com/crossdev/itv', stars: 500, updatedAt: '', topics: [], assetKind: 'ipa', isLowRelevance: false },
+          { id: 2, fullName: 'b/itv-1', name: 'itv-1', description: '', htmlUrl: 'https://github.com/b/itv-1', stars: 9, updatedAt: '', topics: [], assetKind: 'none', isLowRelevance: false },
+          { id: 3, fullName: 'c/itv-2', name: 'itv-2', description: '', htmlUrl: 'https://github.com/c/itv-2', stars: 8, updatedAt: '', topics: [], assetKind: 'none', isLowRelevance: false },
+          { id: 4, fullName: 'd/itv-3', name: 'itv-3', description: '', htmlUrl: 'https://github.com/d/itv-3', stars: 7, updatedAt: '', topics: [], assetKind: 'none', isLowRelevance: false }
+        ],
+        'ios'
+      ),
+      false,
+      'exact-name .ipa hit with >=4 non-noise results should skip extra bare request'
+    );
+
+    // 2. 端到端模拟：带平台限定词未命中 crossdev/itv，裸关键词搜索召回并通过 Release 探测置顶
+    window.localStorage.removeItem('polaris:gh-search-cache:v6');
+    const prevFetch = globalThis.fetch;
+    const requestedUrls = [];
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      requestedUrls.push(u);
+      if (u.includes('/search/repositories?') && u.includes(encodeURIComponent('(ipa OR ios OR sideload)'))) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 101,
+                full_name: 'demo/itv-ios-wrapper',
+                name: 'itv-ios-wrapper',
+                description: 'iOS wrapper without releases',
+                html_url: 'https://github.com/demo/itv-ios-wrapper',
+                stargazers_count: 15,
+                updated_at: '2026-12-01T00:00:00Z',
+                topics: ['ios']
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (u.includes('/search/repositories?')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 101,
+                full_name: 'demo/itv-ios-wrapper',
+                name: 'itv-ios-wrapper',
+                description: 'Duplicate from qualified search',
+                html_url: 'https://github.com/demo/itv-ios-wrapper',
+                stargazers_count: 15,
+                updated_at: '2026-12-01T00:00:00Z',
+                topics: ['ios']
+              },
+              {
+                id: 202,
+                full_name: 'crossdev/itv',
+                name: 'itv',
+                description: 'Cross-platform open-source TV player',
+                html_url: 'https://github.com/crossdev/itv',
+                stargazers_count: 1200,
+                updated_at: '2026-12-20T00:00:00Z',
+                topics: ['flutter', 'tv']
+              },
+              {
+                id: 303,
+                full_name: 'other/itv-tvbox',
+                name: 'itv-tvbox',
+                description: 'TV box player',
+                html_url: 'https://github.com/other/itv-tvbox',
+                stargazers_count: 800,
+                updated_at: '2026-12-18T00:00:00Z',
+                topics: ['tv']
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (u.includes('/repos/crossdev/itv/releases/latest')) {
+        return new Response(
+          JSON.stringify({
+            tag_name: 'v2.1.0',
+            html_url: 'https://github.com/crossdev/itv/releases/tag/v2.1.0',
+            published_at: '2026-12-20T00:00:00Z',
+            assets: [
+              {
+                name: 'itv-2.1.0-ios.ipa',
+                browser_download_url: 'https://github.com/crossdev/itv/releases/download/v2.1.0/itv-2.1.0-ios.ipa',
+                size: 12345678
+              },
+              {
+                name: 'itv-2.1.0-android.apk',
+                browser_download_url: 'https://github.com/crossdev/itv/releases/download/v2.1.0/itv-2.1.0-android.apk',
+                size: 23456789
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (u.includes('/repos/other/itv-tvbox/releases/latest')) {
+        return new Response(
+          JSON.stringify({
+            tag_name: 'v1.0.0',
+            html_url: 'https://github.com/other/itv-tvbox/releases/tag/v1.0.0',
+            published_at: '2026-12-18T00:00:00Z',
+            assets: [
+              {
+                name: 'itv-tvbox.apk',
+                browser_download_url: 'https://github.com/other/itv-tvbox/releases/download/v1.0.0/itv-tvbox.apk',
+                size: 9999999
+              }
+            ]
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('', { status: 404 });
+    };
+    try {
+      const res = await searchGitHubRepos('itv', 'ios');
+      assert.equal(res.ok, true);
+      if (res.ok) {
+        assert.equal(res.items.length, 3, 'duplicate repo across qualified & bare searches must be deduped');
+        assert.equal(res.items[0].fullName, 'crossdev/itv', 'cross-platform .ipa repo must be pinned to #1');
+        assert.equal(res.items[0].assetKind, 'ipa');
+        assert.equal(res.items[0].hasIpa, true);
+        assert.equal(res.items[0].isLowRelevance, false);
+
+        const apkOnlyHit = res.items.find((h) => h.fullName === 'other/itv-tvbox');
+        assert.ok(apkOnlyHit);
+        assert.equal(apkOnlyHit.isLowRelevance, true);
+        assert.equal(getGitHubHitAuxBadge(apkOnlyHit, 'ios', 'zh-CN'), '仅 APK');
+        assert.equal(getGitHubHitAuxBadge(apkOnlyHit, 'ios', 'en'), 'APK only');
+      }
+      assert.equal(
+        requestedUrls.filter((u) => u.includes('/search/repositories?')).length,
+        2,
+        'should perform exactly 1 qualified + 1 bare search request'
+      );
+    } finally {
+      globalThis.fetch = prevFetch;
+      window.localStorage.removeItem('polaris:gh-search-cache:v6');
+    }
+  });
+
+  it('老用户 platform: android 偏好、Gist 同步与备份导入静默平滑回退至 ios，SW 不再预缓存 android-index.json', () => {
+    // 1. 本地 localStorage 历史存有 platform: 'android'
+    window.localStorage.setItem(
+      STORAGE_KEYS.prefs,
+      JSON.stringify({ platform: 'android', theme: 'light', language: 'en' })
+    );
+    const loaded = getPrefs();
+    assert.equal(loaded.platform, 'ios');
+    assert.equal(loaded.theme, 'light');
+    assert.equal(loaded.language, 'en');
+
+    // 2. savePrefs 强制锁定 ios
+    const saved = savePrefs({ platform: 'android' });
+    assert.equal(saved.platform, 'ios');
+    assert.equal(getPrefs().platform, 'ios');
+
+    // 3. 导入旧版包含 platform: 'android' 的 JSON 备份静默平滑回退为 ios
+    const imp = importBackupJson(
+      JSON.stringify({
+        version: 4,
+        prefs: { platform: 'android', theme: 'dark', language: 'zh-CN' },
+        favorites: [],
+        customSources: []
+      })
+    );
+    assert.equal(imp.ok, true);
+    assert.equal(getPrefs().platform, 'ios');
+    assert.equal(getPrefs().theme, 'dark');
+
+    // 4. Gist 云同步清洗与合并同样强制回退为 ios
+    assert.equal(sanitizeSyncPrefs({ platform: 'android', theme: 'light' }).platform, 'ios');
+    assert.equal(
+      mergeUserPrefs({ platform: 'android' }, { platform: 'android', theme: 'light' }).platform,
+      'ios'
+    );
+
+    // 5. public/sw.js 不再预缓存已删除的 android-index.json 且缓存版本已递增
+    const swSrc = fs.readFileSync(path.join(ROOT_DIR, 'public/sw.js'), 'utf8');
+    assert.equal(swSrc.includes('android-index.json'), false);
+    assert.ok(swSrc.includes("CACHE_NAME = 'polaris-cache-v4'"));
   });
 });

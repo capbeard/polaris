@@ -106,14 +106,6 @@ export function detectCustomSourceKind(rawUrl: string): DetectedSourceInfo | nul
       return null;
     }
 
-    if (/index-v[12]\.json$/i.test(parsed.pathname) || /\/fdroid\/repo/i.test(parsed.pathname)) {
-      return {
-        kind: 'fdroid',
-        name: `${parsed.hostname} (F-Droid)`,
-        normalizedUrl: trimmed
-      };
-    }
-
     return {
       kind: 'altsource',
       name: parsed.hostname,
@@ -147,11 +139,9 @@ export interface ParsedSourceError {
 
 function parseAltStoreApps(
   raw: Record<string, unknown>,
-  sourceLabel: string,
-  defaultPlatform: 'ios' | 'android' = 'ios'
+  sourceLabel: string
 ): AppEntry[] {
   const list = Array.isArray(raw.apps) ? raw.apps : [];
-  const rootPlatformRaw = typeof raw.platform === 'string' ? raw.platform.trim().toLowerCase() : '';
   const nowIso = new Date().toISOString();
   const parsed: AppEntry[] = [];
 
@@ -171,40 +161,21 @@ function parseAltStoreApps(
       sanitizeSourceUrl(typeof obj.downloadURL === 'string' ? obj.downloadURL : undefined) ||
       sanitizeSourceUrl(typeof obj.downloadUrl === 'string' ? obj.downloadUrl : undefined) ||
       sanitizeSourceUrl(typeof obj.ipaURL === 'string' ? obj.ipaURL : undefined) ||
-      sanitizeSourceUrl(typeof obj.apkURL === 'string' ? obj.apkURL : undefined) ||
-      sanitizeSourceUrl(typeof obj.apkUrl === 'string' ? obj.apkUrl : undefined) ||
       sanitizeSourceUrl(typeof obj.url === 'string' ? obj.url : undefined) ||
       sanitizeSourceUrl(
         latestVerObj && typeof latestVerObj.downloadURL === 'string'
           ? latestVerObj.downloadURL
           : latestVerObj && typeof latestVerObj.downloadUrl === 'string'
             ? latestVerObj.downloadUrl
-            : latestVerObj && typeof latestVerObj.apkURL === 'string'
-              ? latestVerObj.apkURL
-              : latestVerObj && typeof latestVerObj.apkUrl === 'string'
-                ? latestVerObj.apkUrl
-                : latestVerObj && typeof latestVerObj.url === 'string'
-                  ? latestVerObj.url
-                  : undefined
+            : latestVerObj && typeof latestVerObj.url === 'string'
+              ? latestVerObj.url
+              : undefined
       );
 
     if (!downloadUrl) continue;
 
-    const itemPlatformRaw = typeof obj.platform === 'string' ? obj.platform.trim().toLowerCase() : '';
-    const itemTypeRaw = typeof obj.type === 'string' ? obj.type.trim().toLowerCase() : '';
-    const isApkUrl = /\.apk(?:$|\?|#)/i.test(downloadUrl);
     const isIpaUrl = /\.ipa(?:$|\?|#)/i.test(downloadUrl);
-
-    const detectedPlatform: 'ios' | 'android' =
-      itemPlatformRaw === 'android' || itemTypeRaw === 'apk' || isApkUrl
-        ? 'android'
-        : itemPlatformRaw === 'ios' || itemTypeRaw === 'ipa' || isIpaUrl
-          ? 'ios'
-          : rootPlatformRaw === 'android'
-            ? 'android'
-            : rootPlatformRaw === 'ios'
-              ? 'ios'
-              : defaultPlatform;
+    const detectedPlatform = 'ios' as const;
 
     const bundleId =
       typeof obj.bundleIdentifier === 'string' && obj.bundleIdentifier.trim()
@@ -262,11 +233,7 @@ function parseAltStoreApps(
 
     const channel: Channel = {
       kind: 'altsource',
-      action: isIpaUrl
-        ? 'ipa'
-        : isApkUrl || (detectedPlatform === 'android' && itemTypeRaw === 'apk')
-          ? 'apk'
-          : 'page',
+      action: isIpaUrl ? 'ipa' : 'page',
       label: sourceLabel,
       url: downloadUrl,
       version,
@@ -342,8 +309,7 @@ function parseAltStoreApps(
 
 function parseNewWorldApps(
   raw: Record<string, unknown>,
-  sourceLabel: string,
-  defaultPlatform: 'ios' | 'android'
+  sourceLabel: string
 ): AppEntry[] {
   const list = Array.isArray(raw.items) ? raw.items : [];
   const nowIso = new Date().toISOString();
@@ -364,7 +330,7 @@ function parseNewWorldApps(
       if (!url) continue;
       channels.push({
         kind: 'altsource',
-        action: /\.ipa(?:$|\?|#)/i.test(url) ? 'ipa' : /\.apk(?:$|\?|#)/i.test(url) ? 'apk' : 'page',
+        action: /\.ipa(?:$|\?|#)/i.test(url) ? 'ipa' : 'page',
         label: typeof c.label === 'string' && c.label ? c.label : sourceLabel,
         url,
         version:
@@ -380,20 +346,7 @@ function parseNewWorldApps(
 
     if (channels.length === 0) continue;
 
-    const itemPlatformRaw = typeof obj.platform === 'string' ? obj.platform.trim().toLowerCase() : '';
-    const itemTypeRaw = typeof obj.type === 'string' ? obj.type.trim().toLowerCase() : '';
-    const platform: 'ios' | 'android' =
-      itemPlatformRaw === 'android' ||
-      itemTypeRaw === 'apk' ||
-      channels[0]?.action === 'apk' ||
-      /\.apk(?:$|\?|#)/i.test(channels[0]?.url || '')
-        ? 'android'
-        : itemPlatformRaw === 'ios' ||
-            itemTypeRaw === 'ipa' ||
-            channels[0]?.action === 'ipa' ||
-            /\.ipa(?:$|\?|#)/i.test(channels[0]?.url || '')
-          ? 'ios'
-          : defaultPlatform;
+    const platform = 'ios' as const;
 
     const summary =
       (typeof obj.summary === 'string' && cleanSourceSummary(obj.summary)) ||
@@ -461,197 +414,6 @@ function parseNewWorldApps(
   return parsed;
 }
 
-function resolveFDroidRepoBase(raw: Record<string, unknown>, sourceUrl: string): string {
-  const repoObj = raw.repo && typeof raw.repo === 'object' ? (raw.repo as Record<string, unknown>) : null;
-  const addr = repoObj && typeof repoObj.address === 'string' ? sanitizeSourceUrl(repoObj.address) : undefined;
-  if (addr) return addr.replace(/\/+$/, '');
-  return sourceUrl.replace(/\/[^/]*\.json(\?.*)?$/i, '').replace(/\/+$/, '');
-}
-
-function pickLocalizedText(val: unknown): string {
-  if (typeof val === 'string') return val.trim();
-  if (!val || typeof val !== 'object') return '';
-  const map = val as Record<string, unknown>;
-  for (const k of ['zh-CN', 'zh_CN', 'zh', 'en-US', 'en']) {
-    if (typeof map[k] === 'string' && (map[k] as string).trim()) {
-      return (map[k] as string).trim();
-    }
-  }
-  const first = Object.values(map).find((v) => typeof v === 'string' && v.trim());
-  return typeof first === 'string' ? first.trim() : '';
-}
-
-function pickEnglishText(val: unknown): string | undefined {
-  if (!val || typeof val !== 'object') return undefined;
-  const map = val as Record<string, unknown>;
-  for (const k of ['en-US', 'en_US', 'en', 'en-GB']) {
-    if (typeof map[k] === 'string' && (map[k] as string).trim()) {
-      return (map[k] as string).trim();
-    }
-  }
-  return undefined;
-}
-
-function parseFDroidApps(
-  raw: Record<string, unknown>,
-  sourceLabel: string,
-  sourceUrl: string
-): AppEntry[] {
-  const packagesRaw =
-    raw.packages && typeof raw.packages === 'object' && !Array.isArray(raw.packages)
-      ? (raw.packages as Record<string, unknown>)
-      : null;
-  if (!packagesRaw) return [];
-
-  const repoBase = resolveFDroidRepoBase(raw, sourceUrl);
-  const nowIso = new Date().toISOString();
-  const parsed: AppEntry[] = [];
-
-  // index-v1.json puts metadata inside raw.apps array
-  const v1MetaMap = new Map<string, Record<string, unknown>>();
-  if (Array.isArray(raw.apps)) {
-    for (const item of raw.apps) {
-      if (!item || typeof item !== 'object') continue;
-      const obj = item as Record<string, unknown>;
-      if (typeof obj.packageName === 'string' && obj.packageName) {
-        v1MetaMap.set(obj.packageName, obj);
-      }
-    }
-  }
-
-  for (const [pkgName, entryVal] of Object.entries(packagesRaw)) {
-    if (parsed.length >= 60) break;
-    if (!entryVal || typeof entryVal !== 'object') continue;
-
-    let name = '';
-    let author: string | undefined;
-    let repoUrl: string | undefined;
-    let releaseNotes: string | undefined;
-    let summary = '';
-    let summaryEn: string | undefined;
-    let apkFileName = '';
-    let version = '';
-    let addedMs: number | undefined;
-    let sizeBytes: number | undefined;
-    let rawCategory: unknown;
-
-    if (Array.isArray(entryVal)) {
-      // index-v1.json format
-      const latestApk = entryVal.find(
-        (x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && typeof (x as Record<string, unknown>).apkName === 'string')
-      );
-      if (!latestApk) continue;
-      const meta = v1MetaMap.get(pkgName);
-      name =
-        (meta && pickLocalizedText(meta.name)) ||
-        (meta && typeof meta.name === 'string' ? meta.name : '') ||
-        pkgName;
-      author =
-        meta && typeof meta.authorName === 'string' && meta.authorName.trim()
-          ? meta.authorName.trim()
-          : undefined;
-      repoUrl =
-        meta && typeof meta.sourceCode === 'string'
-          ? sanitizeHttpsUrl(meta.sourceCode)
-          : undefined;
-      releaseNotes = cleanSourceNotes(meta ? pickLocalizedText(meta.whatsNew) : undefined);
-      summary =
-        (meta && (pickLocalizedText(meta.summary) || pickLocalizedText(meta.description))) ||
-        t('altsource.fallbackFdroidSummary');
-      summaryEn = meta ? pickEnglishText(meta.summary) || pickEnglishText(meta.description) : undefined;
-      apkFileName = String(latestApk.apkName || '');
-      version = typeof latestApk.versionName === 'string' ? latestApk.versionName : '';
-      addedMs = typeof latestApk.added === 'number' ? latestApk.added : undefined;
-      sizeBytes = typeof latestApk.size === 'number' ? latestApk.size : undefined;
-      rawCategory = meta?.categories;
-    } else {
-      // index-v2.json format
-      const pkgObj = entryVal as Record<string, unknown>;
-      const metadata =
-        pkgObj.metadata && typeof pkgObj.metadata === 'object'
-          ? (pkgObj.metadata as Record<string, unknown>)
-          : null;
-      const versions =
-        pkgObj.versions && typeof pkgObj.versions === 'object'
-          ? Object.values(pkgObj.versions as Record<string, unknown>).filter(
-              (v): v is Record<string, unknown> => Boolean(v && typeof v === 'object')
-            )
-          : [];
-      const firstVer = versions[0];
-      const fileObj =
-        firstVer?.file && typeof firstVer.file === 'object'
-          ? (firstVer.file as Record<string, unknown>)
-          : null;
-      const manifest =
-        firstVer?.manifest && typeof firstVer.manifest === 'object'
-          ? (firstVer.manifest as Record<string, unknown>)
-          : null;
-      if (!fileObj || typeof fileObj.name !== 'string') continue;
-
-      name = (metadata && pickLocalizedText(metadata.name)) || pkgName;
-      author =
-        metadata && typeof metadata.authorName === 'string' && metadata.authorName.trim()
-          ? metadata.authorName.trim()
-          : undefined;
-      repoUrl =
-        metadata && typeof metadata.sourceCode === 'string'
-          ? sanitizeHttpsUrl(metadata.sourceCode)
-          : undefined;
-      releaseNotes = cleanSourceNotes(firstVer ? pickLocalizedText(firstVer.whatsNew) : undefined);
-      summary =
-        (metadata && (pickLocalizedText(metadata.summary) || pickLocalizedText(metadata.description))) ||
-        t('altsource.fallbackFdroidSummary');
-      summaryEn = metadata
-        ? pickEnglishText(metadata.summary) || pickEnglishText(metadata.description)
-        : undefined;
-      apkFileName = fileObj.name.replace(/^\/+/, '');
-      version = typeof manifest?.versionName === 'string' ? manifest.versionName : '';
-      addedMs = typeof firstVer?.added === 'number' ? firstVer.added : undefined;
-      sizeBytes = typeof fileObj.size === 'number' ? fileObj.size : undefined;
-      rawCategory = metadata?.categories;
-    }
-
-    const downloadUrl = sanitizeSourceUrl(`${repoBase}/${apkFileName.replace(/^\/+/, '')}`);
-    if (!downloadUrl) continue;
-    const releasedAt = addedMs ? new Date(addedMs).toISOString() : undefined;
-
-    const cleanedSummary = cleanSourceSummary(summary) || t('altsource.fallbackFdroidSummary');
-    const cleanedSummaryEn = summaryEn ? cleanSourceSummary(summaryEn).slice(0, 120) : undefined;
-
-    parsed.push({
-      canonicalId: `android:${pkgName}`,
-      platform: 'android',
-      name,
-      author,
-      repoUrl: repoUrl || deriveRepoFromUrl(downloadUrl),
-      bundleId: pkgName,
-      summary: cleanedSummary.slice(0, 90),
-      ...(cleanedSummaryEn ? { summaryEn: cleanedSummaryEn } : {}),
-      releaseNotes,
-      category: classifyAppCategory(name, `${cleanedSummary} ${String(rawCategory || '')}`),
-      featured: false,
-      isOfficial: false,
-      updatedAt: releasedAt,
-      latestVersion: version || undefined,
-      channels: [
-        {
-          kind: 'altsource',
-          action: 'apk',
-          label: sourceLabel,
-          url: downloadUrl,
-          version: version || undefined,
-          releasedAt,
-          sizeBytes,
-          lastCheckedAt: nowIso,
-          status: 'ok'
-        }
-      ]
-    });
-  }
-
-  return parsed;
-}
-
 /** 剥离外部软件源简介句首搬运标签前缀（如【今日更新 · 实用工具】）；若剥离后为空则回退原值 */
 export function cleanSourceSummary(raw: string): string {
   const trimmed = raw.trim();
@@ -671,13 +433,13 @@ function withCacheBuster(rawUrl: string): string {
 }
 
 /**
- * Pure parser for custom source payloads (AltSource, Polaris `items`, or F-Droid JSON).
+ * Pure parser for custom source payloads (AltSource or Polaris `items` JSON).
  * Safe against invalid JSON strings and malformed structures.
  */
 export function parseCustomSourcePayload(
   rawInput: string | Record<string, unknown>,
   url: string,
-  platform: 'ios' | 'android' = 'ios'
+  _platform: 'ios' = 'ios'
 ): ParsedSourceResult | ParsedSourceError {
   let json: Record<string, unknown> | null = null;
   if (typeof rawInput === 'string') {
@@ -711,28 +473,23 @@ export function parseCustomSourcePayload(
   } catch {
     // keep fallbackHost
   }
-  const repoObj = json.repo && typeof json.repo === 'object' ? (json.repo as Record<string, unknown>) : null;
   const sourceName =
     (typeof json.name === 'string' && json.name.trim()) ||
-    (repoObj && pickLocalizedText(repoObj.name)) ||
     fallbackHost;
   const rawSourceIcon =
     (typeof json.iconURL === 'string' && json.iconURL) ||
     (typeof json.iconUrl === 'string' && json.iconUrl) ||
     (typeof json.icon === 'string' && json.icon) ||
     (typeof json.icon_url === 'string' && json.icon_url) ||
-    (repoObj && typeof repoObj.icon === 'string' && repoObj.icon) ||
     undefined;
   const sourceIconUrl = sanitizeSourceUrl(rawSourceIcon);
   const tintColor = normalizeTintColor(json.tintColor);
 
   let apps: AppEntry[] = [];
-  if (json.packages && typeof json.packages === 'object' && !Array.isArray(json.packages)) {
-    apps = parseFDroidApps(json, sourceName, url);
-  } else if (Array.isArray(json.apps)) {
-    apps = parseAltStoreApps(json, sourceName, platform);
+  if (Array.isArray(json.apps)) {
+    apps = parseAltStoreApps(json, sourceName);
   } else if (Array.isArray(json.items)) {
-    apps = parseNewWorldApps(json, sourceName, platform);
+    apps = parseNewWorldApps(json, sourceName);
   } else {
     return {
       ok: false,
@@ -763,7 +520,7 @@ export function parseCustomSourcePayload(
 /** Directly fetch and parse a custom JSON repository in the browser without any server proxy. */
 export async function fetchAndParseAltSource(
   url: string,
-  platform: 'ios' | 'android' = 'ios',
+  _platform: 'ios' = 'ios',
   opts?: { bypassCache?: boolean }
 ): Promise<ParsedSourceResult | ParsedSourceError> {
   if (!isSafeSourceUrl(url)) {
@@ -844,7 +601,7 @@ export async function fetchAndParseAltSource(
       };
     }
 
-    return parseCustomSourcePayload(json, url, platform);
+    return parseCustomSourcePayload(json, url, 'ios');
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       return {

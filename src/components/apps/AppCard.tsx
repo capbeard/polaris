@@ -300,9 +300,7 @@ function AppCard({
   const safeTelegramUrl = sanitizeTelegramUrl(app.telegramUrl) || repoTelegramUrl;
   const resolvedRepoUrl = repoTelegramUrl ? undefined : rawRepoUrl;
   const stableRepoKey =
-    app.platform === 'ios' || app.platform === 'android'
-      ? extractGitHubRepoKey(resolvedRepoUrl)
-      : null;
+    app.platform === 'ios' ? extractGitHubRepoKey(resolvedRepoUrl) : null;
   const stableReleaseTag =
     extractGitHubReleaseTag(rawPrimaryUrl) || extractGitHubReleaseTag(rawReleaseUrl);
   const notesVersionKey = `${app.canonicalId}::${app.latestVersion || ''}::${stableReleaseTag || ''}`;
@@ -330,7 +328,7 @@ function AppCard({
     let active = true;
     const bypass = notesRetryCount > 0;
     const runFetch = async () => {
-      if (app.platform !== 'ios' && app.platform !== 'android') {
+      if (app.platform !== 'ios') {
         if (active) setNotesStatus('empty');
         return;
       }
@@ -338,7 +336,7 @@ function AppCard({
       if (app.hasReleaseNotes) {
         setNotesStatus('loading');
         setNotesErrorMsg('');
-        const idxRes = await fetchReleaseNotesWithStatus(app.platform, app.canonicalId);
+        const idxRes = await fetchReleaseNotesWithStatus('ios', app.canonicalId);
         if (!active) return;
         if (idxRes.status === 'success') {
           setLazyNotesEntry({ key: notesVersionKey, text: idxRes.text });
@@ -431,22 +429,9 @@ function AppCard({
     app.platform === 'ios' &&
     primary?.action !== 'page' &&
     Boolean(rawPrimaryUrl && /\.ipa($|\?)/i.test(rawPrimaryUrl));
-  const isAndroidApk =
-    app.platform === 'android' &&
-    primary?.action !== 'page' &&
-    Boolean(
-      rawPrimaryUrl &&
-        (/\.apk(?:$|\?|#)/i.test(rawPrimaryUrl) || primary?.action === 'apk')
-    );
-  const isDirectPackage = isIosIpa || isAndroidApk;
+  const isDirectPackage = isIosIpa;
 
-  // Android without .apk direct link must show 「发布页」/「Releases」, never 「下载」
-  const primaryButtonLabel =
-    app.platform === 'android' && !isAndroidApk
-      ? t('card.releasePage')
-      : isDirectPackage
-        ? t('card.download')
-        : t('card.open');
+  const primaryButtonLabel = isDirectPackage ? t('card.download') : t('card.open');
 
   const activeSigner = getSignerById(getLastUsedSigner(prefs), prefs.customSigner, locale);
   const ipaFileName = isIosIpa && mirroredAction
@@ -533,19 +518,17 @@ function AppCard({
   const dateRight = maintenanceBadge?.label || formatShortDate(timeSource, locale);
   const starsText = formatGitHubStars(app.stars);
   const historyRepoKey =
-    app.platform === 'ios' || app.platform === 'android'
-      ? extractGitHubRepoKey(resolvedRepoUrl)
-      : null;
+    app.platform === 'ios' ? extractGitHubRepoKey(resolvedRepoUrl) : null;
 
   const handleToggleHistory = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!historyRepoKey || (app.platform !== 'ios' && app.platform !== 'android')) return;
+    if (!historyRepoKey || app.platform !== 'ios') return;
     const nextOpen = !historyOpen;
     setHistoryOpen(nextOpen);
     if (!nextOpen || historyItems !== null || historyLoading) return;
     setHistoryLoading(true);
     setHistoryError(null);
-    void fetchGitHubHistoryReleases(historyRepoKey, app.platform)
+    void fetchGitHubHistoryReleases(historyRepoKey, 'ios')
       .then((res) => {
         if (res.ok) setHistoryItems(res.items);
         else setHistoryError(res.message);
@@ -872,12 +855,11 @@ function AppCard({
         const rawMinOs = typeof app.minOsVersion === 'string' ? app.minOsVersion.trim() : '';
         const minOsLabel = (() => {
           if (!rawMinOs) return '';
-          if (/^(ios|ipados|android)\b/i.test(rawMinOs)) {
+          if (/^(ios|ipados)\b/i.test(rawMinOs)) {
             return rawMinOs.endsWith('+') ? rawMinOs : `${rawMinOs}+`;
           }
           const cleaned = rawMinOs.replace(/\.0$/, '');
-          const prefix = app.platform === 'android' ? 'Android' : 'iOS';
-          return `${prefix} ${cleaned}${cleaned.endsWith('+') ? '' : '+'}`;
+          return `iOS ${cleaned}${cleaned.endsWith('+') ? '' : '+'}`;
         })();
         const afterVerParts = [sizeText, minOsLabel].filter(Boolean);
         const coreParts = [...beforeVerParts, versionText, ...afterVerParts].filter(Boolean);

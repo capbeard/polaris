@@ -183,9 +183,7 @@ export default function UpdatableAppRow({
   const safeTelegramUrl = sanitizeTelegramUrl(app.telegramUrl) || repoTelegramUrl;
   const resolvedRepoUrl = repoTelegramUrl ? undefined : rawRepoUrl;
   const stableRepoKey =
-    app.platform === 'ios' || app.platform === 'android'
-      ? extractGitHubRepoKey(resolvedRepoUrl)
-      : null;
+    app.platform === 'ios' ? extractGitHubRepoKey(resolvedRepoUrl) : null;
   const stableReleaseTag =
     extractGitHubReleaseTag(rawPrimaryUrl) || extractGitHubReleaseTag(rawReleaseUrl);
   const notesVersionKey = `${app.canonicalId}::${app.latestVersion || ''}::${stableReleaseTag || ''}`;
@@ -209,7 +207,7 @@ export default function UpdatableAppRow({
     let active = true;
     const bypass = notesRetryCount > 0;
     const runFetch = async () => {
-      if (app.platform !== 'ios' && app.platform !== 'android') {
+      if (app.platform !== 'ios') {
         if (active) setNotesStatus('empty');
         return;
       }
@@ -217,7 +215,7 @@ export default function UpdatableAppRow({
       if (app.hasReleaseNotes) {
         setNotesStatus('loading');
         setNotesErrorMsg('');
-        const idxRes = await fetchReleaseNotesWithStatus(app.platform, app.canonicalId);
+        const idxRes = await fetchReleaseNotesWithStatus('ios', app.canonicalId);
         if (!active) return;
         if (idxRes.status === 'success') {
           setLazyNotesEntry({ key: notesVersionKey, text: idxRes.text });
@@ -314,13 +312,7 @@ export default function UpdatableAppRow({
     app.platform === 'ios' &&
     primary?.action !== 'page' &&
     Boolean(rawPrimaryUrl && /\.ipa($|\?)/i.test(rawPrimaryUrl));
-  const isAndroidApk =
-    app.platform === 'android' &&
-    primary?.action !== 'page' &&
-    Boolean(
-      rawPrimaryUrl && (/\.apk(?:$|\?|#)/i.test(rawPrimaryUrl) || primary?.action === 'apk')
-    );
-  const isDirectPackage = isIosIpa || isAndroidApk;
+  const isDirectPackage = isIosIpa;
 
   const fallbackPageUrl = rawReleaseUrl || rawPrimaryUrl || resolvedRepoUrl || '';
   const actionBaseUrl = isDirectPackage ? rawPrimaryUrl : fallbackPageUrl;
@@ -410,13 +402,13 @@ export default function UpdatableAppRow({
 
   const handleToggleHistory = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!stableRepoKey || (app.platform !== 'ios' && app.platform !== 'android')) return;
+    if (!stableRepoKey || app.platform !== 'ios') return;
     const nextOpen = !historyOpen;
     setHistoryOpen(nextOpen);
     if (!nextOpen || historyItems !== null || historyLoading) return;
     setHistoryLoading(true);
     setHistoryError(null);
-    void fetchGitHubHistoryReleases(stableRepoKey, app.platform)
+    void fetchGitHubHistoryReleases(stableRepoKey, 'ios')
       .then((res) => {
         if (res.ok) setHistoryItems(res.items);
         else setHistoryError(res.message);
@@ -514,7 +506,7 @@ export default function UpdatableAppRow({
                       color: 'var(--polaris-muted)'
                     }}
                   >
-                    {isAndroidApk ? 'APK' : 'IPA'}
+                    {isIosIpa ? 'IPA' : 'APP'}
                   </span>
                 )}
               </div>
@@ -578,20 +570,6 @@ export default function UpdatableAppRow({
                     e.preventDefault();
                     e.stopPropagation();
                     launchSigner(activeSigner.id);
-                  }}
-                  className="inline-flex items-center pl-3 pr-2 text-xs font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
-                >
-                  <span>{t('card.update')}</span>
-                </a>
-              ) : isAndroidApk && mirroredAction ? (
-                <a
-                  href={mirroredAction.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={t('card.updateDownloadApkTitle', { version: versionText })}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleRecordDownload();
                   }}
                   className="inline-flex items-center pl-3 pr-2 text-xs font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
                 >

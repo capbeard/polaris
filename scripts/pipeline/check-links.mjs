@@ -79,8 +79,7 @@ async function main() {
   const limit = parseLimitArg(process.argv.slice(2));
   const dryRun = process.argv.includes('--dry-run');
   const targets = [
-    path.join(DATA_DIR, 'apps', 'ios.json'),
-    path.join(DATA_DIR, 'apps', 'android.json')
+    path.join(DATA_DIR, 'apps', 'ios.json')
   ];
 
   const loaded = [];

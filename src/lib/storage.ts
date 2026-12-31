@@ -186,9 +186,6 @@ function generateCustomSourceId(): string {
 }
 
 function detectInitialPlatform(): Platform {
-  if (typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent)) {
-    return 'android';
-  }
   return 'ios';
 }
 
@@ -1067,13 +1064,7 @@ export function getPrefs(): UserPrefs {
 
   const language: LanguagePref = normalizeLanguagePref(raw.language);
 
-  const platform: Platform =
-    raw.platform === 'ios' ||
-    raw.platform === 'android' ||
-    raw.platform === 'windows' ||
-    raw.platform === 'macos'
-      ? raw.platform
-      : defaults.platform;
+  const platform: Platform = 'ios';
 
   const obRaw =
     raw.onboarding && typeof raw.onboarding === 'object'
@@ -1178,6 +1169,7 @@ export function savePrefs(partial: Partial<UserPrefs>): UserPrefs {
   const next: UserPrefs = {
     ...curr,
     ...stripUndefined(partialTop as Record<string, unknown>),
+    platform: 'ios',
     onboarding: {
       ...curr.onboarding,
       ...stripUndefined(partialOnboarding as Record<string, unknown> | undefined)
@@ -1581,7 +1573,7 @@ export function importBackupJson(rawText: string): ImportResult {
       appIcon: p.appIcon === 'piggy' ? 'piggy' : p.appIcon === 'pro' ? 'pro' : undefined,
       defaultSigner: safeDefaultSigner,
       customSigner: hasCustomField ? cleanCustom : undefined,
-      platform: p.platform,
+      platform: 'ios',
       onboarding: p.onboarding,
       mirror: p.mirror,
       telegramOverride: p.telegramOverride,

@@ -11,7 +11,6 @@ import type { AppCollection, AppEntry } from '@/types/contract';
 interface Props {
   collections: AppCollection[];
   apps: AppEntry[];
-  platform: 'ios' | 'android';
   activeCollectionId?: string | null;
   onSelect: (collection: AppCollection) => void;
 }
@@ -61,7 +60,6 @@ function CollectionMiniIcon({ app }: { app: AppEntry }) {
 export default function CollectionGrid({
   collections,
   apps,
-  platform,
   activeCollectionId,
   onSelect
 }: Props) {
@@ -69,7 +67,7 @@ export default function CollectionGrid({
   const resolvedList = useMemo(
     () =>
       orderCollectionsForLocale(collections, locale).map((col) => {
-        const matched = resolveCollectionApps(col, apps, platform);
+        const matched = resolveCollectionApps(col, apps);
         const localized = getLocalizedCollectionText(col, locale);
         return {
           col,
@@ -78,7 +76,7 @@ export default function CollectionGrid({
           previewApps: matched.slice(0, 3)
         };
       }),
-    [collections, apps, platform, locale]
+    [collections, apps, locale]
   );
 
   if (resolvedList.length === 0) return null;

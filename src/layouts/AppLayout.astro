@@ -872,18 +872,8 @@ const navItems = [
             return;
           }
 
-          const needIos = trackedFavs.some(
-            (f) => !f.canonicalId.startsWith('android:') || f.snapshot.targetId?.startsWith('ios:')
-          );
-          const needAndroid = trackedFavs.some(
-            (f) => f.canonicalId.startsWith('android:') || f.snapshot.targetId?.startsWith('android:')
-          );
-
-          void Promise.all([
-            needIos ? fetchBadgeCatalog('apps/ios-index.json', 'ios') : Promise.resolve({}),
-            needAndroid ? fetchBadgeCatalog('apps/android-index.json', 'android') : Promise.resolve({})
-          ]).then(([iosMap, androidMap]) => {
-            const merged: Record<string, BadgeCatalogEntry> = { ...iosMap, ...androidMap };
+          void fetchBadgeCatalog('apps/ios-index.json', 'ios').then((iosMap) => {
+            const merged: Record<string, BadgeCatalogEntry> = { ...iosMap };
             const customMap = buildCustomSourceAppMap();
             for (const [cid, ca] of Object.entries(customMap)) {
               const cVer = ca.latestVersion || ca.channels?.[0]?.version || '';
@@ -920,8 +910,6 @@ const navItems = [
                 const tid = fav.snapshot.targetId || '';
                 const baseEntry = merged[fav.canonicalId] || (tid ? merged[tid] : undefined);
                 let latestVer = baseEntry?.version || '';
-                const isAndroidFav =
-                  fav.canonicalId.startsWith('android:') || tid.startsWith('android:');
                 const repoKey =
                   extractGitHubRepoKey(baseEntry?.repoUrl) ||
                   extractGitHubRepoKey(baseEntry?.channelUrl) ||
@@ -929,7 +917,7 @@ const navItems = [
                 if (repoKey) {
                   const liveEntry = liveMap[repoKey];
                   const hasSamePlatformAsset = Boolean(
-                    liveEntry?.latestVersion && (isAndroidFav ? liveEntry.apkUrl : liveEntry.ipaUrl)
+                    liveEntry?.latestVersion && liveEntry.ipaUrl
                   );
                   if (hasSamePlatformAsset && liveEntry?.latestVersion) {
                     if (!latestVer || compareVersions(latestVer, liveEntry.latestVersion) === 'update') {

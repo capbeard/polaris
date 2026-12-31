@@ -6,7 +6,6 @@ import {
   saveCustomSourceCacheEntry
 } from '@/lib/customSourceCache';
 import {
-  fetchAndroidApps,
   fetchIosApps,
   fetchSiteConfig
 } from '@/lib/data';
@@ -72,12 +71,8 @@ function isValidAppCategory(cat?: string): cat is AppCategory {
 }
 
 function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh-CN'): AppEntry {
-  const platform: 'ios' | 'android' = fav.canonicalId.startsWith('android:')
-    ? 'android'
-    : 'ios';
   const safeUrl = sanitizeSourceUrl(fav.snapshot.url) || '';
   const isIpa = /\.ipa($|\?)/i.test(safeUrl);
-  const isApk = /\.apk($|\?)/i.test(safeUrl);
   const ghRepoMatch = safeUrl.match(/^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/i);
   const repoUrl = sanitizeHttpsUrl(fav.snapshot.repoUrl) || (ghRepoMatch ? `https://github.com/${ghRepoMatch[1]}/${ghRepoMatch[2]}` : undefined);
   const owner = fav.snapshot.author || ghRepoMatch?.[1];
@@ -89,7 +84,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh
 
   return {
     canonicalId: fav.canonicalId,
-    platform,
+    platform: 'ios',
     name: fav.snapshot.title,
     ...(owner ? { author: owner } : {}),
     ...(repoUrl ? { repoUrl } : {}),
@@ -108,7 +103,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh
       ? [
           {
             kind: repoUrl ? 'official' : 'altsource',
-            action: isIpa ? 'ipa' : isApk ? 'apk' : 'page',
+            action: isIpa ? 'ipa' : 'page',
             label: repoUrl ? 'GitHub' : translateGlobal('card.favDirectLabel', undefined, locale),
             url: safeUrl,
             ...(resolvedVer ? { version: resolvedVer } : {}),
@@ -188,16 +183,15 @@ export default function FavoritesPanel() {
   }, []);
 
   const refreshCatalogs = useCallback((bypassCache = false) => {
-    void Promise.all([
-      fetchIosApps(bypassCache).catch(() => null),
-      fetchAndroidApps(bypassCache).catch(() => null)
-    ]).then(([iosRes, androidRes]) => {
-      const appsMap: Record<string, AppEntry> = {};
-      for (const app of [...(iosRes?.items || []), ...(androidRes?.items || [])]) {
-        appsMap[app.canonicalId] = app;
-      }
-      if (Object.keys(appsMap).length > 0) setAppCatalog(appsMap);
-    });
+    void fetchIosApps(bypassCache)
+      .catch(() => null)
+      .then((iosRes) => {
+        const appsMap: Record<string, AppEntry> = {};
+        for (const app of iosRes?.items || []) {
+          appsMap[app.canonicalId] = app;
+        }
+        if (Object.keys(appsMap).length > 0) setAppCatalog(appsMap);
+      });
   }, []);
 
   useEffect(() => {
@@ -222,11 +216,7 @@ export default function FavoritesPanel() {
         if (sources.length > 0) {
           void Promise.all(
             sources.map(async (src) => {
-              const parsed = await fetchAndParseAltSource(
-                src.url,
-                src.platform === 'android' ? 'android' : 'ios',
-                { bypassCache: true }
-              );
+              const parsed = await fetchAndParseAltSource(src.url, 'ios', { bypassCache: true });
               if (parsed.ok) {
                 saveCustomSourceCacheEntry(src.id, {
                   sourceName: parsed.sourceName,
@@ -418,17 +408,6 @@ export default function FavoritesPanel() {
   );
 
   const updatableCount = updatableFavorites.length;
-  const hasMixedPlatforms = useMemo(() => {
-    let hasIos = false;
-    let hasAndroid = false;
-    for (const f of favorites) {
-      if (f.type !== 'app') continue;
-      if (f.canonicalId.startsWith('android:')) hasAndroid = true;
-      else hasIos = true;
-      if (hasIos && hasAndroid) return true;
-    }
-    return false;
-  }, [favorites]);
 
   useEffect(() => {
     const hasTracked = favorites.some(
@@ -562,7 +541,6 @@ export default function FavoritesPanel() {
           siteConfig={siteConfig}
           favorites={favorites}
           showCategoryBadge
-          showPlatformBadge={hasMixedPlatforms}
           showPinButton
           showDownloadedBanner
           liveReleaseNotes={matchedLiveNotes}
@@ -684,7 +662,6 @@ export default function FavoritesPanel() {
         favRecord={fav}
         prefs={prefs}
         siteConfig={siteConfig}
-        showPlatformBadge={hasMixedPlatforms}
         liveReleaseNotes={matchedLiveNotes}
         onCopy={copyText}
         onToast={showToast}

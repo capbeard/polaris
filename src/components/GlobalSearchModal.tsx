@@ -9,7 +9,6 @@ import {
   type CachedCustomSourceData
 } from '@/lib/customSourceCache';
 import {
-  fetchAndroidApps,
   fetchCollectionsConfig,
   fetchIosApps,
   fetchSiteConfig,
@@ -79,12 +78,8 @@ function isValidAppCategory(cat?: string): cat is AppCategory {
 }
 
 function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh-CN'): AppEntry {
-  const platform: 'ios' | 'android' = fav.canonicalId.startsWith('android:')
-    ? 'android'
-    : 'ios';
   const safeUrl = sanitizeSourceUrl(fav.snapshot.url) || '';
   const isIpa = /\.ipa($|\?)/i.test(safeUrl);
-  const isApk = /\.apk($|\?)/i.test(safeUrl);
   const ghRepoMatch = safeUrl.match(
     /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/i
   );
@@ -102,7 +97,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh
 
   return {
     canonicalId: fav.canonicalId,
-    platform,
+    platform: 'ios',
     name: fav.snapshot.title,
     ...(owner ? { author: owner } : {}),
     ...(repoUrl ? { repoUrl } : {}),
@@ -123,7 +118,7 @@ function buildFallbackAppEntry(fav: FavoriteRecord, locale: ResolvedLocale = 'zh
       ? [
           {
             kind: repoUrl ? 'official' : 'altsource',
-            action: isIpa ? 'ipa' : isApk ? 'apk' : 'page',
+            action: isIpa ? 'ipa' : 'page',
             label: repoUrl ? 'GitHub' : translateGlobal('card.favDirectLabel', undefined, locale),
             url: safeUrl,
             ...(resolvedVer ? { version: resolvedVer } : {}),
@@ -157,7 +152,6 @@ export default function GlobalSearchModal() {
   const [customSources, setCustomSources] = useState<CustomSource[]>([]);
   const [sourceCache, setSourceCache] = useState<Record<string, CachedCustomSourceData>>({});
   const [iosApps, setIosApps] = useState<AppEntry[]>([]);
-  const [androidApps, setAndroidApps] = useState<AppEntry[]>([]);
   const [collectionsConfig, setCollectionsConfig] = useState<CollectionsConfig | null>(null);
   const [liveReleases, setLiveReleases] = useState<Record<string, LiveReleaseInfo>>({});
   const [catalogLoaded, setCatalogLoaded] = useState(false);
@@ -179,8 +173,6 @@ export default function GlobalSearchModal() {
   const inspectingGhIdsRef = useRef<Set<string>>(new Set());
   const loadingCatalogRef = useRef(false);
 
-  const platform: 'ios' | 'android' = prefs.platform === 'android' ? 'android' : 'ios';
-
   const syncLocal = useCallback(() => {
     setPrefs(getPrefs());
     setFavorites(getFavorites());
@@ -194,15 +186,13 @@ export default function GlobalSearchModal() {
     loadingCatalogRef.current = true;
     setCatalogLoading(true);
     try {
-      const [cfg, iosRes, androidRes, colsRes] = await Promise.all([
+      const [cfg, iosRes, colsRes] = await Promise.all([
         fetchSiteConfig().catch(() => null),
         fetchIosApps(false).catch(() => null),
-        fetchAndroidApps(false).catch(() => null),
         fetchCollectionsConfig(false).catch(() => null)
       ]);
       if (cfg) setSiteConfig(cfg);
       if (iosRes?.items) setIosApps(iosRes.items);
-      if (androidRes?.items) setAndroidApps(androidRes.items);
       if (colsRes) setCollectionsConfig(colsRes);
       setCatalogLoaded(true);
     } finally {
@@ -233,14 +223,14 @@ export default function GlobalSearchModal() {
       if (isHome) {
         window.dispatchEvent(
           new CustomEvent('polaris:select-collection', {
-            detail: { collectionId: col.id, platform }
+            detail: { collectionId: col.id }
           })
         );
       } else {
         window.location.href = toNativeRouteUrl(`/?collection=${encodeURIComponent(col.id)}`);
       }
     },
-    [closeModal, platform]
+    [closeModal]
   );
 
   const openModalSync = useCallback(
@@ -357,7 +347,7 @@ export default function GlobalSearchModal() {
       setSearchScope('github');
       setShowLowRelGh(false);
       setGhState({ loading: true, query: q, items: [] });
-      const res = await searchGitHubRepos(q, platform);
+      const res = await searchGitHubRepos(q, 'ios');
       if (reqId !== ghReqIdRef.current) return;
       if (res.ok) {
         setGhState({
@@ -376,16 +366,16 @@ export default function GlobalSearchModal() {
         fallbackUrl: res.fallbackUrl
       });
     },
-    [query, platform]
+    [query]
   );
 
   const handleInspectGhHit = useCallback(
     (hit: GitHubRepoHit) => {
-      const flightKey = `${platform}:${hit.id}`;
+      const flightKey = `ios:${hit.id}`;
       if (hit.inspected || inspectingGhIdsRef.current.has(flightKey)) return;
       const reqId = ghReqIdRef.current;
       inspectingGhIdsRef.current.add(flightKey);
-      void fetchGitHubRepoRelease(hit.fullName, platform)
+      void fetchGitHubRepoRelease(hit.fullName, 'ios')
         .then((rel) => {
           if (reqId !== ghReqIdRef.current || !rel.inspected) return;
           setGhState((prev) => {
@@ -405,7 +395,7 @@ export default function GlobalSearchModal() {
                   releasePublishedAt: rel.publishedAt || item.releasePublishedAt,
                   releaseNotes: rel.releaseNotes || item.releaseNotes,
                   latestVersion: rel.latestVersion || item.latestVersion,
-                  assetKind: rel.matched ? (platform === 'android' ? 'apk' : 'ipa') : item.assetKind
+                  assetKind: rel.matched ? 'ipa' : item.assetKind
                 };
               })
             };
@@ -415,7 +405,7 @@ export default function GlobalSearchModal() {
           inspectingGhIdsRef.current.delete(flightKey);
         });
     },
-    [platform]
+    []
   );
 
   const trimmedQuery = query.trim().toLowerCase();
@@ -423,9 +413,8 @@ export default function GlobalSearchModal() {
   const catalogMap = useMemo(() => {
     const map: Record<string, AppEntry> = {};
     for (const app of iosApps) map[app.canonicalId] = app;
-    for (const app of androidApps) map[app.canonicalId] = app;
     return map;
-  }, [iosApps, androidApps]);
+  }, [iosApps]);
 
   const customAppMap = useMemo(() => {
     const map: Record<string, AppEntry> = {};
@@ -470,7 +459,7 @@ export default function GlobalSearchModal() {
       if (info.telegramUrl && !existing.telegramUrl) existing.telegramUrl = info.telegramUrl;
       if (
         info.canonicalId &&
-        (!existing.canonicalId || (info.preferCanonical && info.platform === platform))
+        (!existing.canonicalId || info.preferCanonical)
       ) {
         existing.canonicalId = info.canonicalId;
         existing.platform = info.platform;
@@ -478,9 +467,7 @@ export default function GlobalSearchModal() {
       map.set(repoKey, existing);
     };
 
-    const orderedCatalog =
-      platform === 'android' ? [...androidApps, ...iosApps] : [...iosApps, ...androidApps];
-    for (const app of orderedCatalog) {
+    for (const app of iosApps) {
       const rk =
         extractGitHubRepoKey(app.repoUrl) ||
         extractGitHubRepoKey(app.channels[0]?.url) ||
@@ -520,7 +507,7 @@ export default function GlobalSearchModal() {
         iconUrl: fav.snapshot.iconUrl,
         isOfficial: fav.snapshot.isOfficial,
         canonicalId: fav.canonicalId,
-        platform: fav.canonicalId.startsWith('android:') ? 'android' : 'ios',
+        platform: 'ios',
         telegramUrl: fav.snapshot.telegramUrl
       });
     }
@@ -545,7 +532,7 @@ export default function GlobalSearchModal() {
       });
     }
     return resolved;
-  }, [iosApps, androidApps, customSources, sourceCache, favorites, platform]);
+  }, [iosApps, customSources, sourceCache, favorites]);
 
   const expandedQuery = useMemo(() => expandQuerySynonyms(trimmedQuery), [trimmedQuery]);
 
@@ -640,12 +627,8 @@ export default function GlobalSearchModal() {
 
   const rawCatalogMatches = useMemo(() => {
     if (!expandedQuery.query) return [];
-    const ordered =
-      platform === 'android'
-        ? [...androidApps, ...iosApps]
-        : [...iosApps, ...androidApps];
     const scored: Array<{ app: AppEntry; score: number }> = [];
-    for (const app of ordered) {
+    for (const app of iosApps) {
       const score = scoreLocalAppMatch(
         {
           name: app.name,
@@ -661,7 +644,7 @@ export default function GlobalSearchModal() {
     }
     scored.sort((a, b) => b.score - a.score);
     return scored.map((item) => item.app);
-  }, [expandedQuery, platform, iosApps, androidApps]);
+  }, [expandedQuery, iosApps]);
 
   const {
     favorites: favoriteMatches,
@@ -862,12 +845,9 @@ export default function GlobalSearchModal() {
           <div className="mx-auto w-full max-w-[480px] lg:max-w-[880px] space-y-5">
             {!trimmedQuery && !ghState && (() => {
               const activePlatformCollections = orderCollectionsForLocale(
-                platform === 'android'
-                  ? collectionsConfig?.android || []
-                  : collectionsConfig?.ios || [],
+                collectionsConfig?.ios || [],
                 locale
               );
-              const activePlatformApps = platform === 'android' ? androidApps : iosApps;
               return (
                 <div className="space-y-4">
                   {activePlatformCollections.length > 0 && (
@@ -877,15 +857,12 @@ export default function GlobalSearchModal() {
                           {t('apps.collections.title')}
                         </h2>
                         <span className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                          {t('apps.collections.featuredLabel', {
-                            platform: platform === 'android' ? 'Android' : 'iOS'
-                          })}
+                          {t('apps.collections.featuredLabel', { platform: 'iOS' })}
                         </span>
                       </div>
                       <CollectionGrid
                         collections={activePlatformCollections}
-                        apps={activePlatformApps}
-                        platform={platform}
+                        apps={iosApps}
                         onSelect={handleSelectCollection}
                       />
                     </section>
@@ -1205,7 +1182,7 @@ export default function GlobalSearchModal() {
                         ghState.items.some((i) => i.hasIpa || i.assetKind === 'ipa') &&
                         ghState.items.some((i) => i.hasApk || i.assetKind === 'apk');
                       const renderHit = (hit: GitHubRepoHit) => {
-                        const baseHitApp = githubHitToAppEntry(hit, platform);
+                        const baseHitApp = githubHitToAppEntry(hit, 'ios');
                         const localMeta = localRepoMetaMap.get(hit.fullName.toLowerCase());
                         const hitApp: AppEntry = localMeta
                           ? {
@@ -1221,7 +1198,7 @@ export default function GlobalSearchModal() {
                             }
                           : baseHitApp;
                         const hasHitPackage = hit.assetKind === 'ipa' || hit.assetKind === 'apk';
-                        const auxBadge = getGitHubHitAuxBadge(hit, platform, locale);
+                        const auxBadge = getGitHubHitAuxBadge(hit, 'ios', locale);
                         return (
                           <AppCard
                             key={`gh:${hit.id}`}

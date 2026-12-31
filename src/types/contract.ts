@@ -137,7 +137,6 @@ export interface CollectionsConfig {
   schemaVersion: number;
   updatedAt: string;
   ios: AppCollection[];
-  android: AppCollection[];
 }
 
 export type EnhancementGroup = 'script-repo' | 'net-aggregate';

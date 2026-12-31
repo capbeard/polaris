@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PIPELINE_DIR, ROOT_DIR } from './lib.mjs';
 
-// Data steps: one failing must not discard the other's fresh data.
-const dataSteps = ['sync-ios.mjs', 'sync-android.mjs'];
+// Data steps: iOS catalog sync.
+const dataSteps = ['sync-ios.mjs'];
 
 function runStep(script) {
   console.log(`\n==> Running ${script}`);

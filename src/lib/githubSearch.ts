@@ -38,8 +38,9 @@ export type GitHubSearchResult =
   | { ok: true; items: GitHubRepoHit[]; fromCache: boolean }
   | { ok: false; rateLimited: boolean; message: string; fallbackUrl: string };
 
-const CACHE_KEY = 'polaris:gh-search-cache:v5';
+const CACHE_KEY = 'polaris:gh-search-cache:v6';
 const LEGACY_CACHE_KEYS = [
+  'polaris:gh-search-cache:v5',
   'polaris:gh-search-cache:v4',
   'polaris:gh-search-cache:v3',
   'polaris:gh-search-cache:v2',
@@ -106,7 +107,7 @@ const CJK_RE = /[\u3400-\u9fff]/;
  */
 export function buildGitHubSearchQualifier(
   rawQuery: string,
-  mode: GitHubSearchMode
+  mode: GitHubSearchMode = 'ios'
 ): string {
   const q = rawQuery.trim();
   const platformFilter = mode === 'ios' ? '(ipa OR ios OR sideload)' : '(apk OR android)';
@@ -121,6 +122,72 @@ export function buildGitHubSearchQualifier(
   }
 
   return `${q} ${platformFilter}`;
+}
+
+const EXPLICIT_PLATFORM_TERM_RE = /\b(?:ipa|ios|sideload|apk|android)\b|topic:/i;
+
+/**
+ * Build a bare repository search qualifier without platform keywords so cross-platform
+ * projects whose descriptions omit `ipa`/`ios`/`sideload` (e.g. `itv`) can still be
+ * discovered and verified via their GitHub Releases `.ipa` assets.
+ */
+export function buildGitHubBareSearchQualifier(rawQuery: string): string {
+  const q = rawQuery.trim();
+  if (!q) return '';
+  if (CJK_RE.test(q) && !/\s/.test(q) && !q.includes('"')) {
+    const primaryEn = getPrimaryEnglishIntentTerm(q);
+    if (primaryEn) return primaryEn;
+    return `"${q}"`;
+  }
+  return q;
+}
+
+function isSpecificProjectNameQuery(rawQuery: string): boolean {
+  const q = rawQuery.trim();
+  if (!q || /\s/.test(q) || q.includes('"')) return false;
+  if (CJK_RE.test(q) && Boolean(getPrimaryEnglishIntentTerm(q))) return false;
+  return true;
+}
+
+function isExactRepoNameMatch(
+  hit: Pick<GitHubRepoHit, 'name' | 'fullName'>,
+  rawQuery: string
+): boolean {
+  const qLower = rawQuery.trim().toLowerCase();
+  if (!qLower) return false;
+  return hit.name.toLowerCase() === qLower || hit.fullName.toLowerCase() === qLower;
+}
+
+/**
+ * Decide whether to run a single supplemental bare-keyword GitHub repo search after the
+ * platform-qualified search, balancing cross-platform recall against API quota:
+ * - Skip when the user already typed explicit platform/topic qualifiers.
+ * - Trigger when qualified search found 0 target-package hits, <4 non-noise hits,
+ *   or a specific project name query did not yet yield an exact-name target-package hit.
+ */
+export function shouldSupplementBareGitHubSearch(
+  rawQuery: string,
+  qualifiedHits: GitHubRepoHit[],
+  mode: GitHubSearchMode = 'ios'
+): boolean {
+  const q = rawQuery.trim();
+  if (!q || EXPLICIT_PLATFORM_TERM_RE.test(q)) return false;
+
+  const targetExt = mode === 'android' ? 'apk' : 'ipa';
+  const matchedPackageHits = qualifiedHits.filter((h) => h.assetKind === targetExt);
+  if (matchedPackageHits.length === 0) return true;
+
+  const nonNoiseHits = qualifiedHits.filter((h) => !h.isLowRelevance);
+  if (nonNoiseHits.length < 4) return true;
+
+  if (
+    isSpecificProjectNameQuery(q) &&
+    !matchedPackageHits.some((h) => isExactRepoNameMatch(h, q))
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 /**
@@ -208,15 +275,11 @@ export function dedupeLocalSearchGroups<TFav, TCat, TCustom>(
 /** Return restrained gray status label for cross-platform or non-package GitHub search hits. */
 export function getGitHubHitAuxBadge(
   hit: Pick<GitHubRepoHit, 'assetKind' | 'hasIpa' | 'hasApk' | 'inspected' | 'isLowRelevance'>,
-  mode: 'ios' | 'android',
+  mode: 'ios' | 'android' = 'ios',
   locale: ResolvedLocale = 'zh-CN'
 ): string | undefined {
   if (mode === 'ios' && hit.assetKind !== 'ipa') {
     if (hit.hasApk && !hit.hasIpa) return t('search.badgeApkOnly', undefined, locale);
-    if (hit.isLowRelevance || hit.inspected) return t('search.badgeNonPackage', undefined, locale);
-  }
-  if (mode === 'android' && hit.assetKind !== 'apk') {
-    if (hit.hasIpa && !hit.hasApk) return t('search.badgeIpaOnly', undefined, locale);
     if (hit.isLowRelevance || hit.inspected) return t('search.badgeNonPackage', undefined, locale);
   }
   return undefined;
@@ -518,10 +581,84 @@ export async function searchGitHubAltSources(
   }
 }
 
+interface RawGitHubRepoItem {
+  id: number;
+  full_name?: string;
+  name?: string;
+  description?: string | null;
+  html_url?: string;
+  stargazers_count?: number;
+  updated_at?: string;
+  topics?: string[];
+}
+
+function mapRawGitHubItems(rawList: RawGitHubRepoItem[], mode: GitHubSearchMode): GitHubRepoHit[] {
+  return rawList
+    .map((item): GitHubRepoHit | null => {
+      const htmlUrl = sanitizeHttpsUrl(item.html_url);
+      if (!htmlUrl || !item.full_name) return null;
+      const topics = Array.isArray(item.topics) ? item.topics : [];
+      const name = item.name || item.full_name;
+      const desc = typeof item.description === 'string' ? item.description : '';
+      return {
+        id: item.id,
+        fullName: item.full_name,
+        name,
+        description: desc || t('gh.noRepoDescription'),
+        htmlUrl,
+        stars: typeof item.stargazers_count === 'number' ? item.stargazers_count : 0,
+        updatedAt: typeof item.updated_at === 'string' ? item.updated_at : '',
+        topics: topics.slice(0, 4),
+        assetKind: 'none',
+        isLowRelevance: isNoiseRepo(item.full_name, name, topics, mode, desc)
+      };
+    })
+    .filter((x): x is GitHubRepoHit => x !== null);
+}
+
+async function inspectGitHubHits(
+  targets: GitHubRepoHit[],
+  mode: GitHubSearchMode
+): Promise<boolean> {
+  if (targets.length === 0) return true;
+  const ext = mode === 'android' ? 'apk' : 'ipa';
+  let allCompleted = true;
+  const checks = await Promise.all(targets.map((hit) => inspectReleaseAsset(hit.fullName, ext)));
+  checks.forEach((chk, idx) => {
+    const target = targets[idx];
+    if (!target) return;
+    if (!chk.inspected) {
+      allCompleted = false;
+      target.inspected = false;
+      return;
+    }
+    target.inspected = true;
+    target.hasIpa = chk.hasIpa;
+    target.hasApk = chk.hasApk;
+    target.releaseUrl = chk.releaseUrl;
+    target.releaseAssetUrl = chk.releaseAssetUrl;
+    target.assetSize = chk.assetSize;
+    target.releasePublishedAt = chk.publishedAt;
+    target.releaseNotes = chk.releaseNotes;
+    target.latestVersion = chk.latestVersion;
+    if (chk.matched) {
+      target.assetKind = ext;
+      target.isLowRelevance = false;
+    } else if (
+      (mode === 'ios' && chk.hasApk && !chk.hasIpa) ||
+      (mode === 'android' && chk.hasIpa && !chk.hasApk)
+    ) {
+      // Cross-platform-only package (e.g. Android .apk without .ipa under iOS mode): fold to bottom
+      target.isLowRelevance = true;
+    }
+  });
+  return allCompleted;
+}
+
 /** Client-side direct GitHub Search API call with 20m cache and 403/429 graceful fallback. */
 export async function searchGitHubRepos(
   rawQuery: string,
-  mode: GitHubSearchMode
+  mode: GitHubSearchMode = 'ios'
 ): Promise<GitHubSearchResult> {
   const q = rawQuery.trim();
   const fallbackUrl = `https://github.com/search?q=${encodeURIComponent(q)}&type=repositories`;
@@ -573,89 +710,78 @@ export async function searchGitHubRepos(
       };
     }
 
-    const data = (await res.json()) as {
-      items?: Array<{
-        id: number;
-        full_name?: string;
-        name?: string;
-        description?: string | null;
-        html_url?: string;
-        stargazers_count?: number;
-        updated_at?: string;
-        topics?: string[];
-      }>;
-    };
-
+    const data = (await res.json()) as { items?: RawGitHubRepoItem[] };
     const rawList = Array.isArray(data.items) ? data.items : [];
-    const mappedHits: GitHubRepoHit[] = rawList
-      .map((item): GitHubRepoHit | null => {
-        const htmlUrl = sanitizeHttpsUrl(item.html_url);
-        if (!htmlUrl || !item.full_name) return null;
-        const topics = Array.isArray(item.topics) ? item.topics : [];
-        const name = item.name || item.full_name;
-        const desc = typeof item.description === 'string' ? item.description : '';
-        return {
-          id: item.id,
-          fullName: item.full_name,
-          name,
-          description: desc || t('gh.noRepoDescription'),
-          htmlUrl,
-          stars: typeof item.stargazers_count === 'number' ? item.stargazers_count : 0,
-          updatedAt: typeof item.updated_at === 'string' ? item.updated_at : '',
-          topics: topics.slice(0, 4),
-          assetKind: 'none',
-          isLowRelevance: isNoiseRepo(item.full_name, name, topics, mode, desc)
-        };
-      })
-      .filter((x): x is GitHubRepoHit => x !== null);
+    const mappedHits = mapRawGitHubItems(rawList, mode);
 
     const nonNoise = mappedHits.filter((h) => !h.isLowRelevance);
     const noise = mappedHits.filter((h) => h.isLowRelevance);
 
-    let allInspectionsCompleted = true;
-    if ((mode === 'ios' || mode === 'android') && nonNoise.length > 0) {
-      const ext = mode === 'ios' ? 'ipa' : 'apk';
-      const inspectTargets = nonNoise.slice(0, 8);
-      const checks = await Promise.all(
-        inspectTargets.map((hit) => inspectReleaseAsset(hit.fullName, ext))
-      );
-      checks.forEach((chk, idx) => {
-        const target = inspectTargets[idx];
-        if (!target) return;
-        if (!chk.inspected) {
+    const ext = mode === 'android' ? 'apk' : 'ipa';
+    let allInspectionsCompleted = await inspectGitHubHits(nonNoise.slice(0, 8), mode);
+
+    const mergedHits: GitHubRepoHit[] = [...nonNoise, ...noise];
+
+    if (shouldSupplementBareGitHubSearch(q, mergedHits, mode)) {
+      const bareQualifier = buildGitHubBareSearchQualifier(q);
+      if (bareQualifier && bareQualifier.toLowerCase() !== qualifier.toLowerCase()) {
+        try {
+          const bareUrl = `https://api.github.com/search/repositories?q=${encodeURIComponent(
+            bareQualifier
+          )}&sort=stars&order=desc&per_page=8`;
+          const bareRes = await fetchWithTimeout(bareUrl, 6500);
+          if (bareRes.ok) {
+            const bareData = (await bareRes.json()) as { items?: RawGitHubRepoItem[] };
+            const seenKeys = new Set(mergedHits.map((h) => h.fullName.toLowerCase()));
+            const bareMapped = mapRawGitHubItems(
+              Array.isArray(bareData.items) ? bareData.items : [],
+              mode
+            ).filter((hit) => {
+              const key = hit.fullName.toLowerCase();
+              if (seenKeys.has(key)) return false;
+              seenKeys.add(key);
+              return true;
+            });
+
+            const qLower = q.toLowerCase();
+            const bareNonNoise = bareMapped.filter((h) => !h.isLowRelevance);
+            const bareNoise = bareMapped.filter((h) => h.isLowRelevance);
+
+            // Prioritize exact/substring repo name matches for Release probing under quota cap
+            const prioritizedBare = [...bareNonNoise].sort((a, b) => {
+              const aExact = isExactRepoNameMatch(a, q) ? 0 : a.name.toLowerCase().includes(qLower) ? 1 : 2;
+              const bExact = isExactRepoNameMatch(b, q) ? 0 : b.name.toLowerCase().includes(qLower) ? 1 : 2;
+              if (aExact !== bExact) return aExact - bExact;
+              return b.stars - a.stars;
+            });
+
+            const bareTargets = prioritizedBare.slice(0, 5);
+            const bareInspectedOk = await inspectGitHubHits(bareTargets, mode);
+            if (!bareInspectedOk) {
+              allInspectionsCompleted = false;
+            }
+
+            // Fold bare-search hits without a matching package into the bottom section
+            for (const hit of bareNonNoise) {
+              if (hit.assetKind !== ext) {
+                hit.isLowRelevance = true;
+              }
+            }
+
+            mergedHits.push(...bareNonNoise, ...bareNoise);
+          } else {
+            allInspectionsCompleted = false;
+          }
+        } catch {
           allInspectionsCompleted = false;
-          target.inspected = false;
-          return;
         }
-        target.inspected = true;
-        target.hasIpa = chk.hasIpa;
-        target.hasApk = chk.hasApk;
-        target.releaseUrl = chk.releaseUrl;
-        target.releaseAssetUrl = chk.releaseAssetUrl;
-        target.assetSize = chk.assetSize;
-        target.releasePublishedAt = chk.publishedAt;
-        target.releaseNotes = chk.releaseNotes;
-        target.latestVersion = chk.latestVersion;
-        if (chk.matched) {
-          target.assetKind = ext;
-          target.isLowRelevance = false;
-        } else if (
-          (mode === 'ios' && chk.hasApk && !chk.hasIpa) ||
-          (mode === 'android' && chk.hasIpa && !chk.hasApk)
-        ) {
-          // Cross-platform-only package (e.g. Android .apk without .ipa under iOS mode): fold to bottom
-          target.isLowRelevance = true;
-        }
-      });
+      }
     }
 
-    const baseHits = [...nonNoise, ...noise].sort((a, b) => {
-      if (mode === 'ios' || mode === 'android') {
-        const ext = mode === 'ios' ? 'ipa' : 'apk';
-        const aTier = a.assetKind === ext ? 0 : a.isLowRelevance ? 2 : 1;
-        const bTier = b.assetKind === ext ? 0 : b.isLowRelevance ? 2 : 1;
-        if (aTier !== bTier) return aTier - bTier;
-      }
+    const baseHits = mergedHits.sort((a, b) => {
+      const aTier = a.assetKind === ext ? 0 : a.isLowRelevance ? 2 : 1;
+      const bTier = b.assetKind === ext ? 0 : b.isLowRelevance ? 2 : 1;
+      if (aTier !== bTier) return aTier - bTier;
       return b.stars - a.stars;
     });
 

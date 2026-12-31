@@ -28,7 +28,7 @@ import {
 } from '@/lib/customSourceCache';
 import { formatGitHubStars, getAvatarInitial } from '@/lib/format';
 import { searchGitHubAltSources } from '@/lib/githubSearch';
-import { t as translateGlobal, useLocale } from '@/lib/i18n';
+import { useLocale } from '@/lib/i18n';
 import { formatVersionBadge } from '@/lib/mirror';
 import { shareContent, triggerHaptic, type ShareImportPayload } from '@/lib/native';
 import {
@@ -73,14 +73,11 @@ interface SourceLoadState {
 
 const ACTIVE_SOURCE_SESSION_PREFIX = 'polaris:active-custom-source:v1:';
 
-function readSessionActiveSource(
-  platform: 'ios' | 'android',
-  sources: CustomSource[]
-): string {
+function readSessionActiveSource(sources: CustomSource[]): string {
   if (sources.length === 0) return '';
   if (typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined') {
     try {
-      const saved = window.sessionStorage.getItem(`${ACTIVE_SOURCE_SESSION_PREFIX}${platform}`);
+      const saved = window.sessionStorage.getItem(`${ACTIVE_SOURCE_SESSION_PREFIX}ios`);
       if (saved && saved !== 'all' && sources.some((s) => s.id === saved)) {
         return saved;
       }
@@ -91,12 +88,12 @@ function readSessionActiveSource(
   return sources[0].id;
 }
 
-function writeSessionActiveSource(platform: 'ios' | 'android', sourceId: string): void {
+function writeSessionActiveSource(sourceId: string): void {
   if (typeof window === 'undefined' || typeof window.sessionStorage === 'undefined') {
     return;
   }
   try {
-    const key = `${ACTIVE_SOURCE_SESSION_PREFIX}${platform}`;
+    const key = `${ACTIVE_SOURCE_SESSION_PREFIX}ios`;
     if (!sourceId) {
       window.sessionStorage.removeItem(key);
     } else {
@@ -115,15 +112,11 @@ function isTelegramBackedSource(name: string, url: string, apps?: AppEntry[]): b
 }
 
 function getSourceEyebrow(
-  src: CustomSource,
-  apps?: AppEntry[],
-  locale: ResolvedLocale = 'zh-CN'
+  _src: CustomSource,
+  _apps?: AppEntry[],
+  _locale: ResolvedLocale = 'zh-CN'
 ): string {
-  const hasIos = (apps || []).some((a) => a.platform !== 'android');
-  const hasAndroid = (apps || []).some((a) => a.platform === 'android');
-  if (hasIos && hasAndroid) return translateGlobal('sources.eyebrowDual', undefined, locale);
-  if (hasAndroid) return 'ANDROID';
-  return src.kind === 'fdroid' ? 'F-DROID' : 'ALTSOURCE';
+  return 'ALTSOURCE';
 }
 
 function formatSourceDisplayUrl(url: string): string {
@@ -231,7 +224,6 @@ function SourceIconBadge({
 }
 
 interface Props {
-  platform: 'ios' | 'android';
   prefs: UserPrefs;
   siteConfig: SiteConfig | null;
   customSources: CustomSource[];
@@ -245,7 +237,6 @@ interface Props {
 }
 
 export default function CustomSourcesPanel({
-  platform,
   prefs,
   siteConfig,
   customSources,
@@ -261,10 +252,10 @@ export default function CustomSourcesPanel({
   const tRef = useRef(t);
   tRef.current = t;
   const [activeSourceId, setActiveSourceId] = useState<string>(() =>
-    readSessionActiveSource(platform, customSources)
+    readSessionActiveSource(customSources)
   );
   const [listSourceId, setListSourceId] = useState<string>(() =>
-    readSessionActiveSource(platform, customSources)
+    readSessionActiveSource(customSources)
   );
   const [visibleAppCount, setVisibleAppCount] = useState<number>(18);
   const [sourceStates, setSourceStates] = useState<Record<string, SourceLoadState>>(() =>
@@ -327,7 +318,7 @@ export default function CustomSourcesPanel({
         setListSourceId(nextId);
         setVisibleAppCount(18);
       });
-      writeSessionActiveSource(platform, nextId);
+      writeSessionActiveSource(nextId);
       setMoreMenuOpen(false);
       if (changed && opts?.haptic !== false) {
         triggerHaptic('selection');
@@ -339,7 +330,7 @@ export default function CustomSourcesPanel({
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     },
-    [platform, scrollCarouselToSource]
+    [scrollCarouselToSource]
   );
   const [altSourceSearch, setAltSourceSearch] = useState<{
     loading: boolean;
@@ -394,8 +385,8 @@ export default function CustomSourcesPanel({
   }, [customSources.length]);
 
   const presetList = useMemo(() => {
-    return (siteConfig?.presetSources || []).filter((p) => p.platform === platform);
-  }, [siteConfig, platform]);
+    return (siteConfig?.presetSources || []).filter((p) => p.platform === 'ios');
+  }, [siteConfig]);
 
   const existingSourceUrls = useMemo(() => {
     return new Set(customSources.map((s) => s.url));
@@ -426,9 +417,8 @@ export default function CustomSourcesPanel({
         };
       });
 
-      const srcPlatform: 'ios' | 'android' = src.platform === 'android' ? 'android' : 'ios';
       const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      const parsed = await fetchAndParseAltSource(src.url, srcPlatform, { bypassCache });
+      const parsed = await fetchAndParseAltSource(src.url, 'ios', { bypassCache });
       const latencyMs = Math.max(
         0,
         Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
@@ -626,7 +616,7 @@ export default function CustomSourcesPanel({
     const isDup = existingSourceUrls.has(rawUrl);
     setImportPreview({ loading: true, url: rawUrl, duplicate: isDup });
     const previewStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    void fetchAndParseAltSource(rawUrl, platform).then((parsed) => {
+    void fetchAndParseAltSource(rawUrl, 'ios').then((parsed) => {
       if (cancelled || reqId !== previewReqIdRef.current) return;
       const latencyMs = Math.max(
         0,
@@ -655,7 +645,7 @@ export default function CustomSourcesPanel({
     return () => {
       cancelled = true;
     };
-  }, [pendingImport, platform, existingSourceUrls]);
+  }, [pendingImport, existingSourceUrls]);
 
   const closeImportPreview = useCallback(() => {
     previewReqIdRef.current += 1;
@@ -680,7 +670,7 @@ export default function CustomSourcesPanel({
     }
     const res = addCustomSource(importPreview.url, {
       name: importPreview.sourceName,
-      platform
+      platform: 'ios'
     });
     if (!res.ok) {
       setImportPreview((prev) => (prev ? { ...prev, errorMsg: res.error } : prev));
@@ -739,7 +729,7 @@ export default function CustomSourcesPanel({
     if (existingSourceUrls.has(preset.url) || addingPresetId) return;
     const res = addCustomSource(preset.url, {
       name: preset.name,
-      platform: preset.platform
+      platform: 'ios'
     });
     if (!res.ok) {
       onToast(res.error);
@@ -878,7 +868,7 @@ export default function CustomSourcesPanel({
       return;
     }
 
-    const res = addCustomSource(trimmed, { platform });
+    const res = addCustomSource(trimmed, { platform: 'ios' });
     if (!res.ok) {
       setSourceError(res.error);
       return;
@@ -921,7 +911,7 @@ export default function CustomSourcesPanel({
       const reqId = ++previewReqIdRef.current;
       const isDup = existingSourceUrls.has(trimmed);
       setImportPreview({ loading: true, url: trimmed, duplicate: isDup });
-      void fetchAndParseAltSource(trimmed, platform).then((parsed) => {
+      void fetchAndParseAltSource(trimmed, 'ios').then((parsed) => {
         if (reqId !== previewReqIdRef.current) return;
         if (parsed.ok) {
           setImportPreview({
@@ -943,7 +933,7 @@ export default function CustomSourcesPanel({
         }
       });
     },
-    [existingSourceUrls, platform, onToast]
+    [existingSourceUrls, onToast]
   );
 
   // Explicit user-clicked paste ONLY (never auto-reads clipboard)
@@ -993,20 +983,6 @@ export default function CustomSourcesPanel({
   const totalListApps = listSourceState?.apps?.length ?? 0;
 
   useEffect(() => {
-    const restored = readSessionActiveSource(platform, customSources);
-    setActiveSourceId(restored);
-    activeSourceIdRef.current = restored;
-    lastCommittedSourceIdRef.current = restored;
-    startTransition(() => {
-      setListSourceId(restored);
-      setVisibleAppCount(18);
-    });
-    if (restored) {
-      requestAnimationFrame(() => scrollCarouselToSource(restored, 'auto'));
-    }
-  }, [platform]);
-
-  useEffect(() => {
     if (customSources.length === 0) {
       if (activeSourceId !== '') {
         setActiveSourceId('');
@@ -1014,7 +990,7 @@ export default function CustomSourcesPanel({
         lastCommittedSourceIdRef.current = '';
         setListSourceId('');
         setVisibleAppCount(18);
-        writeSessionActiveSource(platform, '');
+        writeSessionActiveSource('');
       }
       setShowMiniBar(false);
       setMoreMenuOpen(false);
@@ -1029,10 +1005,10 @@ export default function CustomSourcesPanel({
         setListSourceId(fallbackId);
         setVisibleAppCount(18);
       });
-      writeSessionActiveSource(platform, fallbackId);
+      writeSessionActiveSource(fallbackId);
       requestAnimationFrame(() => scrollCarouselToSource(fallbackId, 'auto'));
     }
-  }, [customSources, activeSourceId, platform, scrollCarouselToSource]);
+  }, [customSources, activeSourceId, scrollCarouselToSource]);
 
   // 划到即展开：定格到新源时若尚未加载且无错误，按需拉取
   useEffect(() => {
@@ -1145,14 +1121,14 @@ export default function CustomSourcesPanel({
           setListSourceId(nextFallback);
           setVisibleAppCount(18);
         });
-        writeSessionActiveSource(platform, nextFallback);
+        writeSessionActiveSource(nextFallback);
         requestAnimationFrame(() => scrollCarouselToSource(nextFallback, 'smooth'));
       }
       onToast(tRef.current('sources.deletedToast'));
     } else {
       onToast(tRef.current('common.storageWriteRetry'));
     }
-  }, [activeSource, customSources, platform, scrollCarouselToSource, onToast]);
+  }, [activeSource, customSources, scrollCarouselToSource, onToast]);
 
   const isSourceInputKeyword = Boolean(
     sourceInput.trim() && !/^https?:\/\//i.test(sourceInput.trim())
@@ -1961,9 +1937,6 @@ export default function CustomSourcesPanel({
               </div>
             </div>
           ) : listSourceState?.apps && listSourceState.apps.length > 0 ? (() => {
-            const sourceHasIos = listSourceState.apps.some((a) => a.platform !== 'android');
-            const sourceHasAndroid = listSourceState.apps.some((a) => a.platform === 'android');
-            const sourceMixed = sourceHasIos && sourceHasAndroid;
             const visibleApps = listSourceState.apps.slice(0, visibleAppCount);
             const hasMore = visibleAppCount < listSourceState.apps.length;
             return (
@@ -1980,7 +1953,6 @@ export default function CustomSourcesPanel({
                       siteConfig={siteConfig}
                       favorites={favorites}
                       showCategoryBadge
-                      showPlatformBadge={parsedApp.platform === 'android' || sourceMixed}
                       onToggleFavorite={onToggleFavorite}
                       onCopy={onCopy}
                       onToast={onToast}

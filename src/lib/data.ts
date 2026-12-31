@@ -303,7 +303,7 @@ export async function fetchSiteConfig(): Promise<SiteConfig> {
   }
 }
 
-function normalizeCanonicalId(rawId: unknown, kind: 'ios' | 'android'): string {
+function normalizeCanonicalId(rawId: unknown, kind: 'ios' = 'ios'): string {
   const s = String(rawId ?? '').trim();
   if (!s) return '';
   if (s.includes(':')) return s;
@@ -366,7 +366,7 @@ export function deriveGitHubOwner(rawUrl?: string): string | undefined {
   return match?.[1];
 }
 
-type NotesScope = 'ios' | 'android';
+type NotesScope = 'ios';
 const releaseNotesCache: Partial<Record<NotesScope, Record<string, string>>> = {};
 const releaseNotesInflight: Partial<Record<NotesScope, Promise<Record<string, string>>>> = {};
 
@@ -439,14 +439,11 @@ export async function fetchReleaseNotesForItem(
   return res.status === 'success' ? res.text : undefined;
 }
 
-async function fetchPlatformApps(
-  platform: 'ios' | 'android',
-  bypassCache = false
-): Promise<AppsResponse> {
-  if (bypassCache) clearReleaseNotesCache(platform);
-  const indexPath = platform === 'android' ? 'apps/android-index.json' : 'apps/ios-index.json';
-  const fallbackPath = platform === 'android' ? 'apps/android.json' : 'apps/ios.json';
-  const label = platform === 'android' ? '安卓应用' : 'iOS 应用';
+export async function fetchIosApps(bypassCache = false): Promise<AppsResponse> {
+  if (bypassCache) clearReleaseNotesCache('ios');
+  const indexPath = 'apps/ios-index.json';
+  const fallbackPath = 'apps/ios.json';
+  const label = 'iOS 应用';
   let raw: unknown;
   try {
     raw = await fetchJsonWithTimeout<unknown>(indexPath, { bypassCache });
@@ -518,8 +515,8 @@ async function fetchPlatformApps(
         : undefined;
 
       return enforceChannelVersionSafety({
-        canonicalId: normalizeCanonicalId(item.canonicalId, platform),
-        platform,
+        canonicalId: normalizeCanonicalId(item.canonicalId, 'ios'),
+        platform: 'ios',
         name,
         author,
         repoUrl,
@@ -585,19 +582,10 @@ async function fetchPlatformApps(
   };
 }
 
-export function fetchIosApps(bypassCache = false): Promise<AppsResponse> {
-  return fetchPlatformApps('ios', bypassCache);
-}
-
-export function fetchAndroidApps(bypassCache = false): Promise<AppsResponse> {
-  return fetchPlatformApps('android', bypassCache);
-}
-
 const DEFAULT_COLLECTIONS_CONFIG: CollectionsConfig = {
   schemaVersion: 1,
   updatedAt: '',
-  ios: [],
-  android: []
+  ios: []
 };
 
 export async function fetchCollectionsConfig(bypassCache = false): Promise<CollectionsConfig> {
@@ -624,8 +612,7 @@ export async function fetchCollectionsConfig(bypassCache = false): Promise<Colle
     return {
       schemaVersion: typeof raw.schemaVersion === 'number' ? raw.schemaVersion : 1,
       updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
-      ios: sanitizeList(raw.ios),
-      android: sanitizeList(raw.android)
+      ios: sanitizeList(raw.ios)
     };
   } catch {
     return DEFAULT_COLLECTIONS_CONFIG;
@@ -714,20 +701,19 @@ export function orderCollectionsForLocale(
 /** Resolve actual AppEntry items belonging to a collection, preserving collection order. */
 export function resolveCollectionApps(
   collection: Pick<AppCollection, 'appIds'> | null | undefined,
-  apps: readonly AppEntry[],
-  platform: 'ios' | 'android'
+  apps: readonly AppEntry[]
 ): AppEntry[] {
   if (!collection || !Array.isArray(collection.appIds) || apps.length === 0) return [];
   const byId = new Map<string, AppEntry>();
   for (const app of apps) {
     byId.set(app.canonicalId, app);
-    const bare = app.canonicalId.replace(/^(?:ios|android):/, '');
+    const bare = app.canonicalId.replace(/^ios:/, '');
     if (bare && !byId.has(bare)) byId.set(bare, app);
   }
   const seen = new Set<string>();
   const matched: AppEntry[] = [];
   for (const rawId of collection.appIds) {
-    const normalized = normalizeCanonicalId(rawId, platform);
+    const normalized = normalizeCanonicalId(rawId, 'ios');
     const hit = byId.get(normalized) || byId.get(rawId);
     if (hit && !seen.has(hit.canonicalId)) {
       seen.add(hit.canonicalId);

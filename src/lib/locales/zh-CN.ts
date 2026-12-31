@@ -35,7 +35,6 @@ export const zhCN = {
   'common.storageWriteFailed': '本地存储空间不足，操作未保存',
   'common.storageWriteRetry': '本地存储写入失败，请稍后重试',
   'common.platformIos': 'iOS',
-  'common.platformAndroid': '安卓',
 
   // Categories
   'category.all': '全部',
@@ -55,7 +54,6 @@ export const zhCN = {
   'apps.loadFailed': '应用列表加载失败',
   'apps.loadFailedDefault': '加载应用数据失败',
   'apps.statsCount': '共 {count} 款',
-  'apps.statsAndroidPrefix': '安卓 · ',
   'apps.statsSynced': ' · {time}同步',
   'apps.sort.heat': '综合推荐',
   'apps.sort.heatShort': '综合推荐',
@@ -179,7 +177,6 @@ export const zhCN = {
   'card.signerSwitchedToast': '已切换至 {name}',
   'card.signerFallbackCopy': '未检测到 {name}，已复制 .ipa 直链，请在签名工具中粘贴导入',
   'card.updateOpenSignerTitle': '用 {signer} 打开新版 ({version})',
-  'card.updateDownloadApkTitle': '下载新版 APK ({version})',
   'card.updateFallbackTitle': '未检测到直装包链接，前往官方发布页下载',
   'card.updateMenuAria': '展开 {name} 更新选项',
   'card.updateMenuTitle': '切换安装器、直接下载或复制链接',
@@ -216,7 +213,6 @@ export const zhCN = {
   'signer.note.livecontainer': '免安装容器运行（突破 3 应用限制）',
 
   // CustomSourcesPanel
-  'sources.eyebrowDual': '双端',
   'sources.statusParsing': '正在直连解析...',
   'sources.statusAppCount': '{count} 款应用',
   'sources.statusRefreshing': ' · 刷新中…',
@@ -359,7 +355,6 @@ export const zhCN = {
   'search.ghNoMatch': '未在 GitHub 检索到相关开源仓库。',
   'search.ghOnlyLowRel': '未找到直接匹配的当前平台安装包仓库，已将 {count} 个规则源或跨平台结果收进下方。',
   'search.badgeApkOnly': '仅 APK',
-  'search.badgeIpaOnly': '仅 IPA',
   'search.badgeNonPackage': '非安装包',
 
   // SettingsPanel & Modals
@@ -404,9 +399,6 @@ export const zhCN = {
   'settings.defaultHome': '默认首页',
   'settings.defaultHomeAppsToast': '默认首页已设为「应用」',
   'settings.defaultHomeFavsToast': '默认首页已设为「收藏」',
-  'settings.platform': '应用平台',
-  'settings.platformIosToast': '已切换至 iOS 应用',
-  'settings.platformAndroidToast': '已切换至安卓应用',
   'settings.notifications': '通知与提醒',
   'settings.statusOn': '已开启',
   'settings.statusOff': '未开启',
@@ -546,10 +538,9 @@ export const zhCN = {
   'gist.okCreatedLocal': '已新建私有 Gist 并上传本机数据（{favs} 条收藏 · {sources} 个软件源）',
   'altsource.fallbackCommunitySummary': '来自社区软件源的应用',
   'altsource.fallbackCustomSummary': '来自自定义订阅源的应用',
-  'altsource.fallbackFdroidSummary': '来自 F-Droid 兼容软件源',
   'altsource.errNotJson': '该源返回内容不是有效的 JSON 格式（可能被拦截或指向网页），请复制源地址核对。',
   'altsource.errInvalidStructure': '该源返回内容不是有效的 JSON 结构，请一键复制源地址到常用工具中添加。',
-  'altsource.errUnrecognizedFields': '未识别到 AltSource、F-Droid 或 Polaris 标准 JSON 字段，请复制地址到客户端中添加。',
+  'altsource.errUnrecognizedFields': '未识别到 AltSource 或 Polaris 标准 JSON 字段，请复制地址到客户端中添加。',
   'altsource.errEmptyApps': '该源已连接成功，但其中暂无包含有效下载链接的应用条目。',
   'altsource.errHttpStatus': '该源返回状态 {status}，暂无法预览，请一键复制源地址到常用工具中添加。',
   'altsource.errTimeout': '请求该软件源超时（6 秒），可稍后重试或复制源地址到常用工具中添加。',

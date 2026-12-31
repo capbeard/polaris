@@ -1,4 +1,4 @@
-const CACHE_NAME = 'polaris-cache-v3';
+const CACHE_NAME = 'polaris-cache-v4';
 const IMG_CACHE_NAME = 'polaris-img-v1';
 const MAX_IMG_ENTRIES = 120;
 const APP_SHELL = [
@@ -13,8 +13,7 @@ const APP_SHELL = [
   '/icons/icon-light-192.png?v=22',
   '/icons/icon-light-180.png?v=22',
   '/data/config/site.json',
-  '/data/apps/ios-index.json',
-  '/data/apps/android-index.json'
+  '/data/apps/ios-index.json'
 ];
 
 async function trimImageCache(cache, maxEntries) {

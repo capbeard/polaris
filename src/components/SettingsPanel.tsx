@@ -20,7 +20,6 @@ import {
   Palette,
   RefreshCw,
   Send,
-  Smartphone,
   Unlink,
   Upload,
   Wrench,
@@ -83,7 +82,6 @@ import type {
   CustomSignerConfig,
   IosSignerId,
   LanguagePref,
-  Platform,
   SiteConfig,
   ThemeMode,
   UserPrefs
@@ -330,18 +328,6 @@ export default function SettingsPanel() {
       home === 'favorites'
         ? t('settings.defaultHomeFavsToast')
         : t('settings.defaultHomeAppsToast')
-    );
-  };
-
-  const handlePlatformChange = (nextPlatform: Platform) => {
-    const currentPlatform: 'ios' | 'android' = prefs.platform === 'android' ? 'android' : 'ios';
-    if (currentPlatform === nextPlatform) return;
-    savePrefs({ platform: nextPlatform });
-    triggerHaptic('selection');
-    showToast(
-      nextPlatform === 'ios'
-        ? t('settings.platformIosToast')
-        : t('settings.platformAndroidToast')
     );
   };
 
@@ -850,51 +836,6 @@ export default function SettingsPanel() {
                   key={opt.id}
                   type="button"
                   onClick={() => handleDefaultHomeChange(opt.id)}
-                  className="px-3 py-1 rounded-full text-[11px] whitespace-nowrap polaris-btn-press"
-                  style={
-                    active
-                      ? {
-                          backgroundColor: 'var(--polaris-primary-bg)',
-                          color: 'var(--polaris-primary-fg)',
-                          fontWeight: 600
-                        }
-                      : { color: 'var(--polaris-muted)' }
-                  }
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 应用平台：内联 2 格分段控件（iOS | 安卓） */}
-        <div
-          className="px-4 py-3 flex items-center justify-between gap-2"
-          style={{ borderColor: 'var(--polaris-border)' }}
-        >
-          <span className="inline-flex items-center gap-2.5 min-w-0">
-            <Smartphone size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-            <span className="font-medium text-sm">{t('settings.platform')}</span>
-          </span>
-          <div
-            role="group"
-            aria-label={t('settings.platform')}
-            className="shrink-0 inline-flex rounded-full p-0.5"
-            style={{ backgroundColor: 'var(--polaris-segment-track-bg)' }}
-          >
-            {(
-              [
-                { id: 'ios', label: t('common.platformIos') },
-                { id: 'android', label: t('common.platformAndroid') }
-              ] as const
-            ).map((opt) => {
-              const active = (prefs.platform === 'android' ? 'android' : 'ios') === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => handlePlatformChange(opt.id)}
                   className="px-3 py-1 rounded-full text-[11px] whitespace-nowrap polaris-btn-press"
                   style={
                     active

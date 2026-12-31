@@ -313,13 +313,7 @@ export function sanitizeSyncPrefs(raw: unknown): UserPrefs {
       : 'lcsign';
   const defaultSigner: IosSignerId =
     rawDefaultSigner === 'custom' && !customSigner ? 'lcsign' : rawDefaultSigner;
-  const platform: Platform =
-    p.platform === 'ios' ||
-    p.platform === 'android' ||
-    p.platform === 'windows' ||
-    p.platform === 'macos'
-      ? p.platform
-      : defaults.platform;
+  const platform: Platform = 'ios';
 
   const obRaw =
     p.onboarding && typeof p.onboarding === 'object'
@@ -774,7 +768,7 @@ export function mergeUserPrefs(localRaw: unknown, remoteRaw?: unknown): UserPref
     ),
     defaultSigner: mergedDefaultSigner,
     ...(mergedCustomSigner ? { customSigner: mergedCustomSigner } : {}),
-    platform: pickField(local.platform, remote.platform, defaults.platform),
+    platform: 'ios',
     onboarding: {
       appsIos: pickOnboarding(local.onboarding.appsIos, remote.onboarding.appsIos),
       appsAndroid: pickOnboarding(local.onboarding.appsAndroid, remote.onboarding.appsAndroid),
