@@ -1,0 +1,35 @@
+name: Bug 反馈 / Bug Report
+description: 报告 Polaris 的问题 / Report a problem with Polaris
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: form
+    attributes:
+      label: 使用形态 / Form
+      options:
+        - iOS IPA
+        - Online PWA
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Polaris 版本号 / Version
+      placeholder: v0.8.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 设备系统与所用签名器 / Device, OS & signer
+      placeholder: iPhone 17 / iOS 27.3 / LCSign
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述与复现步骤 / Description & steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 截图或日志（可选）/ Screenshots or logs (optional)
