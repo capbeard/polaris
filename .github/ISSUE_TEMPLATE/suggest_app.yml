@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        仅收录公开开源、且在官方 GitHub Release 提供安装包（IPA / APK）的项目，不受理闭源、破解或盗版软件。
-        Only publicly open-source projects that ship installable packages (IPA / APK) via official GitHub Releases are accepted. Closed-source, cracked, or pirated software will not be listed.
+        仅收录公开开源、且在官方 GitHub Release 提供 .ipa 安装包的项目，不受理闭源、破解或盗版软件。
+        Only publicly open-source projects that ship .ipa packages via official GitHub Releases are accepted. Closed-source, cracked, or pirated software will not be listed.
   - type: input
     id: app-name
     attributes:
@@ -18,16 +18,6 @@ body:
     attributes:
       label: 官方 GitHub 仓库链接 / Official GitHub repository
       placeholder: https://github.com/owner/repo
-    validations:
-      required: true
-  - type: dropdown
-    id: platform
-    attributes:
-      label: 适用平台 / Platform
-      options:
-        - iOS
-        - Android
-        - 双端 / Both
     validations:
       required: true
   - type: textarea
