@@ -293,10 +293,12 @@ function AppCard({
   const primary = app.channels[0];
   const rawPrimaryUrl = sanitizeSourceUrl(primary?.url);
   const rawReleaseUrl = sanitizeSourceUrl(primary?.releaseUrl);
-  const safeTelegramUrl = sanitizeTelegramUrl(app.telegramUrl);
-  const resolvedRepoUrl =
+  const rawRepoUrl =
     sanitizeHttpsUrl(app.repoUrl) ||
     deriveGitHubRepoUrl(rawReleaseUrl || rawPrimaryUrl);
+  const repoTelegramUrl = sanitizeTelegramUrl(rawRepoUrl);
+  const safeTelegramUrl = sanitizeTelegramUrl(app.telegramUrl) || repoTelegramUrl;
+  const resolvedRepoUrl = repoTelegramUrl ? undefined : rawRepoUrl;
   const stableRepoKey =
     app.platform === 'ios' || app.platform === 'android'
       ? extractGitHubRepoKey(resolvedRepoUrl)
@@ -644,6 +646,25 @@ function AppCard({
               aria-label={t('card.openRepoAria', { name: app.name })}
               title={t('card.viewRepoTitle')}
               onClick={(e) => e.stopPropagation()}
+              className="shrink-0 transition-opacity hover:opacity-85"
+            >
+              {iconEl}
+            </a>
+          ) : safeTelegramUrl ? (
+            <a
+              href={safeTelegramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t('card.viewOriginalPost')}
+              title={t('card.viewOriginalPost')}
+              onClick={(e) => {
+                e.stopPropagation();
+                triggerHaptic('light');
+                if (isNativeApp() && !e.defaultPrevented) {
+                  e.preventDefault();
+                  void openTelegramUrl(safeTelegramUrl);
+                }
+              }}
               className="shrink-0 transition-opacity hover:opacity-85"
             >
               {iconEl}
@@ -1282,26 +1303,6 @@ function AppCard({
 
                     {(copyTargetUrl || resolvedRepoUrl || safeTelegramUrl) && (
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                        {safeTelegramUrl && (
-                          <a
-                            href={safeTelegramUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              triggerHaptic('light');
-                              if (isNativeApp() && !e.defaultPrevented) {
-                                e.preventDefault();
-                                void openTelegramUrl(safeTelegramUrl);
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 py-1 text-xs font-medium no-underline whitespace-nowrap transition-opacity hover:opacity-80"
-                            style={{ color: 'var(--polaris-muted)' }}
-                          >
-                            <Send size={11} />
-                            <span>Telegram</span>
-                          </a>
-                        )}
                         {(copyTargetUrl || resolvedRepoUrl) && (
                           <button
                             type="button"
@@ -1344,6 +1345,26 @@ function AppCard({
                           >
                             <span>{t('card.officialRepo')}</span>
                             <ExternalLink size={12} />
+                          </a>
+                        )}
+                        {safeTelegramUrl && (
+                          <a
+                            href={safeTelegramUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              triggerHaptic('light');
+                              if (isNativeApp() && !e.defaultPrevented) {
+                                e.preventDefault();
+                                void openTelegramUrl(safeTelegramUrl);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 py-1 text-xs font-medium no-underline whitespace-nowrap transition-opacity hover:opacity-80"
+                            style={{ color: 'var(--polaris-muted)' }}
+                          >
+                            <Send size={11} />
+                            <span>{t('card.viewOriginalPost')}</span>
                           </a>
                         )}
                       </div>

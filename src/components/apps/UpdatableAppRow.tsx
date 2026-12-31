@@ -177,9 +177,11 @@ export default function UpdatableAppRow({
   const primary = app.channels[0];
   const rawPrimaryUrl = sanitizeSourceUrl(primary?.url);
   const rawReleaseUrl = sanitizeSourceUrl(primary?.releaseUrl);
-  const safeTelegramUrl = sanitizeTelegramUrl(app.telegramUrl);
-  const resolvedRepoUrl =
+  const rawRepoUrl =
     sanitizeHttpsUrl(app.repoUrl) || deriveGitHubRepoUrl(rawReleaseUrl || rawPrimaryUrl);
+  const repoTelegramUrl = sanitizeTelegramUrl(rawRepoUrl);
+  const safeTelegramUrl = sanitizeTelegramUrl(app.telegramUrl) || repoTelegramUrl;
+  const resolvedRepoUrl = repoTelegramUrl ? undefined : rawRepoUrl;
   const stableRepoKey =
     app.platform === 'ios' || app.platform === 'android'
       ? extractGitHubRepoKey(resolvedRepoUrl)
@@ -820,6 +822,19 @@ export default function UpdatableAppRow({
 
                       {(safeTelegramUrl || resolvedRepoUrl) && (
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                          {resolvedRepoUrl && (
+                            <a
+                              href={resolvedRepoUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 py-1 text-xs font-medium no-underline whitespace-nowrap transition-opacity hover:opacity-80"
+                              style={{ color: 'var(--polaris-muted)' }}
+                            >
+                              <span>{t('card.officialRepo')}</span>
+                              <ExternalLink size={12} />
+                            </a>
+                          )}
                           {safeTelegramUrl && (
                             <a
                               href={safeTelegramUrl}
@@ -837,20 +852,7 @@ export default function UpdatableAppRow({
                               style={{ color: 'var(--polaris-muted)' }}
                             >
                               <Send size={11} />
-                              <span>Telegram</span>
-                            </a>
-                          )}
-                          {resolvedRepoUrl && (
-                            <a
-                              href={resolvedRepoUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center gap-1 py-1 text-xs font-medium no-underline whitespace-nowrap transition-opacity hover:opacity-80"
-                              style={{ color: 'var(--polaris-muted)' }}
-                            >
-                              <span>{t('card.officialRepo')}</span>
-                              <ExternalLink size={12} />
+                              <span>{t('card.viewOriginalPost')}</span>
                             </a>
                           )}
                         </div>

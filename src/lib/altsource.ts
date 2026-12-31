@@ -56,7 +56,11 @@ function extractTelegramUrlFromObj(
     'postURL',
     'postUrl',
     'sourceURL',
-    'sourceUrl'
+    'sourceUrl',
+    'repoUrl',
+    'repoURL',
+    'website',
+    'websiteURL'
   ];
   for (const key of explicitKeys) {
     const val = obj[key];
@@ -248,11 +252,13 @@ function parseAltStoreApps(
       latestVerObj?.localizedDescription ?? latestVerObj?.description ?? obj.versionDescription
     );
 
-    const repoUrl =
+    const rawRepoUrl =
       deriveRepoFromUrl(downloadUrl) ||
       (typeof obj.sourceURL === 'string' ? deriveRepoFromUrl(obj.sourceURL) : undefined) ||
       (typeof obj.repoUrl === 'string' ? sanitizeHttpsUrl(obj.repoUrl) : undefined);
-    const telegramUrl = extractTelegramUrlFromObj(obj, latestVerObj);
+    const repoTelegramUrl = sanitizeTelegramUrl(rawRepoUrl);
+    const telegramUrl = extractTelegramUrlFromObj(obj, latestVerObj) || repoTelegramUrl;
+    const repoUrl = repoTelegramUrl ? undefined : rawRepoUrl;
 
     const channel: Channel = {
       kind: 'altsource',
@@ -414,7 +420,12 @@ function parseNewWorldApps(
         : `${platform}:custom:${sourceLabel}:${i}`;
     const author = typeof obj.author === 'string' && obj.author.trim() ? obj.author.trim() : undefined;
     const bundleId = typeof obj.bundleId === 'string' ? obj.bundleId : undefined;
-    const telegramUrl = extractTelegramUrlFromObj(obj);
+    const rawRepoUrl =
+      (typeof obj.repoUrl === 'string' ? sanitizeHttpsUrl(obj.repoUrl) : undefined) ||
+      deriveRepoFromUrl(channels[0]?.url);
+    const repoTelegramUrl = sanitizeTelegramUrl(rawRepoUrl);
+    const telegramUrl = extractTelegramUrlFromObj(obj) || repoTelegramUrl;
+    const resolvedRepoUrl = repoTelegramUrl ? undefined : rawRepoUrl;
     const resolvedIconUrl =
       isPolarisSelfApp({ bundleId, canonicalId, name, author }) && isGitHubAvatarUrl(rawIconUrl)
         ? '/icons/icon-192.png?v=22'
@@ -430,9 +441,7 @@ function parseNewWorldApps(
         platform,
         name,
         author,
-        repoUrl:
-          (typeof obj.repoUrl === 'string' ? sanitizeHttpsUrl(obj.repoUrl) : undefined) ||
-          deriveRepoFromUrl(channels[0]?.url),
+        repoUrl: resolvedRepoUrl,
         ...(telegramUrl ? { telegramUrl } : {}),
         bundleId,
         iconUrl: resolvedIconUrl,

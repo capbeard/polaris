@@ -3525,4 +3525,24 @@ describe('24. v0.8.0 发版收口：默认跟随系统语言、已归档微标�
     const fundingYml = fs.readFileSync(path.join(ROOT_DIR, '.github/FUNDING.yml'), 'utf8');
     assert.equal(fundingYml.trim(), 'github: [capbeard]');
   });
+
+  it('TeleStore 条目将 https://t.me/... 写在 repoUrl 时归入 telegramUrl 且不残留为 repoUrl', () => {
+    const raw = {
+      name: 'TeleStore Mock',
+      apps: [
+        {
+          name: 'MockTGApp',
+          bundleIdentifier: 'com.example.mocktg',
+          version: '1.0.0',
+          downloadURL: 'https://cdn.example.com/mocktg.ipa',
+          repoUrl: 'https://t.me/mockchannel/1234'
+        }
+      ]
+    };
+    const res = parseCustomSourcePayload(raw, 'https://example.com/telestore.json', 'ios');
+    assert.equal(res.ok, true);
+    assert.equal(res.apps.length, 1);
+    assert.equal(res.apps[0].telegramUrl, 'https://t.me/mockchannel/1234');
+    assert.equal(res.apps[0].repoUrl, undefined);
+  });
 });
