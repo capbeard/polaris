@@ -10,11 +10,11 @@ AGPL-3.0 开源 · 无需登录 · 数据仅存本地 · 纯净无广告追踪
 
 [![Latest Release](https://img.shields.io/github/v/release/capbeard/polaris?filter=ipa-v*&label=Release&color=f5c04f&style=flat-square)](https://github.com/capbeard/polaris/releases/latest)
 [![iOS Unsigned IPA](https://img.shields.io/badge/iOS-Unsigned%20IPA-111827?style=flat-square&logo=apple&logoColor=white)](https://github.com/capbeard/polaris/releases)
-[![Live PWA](https://img.shields.io/badge/PWA-Online-0ea5e9?style=flat-square&logo=cloudflare&logoColor=white)](https://polaris.finn199502.workers.dev/)
+[![Live PWA](https://img.shields.io/badge/PWA-Online-0ea5e9?style=flat-square&logo=cloudflare&logoColor=white)](https://polarishub.app/)
 [![Downloads](https://img.shields.io/github/downloads/capbeard/polaris/total?style=flat-square&color=8b5cf6&label=Downloads)](https://github.com/capbeard/polaris/releases)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg?style=flat-square)](https://github.com/capbeard/polaris/blob/main/LICENSE)
 
-**[立即打开在线 PWA](https://polaris.finn199502.workers.dev/) · [下载最新 iOS IPA](https://github.com/capbeard/polaris/releases/latest) · [Telegram 官方频道](https://t.me/polaris_ipa) · [交流反馈群](https://t.me/polaris_ipa_chat)**
+**[立即打开在线 PWA](https://polarishub.app/) · [下载最新 iOS IPA](https://github.com/capbeard/polaris/releases/latest) · [Telegram 官方频道](https://t.me/polaris_ipa) · [交流反馈群](https://t.me/polaris_ipa_chat)**
 
 </div>
 
@@ -53,7 +53,7 @@ AGPL-3.0 开源 · 无需登录 · 数据仅存本地 · 纯净无广告追踪
 - **iOS 原生 IPA**：前往 [GitHub Releases](https://github.com/capbeard/polaris/releases/latest) 下载附件中的 `polaris-v*-unsigned.ipa`（纯未签名包，不含描述文件），使用 **LCSign / Feather / SideStore / AltStore / TrollStore / LiveContainer** 安装即可。
   - AltStore Classic 用户也可直接订阅官方独立源：`https://raw.githubusercontent.com/capbeard/polaris/main/altstore-source.json`
   - 默认 Bundle ID 为 `app.polaris.ios`（分享扩展为 `app.polaris.ios.ShareExtension`）；若签名证书不支持扩展，移除 `PlugIns/ShareExtension.appex` 后仅签主包即可。
-- **在线网页版（PWA）**：直接访问 [Polaris PWA](https://polaris.finn199502.workers.dev/)，在 Safari 中选择「添加到主屏幕」即可接近原生体验使用。
+- **在线网页版（PWA）**：直接访问 [Polaris PWA](https://polarishub.app/)，在 Safari 中选择「添加到主屏幕」即可接近原生体验使用。
 
 ### 2. 配置签名器与软件源
 
@@ -105,7 +105,7 @@ iOS 未签名 IPA 由 `.github/workflows/build-ipa.yml` 在 `macos-15` 上自动
 - **Native iOS IPA**: download `polaris-v*-unsigned.ipa` from [GitHub Releases](https://github.com/capbeard/polaris/releases/latest) (fully unsigned, no provisioning profile) and install it with **LCSign / Feather / SideStore / AltStore / TrollStore / LiveContainer**.
   - AltStore Classic users can subscribe to the official standalone source: `https://raw.githubusercontent.com/capbeard/polaris/main/altstore-source.json`
   - The default Bundle ID is `app.polaris.ios` (share extension: `app.polaris.ios.ShareExtension`); if your signing certificate doesn't support extensions, remove `PlugIns/ShareExtension.appex` and sign the main app only.
-- **Online PWA**: open the [Polaris PWA](https://polaris.finn199502.workers.dev/) and choose "Add to Home Screen" in Safari for a near-native experience.
+- **Online PWA**: open the [Polaris PWA](https://polarishub.app/) and choose "Add to Home Screen" in Safari for a near-native experience.
 
 ### 2. Configure your signer and sources
 
