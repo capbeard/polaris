@@ -151,7 +151,7 @@ html[data-theme="light"] {
   --polaris-health-ok: #16a34a;
   --polaris-health-warn: #d97706;
   --polaris-health-err: #dc2626;
-  --polaris-nav-bg: rgba(255, 255, 255, 0.44);
+  --polaris-nav-bg: rgba(255, 255, 255, 0.62);
   --polaris-glass-bg: rgba(255, 255, 255, 0.44);
   --polaris-sheet-bg: rgba(255, 255, 255, 0.84);
   --polaris-glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.04) 42%, rgba(255, 255, 255, 0.01) 68%, rgba(255, 255, 255, 0.16) 100%);
