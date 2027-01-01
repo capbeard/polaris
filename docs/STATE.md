@@ -3,6 +3,9 @@
 ## 唯一真相源总控看板（Single Source of Truth）
 > 维护规则：仅由 Muse 单点更新；总控、运营、agy、Muse 所有会话均以本节为唯一准绳。
 
+**四方分工（2027-01-01 定稿）**：真人 Owner 最终拍板、真机终验、对外社区真人发声；总控管产品+架构+质检（路线图与宣发策略、公开页面独立复核、精准派单、守红线）；agy 管全部前端与 iOS 代码、Bug 热修、本地构建与类型检查；Muse 管平台运维+仓库管家（Release 发版与产物核验、altstore-source/ipa-source 同步、Cloudflare/Telegram/Google 等外部平台机械操作、单点维护本看板）。
+**Muse 执行纪律**：聚焦确定性清单与平台运维，不做开放式 UX 主观评审；汇报线上状态基于源码核实或逐项实测，禁止凭印象推断未验证功能；每次发版、同步或文档更新返回标准 [Polaris 交付回执]。
+
 ### 1. 当前基线（截至 2027-01-01）
 - 代码基线：`ipa-v0.8.0` 正式版已发布（tag 打在 `84b6a3d`，IPA 2,097,589 字节，buildVersion 32，SHA-256 8dd1d1591205c747720b842a6514224d23efc2f2d1bcc573bd8aaecaffa703c0，dyld 校验通过）
   - 已落地：纯 iOS 聚焦（安卓模块与管线已下线）、GitHub 跨端搜索精确命中 `.ipa`（`9872267`）、设置页底部静态署名 + `去 GitHub 点 Star · 反馈问题`（`95bba51`）、双语 README 与 `suggest_app.yml` 同步（`5d122ac`）、桌面端 Chrome 全站毛玻璃修复（`ffa8755`）
