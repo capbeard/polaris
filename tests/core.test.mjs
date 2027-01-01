@@ -223,6 +223,7 @@ const {
   getGitHubTokenSource,
   getLastUsedSigner,
   getPrefs,
+  getSavedAppsTab,
   importBackupJson,
   recordDownloadFavorite,
   reorderCustomSources,
@@ -230,6 +231,7 @@ const {
   setGistSyncToken,
   setGitHubToken,
   setLastUsedSigner,
+  setSavedAppsTab,
   shouldCalibrateFreshFavorite,
   toggleFavorite,
   toggleFavoriteTrackingPaused
@@ -4267,5 +4269,44 @@ describe('v0.8.0 Batch 1 审计修复回归测试', () => {
         layoutSrc.includes('isLegacyAndroidFav ? liveEntry.apkUrl : liveEntry.ipaUrl'),
       'AppLayout.astro 角标计算应区分旧 android: 收藏与 iOS 收藏'
     );
+  });
+
+  it('SEO 域名忽略遗留 *.workers.dev 环境变量，且新访客无 localStorage 时默认落在开源库（trending）', () => {
+    const astroCfg = fs.readFileSync(path.join(ROOT_DIR, 'astro.config.mjs'), 'utf8');
+    assert.ok(astroCfg.includes('https://polarishub.app'));
+    assert.ok(astroCfg.includes('workers\\.dev'));
+
+    const prevTab = window.localStorage.getItem(STORAGE_KEYS.appsTab);
+    const prevSources = window.localStorage.getItem(STORAGE_KEYS.customSources);
+    try {
+      window.localStorage.removeItem(STORAGE_KEYS.appsTab);
+      window.localStorage.removeItem(STORAGE_KEYS.customSources);
+      assert.equal(getSavedAppsTab('ios'), 'trending');
+
+      // Existing user with saved 'sources' preference and an iOS source stays on 'sources'
+      window.localStorage.setItem(
+        STORAGE_KEYS.customSources,
+        JSON.stringify([
+          {
+            id: 'src-test-1',
+            name: 'Test Source',
+            url: 'https://example.com/source.json',
+            platform: 'ios',
+            kind: 'altsource',
+            addedAt: '2027-01-01T00:00:00.000Z'
+          }
+        ])
+      );
+      setSavedAppsTab('sources');
+      assert.equal(getSavedAppsTab('ios'), 'sources');
+
+      setSavedAppsTab('trending');
+      assert.equal(getSavedAppsTab('ios'), 'trending');
+    } finally {
+      if (prevTab === null) window.localStorage.removeItem(STORAGE_KEYS.appsTab);
+      else window.localStorage.setItem(STORAGE_KEYS.appsTab, prevTab);
+      if (prevSources === null) window.localStorage.removeItem(STORAGE_KEYS.customSources);
+      else window.localStorage.setItem(STORAGE_KEYS.customSources, prevSources);
+    }
   });
 });

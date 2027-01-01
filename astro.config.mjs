@@ -8,8 +8,14 @@ const resolvedAppVersion = String(process.env.POLARIS_APP_VERSION || pkg.version
   .trim()
   .replace(/^v/i, '');
 
+const rawPublicSiteUrl = String(process.env.PUBLIC_SITE_URL || '').trim();
+const resolvedSiteUrl =
+  rawPublicSiteUrl && !/\.workers\.dev(?:\/|$)/i.test(rawPublicSiteUrl)
+    ? rawPublicSiteUrl
+    : 'https://polarishub.app';
+
 export default defineConfig({
-  site: process.env.PUBLIC_SITE_URL || 'https://polarishub.app',
+  site: resolvedSiteUrl,
   output: 'static',
   integrations: [react()],
   vite: {
