@@ -613,18 +613,22 @@ const navItems = [
           }
         });
 
-        // 点击底栏图标标记已自主选页 + 轻触觉；点击当前激活图标触发平滑回顶与刷新
+        // 点击底栏图标标记已自主选页 + 轻触觉；点击当前激活图标在已滚动时平滑回顶并轻触觉，同时触发刷新
         document.querySelectorAll('#polaris-main-nav a[data-tab-id]').forEach(function (a) {
           a.addEventListener('click', function (e) {
             try { sessionStorage.setItem('polaris:home-redirected', '1'); } catch (err) {}
-            window.dispatchEvent(new CustomEvent('polaris:haptic', { detail: 'selection' }));
             if (a.getAttribute('data-active') === 'true') {
               e.preventDefault();
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              if (window.scrollY > 20) {
+                window.dispatchEvent(new CustomEvent('polaris:haptic', { detail: 'selection' }));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
               window.dispatchEvent(
                 new CustomEvent('polaris:tab-refresh', { detail: { tab: a.getAttribute('data-tab-id') } })
               );
+              return;
             }
+            window.dispatchEvent(new CustomEvent('polaris:haptic', { detail: 'selection' }));
           });
         });
 

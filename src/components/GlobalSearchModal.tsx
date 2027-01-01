@@ -311,17 +311,20 @@ export default function GlobalSearchModal() {
     return () => clearTimeout(t);
   }, [toastMsg]);
 
-  const copyText = useCallback(async (text: string, msg: string) => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
+  const copyText = useCallback(
+    async (text: string, msg: string, opts?: { skipHaptic?: boolean }) => {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+        }
+        if (!opts?.skipHaptic) triggerHaptic('selection');
+        setToastMsg(msg);
+      } catch {
+        setToastMsg(tRef.current('common.copiedManual'));
       }
-      triggerHaptic('light');
-      setToastMsg(msg);
-    } catch {
-      setToastMsg(tRef.current('common.copiedManual'));
-    }
-  }, []);
+    },
+    []
+  );
 
   const handleToggleFav = useCallback((e: React.MouseEvent, app: AppEntry) => {
     e.stopPropagation();
@@ -347,7 +350,10 @@ export default function GlobalSearchModal() {
       if (!q) return;
       const reqId = ++ghReqIdRef.current;
       inspectingGhIdsRef.current.clear();
-      setSearchScope('github');
+      setSearchScope((prev) => {
+        if (prev !== 'github') triggerHaptic('selection');
+        return 'github';
+      });
       setShowLowRelGh(false);
       setGhState({ loading: true, query: q, items: [] });
       const res = await searchGitHubRepos(q, 'ios');

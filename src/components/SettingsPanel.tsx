@@ -20,6 +20,7 @@ import {
   Palette,
   RefreshCw,
   Send,
+  Share,
   Unlink,
   Upload,
   Wrench,
@@ -373,6 +374,20 @@ export default function SettingsPanel() {
       showToast(t('settings.downloadedJsonToast'));
     } else if (res.outcome === 'copied') {
       showToast(t('settings.exportCopiedToast'));
+    }
+  };
+
+  const handleSharePolaris = async () => {
+    triggerHaptic('selection');
+    const res = await shareContent({
+      title: 'Polaris',
+      text: t('settings.shareText'),
+      url: 'https://polarishub.app/'
+    });
+    if (res.outcome === 'copied') {
+      showToast(t('settings.shareCopiedToast'));
+    } else if (res.outcome === 'shared') {
+      triggerHaptic('success');
     }
   };
 
@@ -1021,6 +1036,24 @@ export default function SettingsPanel() {
             </span>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={() => void handleSharePolaris()}
+          className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left"
+          style={{ borderColor: 'var(--polaris-border)' }}
+        >
+          <span className="inline-flex items-center gap-2.5 min-w-0">
+            <Share size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
+            <span className="min-w-0">
+              <span className="block font-medium text-sm truncate">{t('settings.shareTitle')}</span>
+              <span className="block text-[11px] truncate mt-0.5" style={{ color: 'var(--polaris-muted)' }}>
+                {t('settings.shareSubtitle')}
+              </span>
+            </span>
+          </span>
+          <ChevronRight size={14} className="shrink-0" style={{ color: 'var(--polaris-muted)' }} />
+        </button>
 
         <button
           type="button"
@@ -1689,6 +1722,7 @@ export default function SettingsPanel() {
           onSelect={(chosenId) => {
             savePrefs({ defaultSigner: chosenId });
             setLastUsedSigner(chosenId);
+            triggerHaptic('selection');
             setShowSignerPicker(false);
             showToast(
               t('settings.defaultSignerToast', {

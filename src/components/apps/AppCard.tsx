@@ -3,6 +3,7 @@ import {
   Bell,
   BellOff,
   Bookmark,
+  Check,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -101,7 +102,7 @@ interface Props {
   onExpandInspect?: () => void;
   isPopping?: boolean;
   onToggleFavorite: (e: React.MouseEvent, app: AppEntry) => void;
-  onCopy: (text: string, msg: string) => void;
+  onCopy: (text: string, msg: string, opts?: { skipHaptic?: boolean }) => void;
   onToast?: (msg: string) => void;
   nested?: boolean;
   showDownloadedBanner?: boolean;
@@ -241,6 +242,10 @@ function AppCard({
   const { locale, t } = useLocale();
   const [expanded, setExpanded] = useState(initialExpanded);
   const [hasOpened, setHasOpened] = useState(initialExpanded);
+  const cardRef = useRef<HTMLElement | null>(null);
+  const prevExpandedRef = useRef(initialExpanded);
+  const [copiedFeedback, setCopiedFeedback] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
   const [lazyNotesEntry, setLazyNotesEntry] = useState<{ key: string; text: string } | null>(null);
   const [notesStatus, setNotesStatus] = useState<'idle' | 'loading' | 'success' | 'empty' | 'error'>(() =>
     liveReleaseNotes || app.releaseNotes ? 'success' : 'idle'
@@ -264,6 +269,42 @@ function AppCard({
   useEffect(() => {
     setIconFailed(false);
   }, [app.iconUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const wasExpanded = prevExpandedRef.current;
+    prevExpandedRef.current = expanded;
+    if (!expanded || wasExpanded || typeof window === 'undefined') return;
+    let rafId: number | null = null;
+    const timerId = window.setTimeout(() => {
+      rafId = window.requestAnimationFrame(() => {
+        const el = cardRef.current;
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        const bottomNavClearance = 96;
+        const safeBottom = window.innerHeight - bottomNavClearance;
+        if (rect.bottom > safeBottom) {
+          const overflow = rect.bottom - safeBottom;
+          const maxScroll = Math.max(0, rect.top - 16);
+          const delta = Math.min(overflow, maxScroll);
+          if (delta > 8) {
+            window.scrollBy({ top: delta, behavior: 'smooth' });
+          }
+        }
+      });
+    }, 220);
+    return () => {
+      window.clearTimeout(timerId);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [expanded]);
 
   useEffect(() => {
     if (!isPolarisSelf || typeof window === 'undefined') return;
@@ -645,6 +686,7 @@ function AppCard({
   return (
     <>
     <article
+      ref={cardRef}
       data-nested-app-card={nested ? 'true' : undefined}
       aria-expanded={expanded}
       onClick={(e) => {
@@ -1014,17 +1056,40 @@ function AppCard({
                     title={t('card.copyTitle')}
                     onClick={(e) => {
                       e.stopPropagation();
+                      triggerHaptic('selection');
                       onCopy(
                         copyTargetUrl,
                         mirroredAction?.mirrored
                           ? t('card.copiedMirrored', { mirror: mirroredAction.mirrorLabel })
-                          : t('card.copiedDirect')
+                          : t('card.copiedDirect'),
+                        { skipHaptic: true }
                       );
+                      setCopiedFeedback(true);
+                      if (copyTimerRef.current !== null) {
+                        window.clearTimeout(copyTimerRef.current);
+                      }
+                      copyTimerRef.current = window.setTimeout(() => {
+                        setCopiedFeedback(false);
+                        copyTimerRef.current = null;
+                      }, 1500);
                     }}
-                    className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press ${pillPad}`}
+                    className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors duration-200 polaris-optical-btn polaris-btn-press ${pillPad}`}
+                    style={
+                      copiedFeedback
+                        ? {
+                            backgroundColor: 'var(--polaris-copied-bg)',
+                            borderColor: 'var(--polaris-copied-border)',
+                            color: 'var(--polaris-health-ok)'
+                          }
+                        : undefined
+                    }
                   >
-                    <Copy size={11} strokeWidth={1.75} />
-                    <span>{t('card.copy')}</span>
+                    {copiedFeedback ? (
+                      <Check size={11} strokeWidth={2} />
+                    ) : (
+                      <Copy size={11} strokeWidth={1.75} />
+                    )}
+                    <span>{copiedFeedback ? t('card.copied') : t('card.copy')}</span>
                   </button>
                 )}
 
@@ -1475,6 +1540,7 @@ function AppCard({
         onSetDefault={(chosenId) => {
           savePrefs({ defaultSigner: chosenId });
           setLastUsedSigner(chosenId);
+          triggerHaptic('selection');
           const chosen = getSignerById(chosenId, prefs.customSigner, locale);
           onToast?.(t('card.signerSetDefaultToast', { name: chosen.name }));
         }}

@@ -465,12 +465,12 @@ export default function FavoritesPanel() {
   }, [favorites, isFavUpdatable, resolveAppEntryWithLive]);
 
   const copyText = useCallback(
-    async (text: string, msg: string) => {
+    async (text: string, msg: string, opts?: { skipHaptic?: boolean }) => {
       try {
         if (navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(text);
         }
-        triggerHaptic('light');
+        if (!opts?.skipHaptic) triggerHaptic('selection');
         showToast(msg);
       } catch {
         showToast(tRef.current('common.copiedManual'));
