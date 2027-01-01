@@ -18,6 +18,7 @@
 - **2027-01-01 元旦正式发版（09:30 +07:00）**
   - [x] 触发 `sync-data.yml` → 打 `ipa-v0.8.0` 正式包 → 同步 `altstore-source.json`（升 `0.8.0`）与 `capbeard/ipa-source` → 更新 `docs/STATE.md`（2027-01-01 完成）
   - 暂缓项 P1-2/3/5/7/8/10/11 归档至 v0.8.1 热修池，节后按反馈排期
+  - v0.8.1 热修池补记：更新说明截取函数 pickPreferredReleaseNotes 跟随软件当前语种（中文取 ### 中文、英文取 ### English），并统一剥离产物信息/SHA-256/安装说明尾巴段
   - [ ] `@polaris_ipa` 发元旦公告（提醒点 Star + 老 PWA 换域前先备份）并转发 `@polaris_ipa_chat`
   - [ ] 发 Linux.do 首发帖（200–400 字、4 要素、`polarishub.app` + GitHub + 预览图、自然求 Star、不提 Telegram）
 - **2027-01-02 — 01-08 节后承接**
