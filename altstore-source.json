@@ -23,11 +23,21 @@
         "entitlements": [],
         "privacy": {}
       },
-      "version": "0.7.2",
+      "version": "0.8.0",
       "versionDate": "2026-12-30T04:15:53Z",
       "downloadURL": "https://github.com/capbeard/polaris/releases/download/ipa-v0.7.2/polaris-v0.7.2-unsigned.ipa",
       "size": 2033994,
       "versions": [
+        {
+          "version": "0.8.0",
+          "buildVersion": "32",
+          "date": "2027-01-01T00:12:16Z",
+          "downloadURL": "https://github.com/capbeard/polaris/releases/download/ipa-v0.8.0/polaris-v0.8.0-unsigned.ipa",
+          "size": 2097589,
+          "sha256": "8dd1d1591205c747720b842a6514224d23efc2f2d1bcc573bd8aaecaffa703c0",
+          "minOSVersion": "16.0",
+          "localizedDescription": "What's New:\n- Bilingual UI (English/Chinese) following your system language\n- Six curated collections by scenario\n- On-device translation of English release notes\n- Archived and 1+ year stale badges with minimum iOS version hints\n- 60px liquid-glass dock\n- Pure iOS focus: Android module retired"
+        },
         {
           "version": "0.7.2",
           "buildVersion": "27",
