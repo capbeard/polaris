@@ -39,6 +39,7 @@ import {
   shareContent,
   triggerHaptic
 } from '@/lib/native';
+import { useIpaDownload } from '@/lib/native/useIpaDownload';
 import {
   STORAGE_CHANGE_EVENT,
   buildAppFavoriteSnapshot,
@@ -359,6 +360,13 @@ export default function UpdatableAppRow({
     [actionBaseUrl, app, isDirectPackage, mirroredAction, onToast, rawVersion, t]
   );
 
+  const ipaDl = useIpaDownload(
+    () => onToast?.(t('card.downloadFailed')),
+    () => handleRecordDownload(true)
+  );
+  const downloadProgressLabel =
+    ipaDl.percent === null ? null : ipaDl.percent >= 0 ? `%` : '...';
+
   const launchSigner = (signerId: IosSignerId, customIpaUrl?: string, customFileName?: string) => {
     const targetUrl = customIpaUrl || mirroredAction?.url;
     if (!targetUrl || (!customIpaUrl && !isIosIpa)) return;
@@ -376,7 +384,8 @@ export default function UpdatableAppRow({
       },
       onFallbackCopy: (fallbackUrl, message) => {
         onCopy(fallbackUrl, message);
-      }
+      },
+      onOffline: (message) => onToast?.(message)
     });
   };
 
@@ -1035,7 +1044,18 @@ export default function UpdatableAppRow({
                   target="_blank"
                   rel="noopener noreferrer"
                   role="menuitem"
-                  onClick={() => {
+                  data-polaris-download=""
+                  onClick={(e) => {
+                    if (ipaDl.downloading) {
+                      e.preventDefault();
+                      ipaDl.cancel();
+                      return;
+                    }
+                    if (ipaDl.start(mirroredAction.url, ipaFileName)) {
+                      e.preventDefault();
+                      triggerHaptic('medium');
+                      return;
+                    }
                     setMenuOpen(false);
                     handleRecordDownload();
                   }}
@@ -1044,8 +1064,8 @@ export default function UpdatableAppRow({
                 >
                   <Download size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--polaris-muted)' }} />
                   <span className="truncate">
-                    {t('card.directDownload')}
-                    {sizeText ? ` (${sizeText})` : ''}
+                    {downloadProgressLabel ?? t('card.directDownload')}
+                    {!downloadProgressLabel && sizeText ? ` (${sizeText})` : ''}
                   </span>
                 </a>
               ) : (

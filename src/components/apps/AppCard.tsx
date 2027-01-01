@@ -480,7 +480,8 @@ function AppCard({
       },
       onFallbackCopy: (fallbackUrl, message) => {
         onCopy(fallbackUrl, message);
-      }
+      },
+      onOffline: (message) => onToast?.(message)
     });
   };
 
@@ -549,7 +550,9 @@ function AppCard({
       .finally(() => setHistoryLoading(false));
   };
 
-  const ipaDl = useIpaDownload(() => onToast?.(t('card.downloadFailed')));
+  const ipaDl = useIpaDownload(() => onToast?.(t('card.downloadFailed')), () =>
+    handleRecordDownload(true)
+  );
   const handleDirectDownloadClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!isDirectPackage || !mirroredAction) return;
@@ -558,7 +561,11 @@ function AppCard({
       ipaDl.cancel();
       return;
     }
-    if (ipaDl.start(mirroredAction.url, ipaFileName)) e.preventDefault();
+    if (ipaDl.start(mirroredAction.url, ipaFileName)) {
+      e.preventDefault();
+      triggerHaptic('medium');
+      return;
+    }
     handleRecordDownload();
   };
   const downloadProgressLabel =

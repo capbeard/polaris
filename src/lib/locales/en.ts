@@ -115,6 +115,7 @@ export const en: Record<MessageKey, string> = {
   'card.releasePage': 'Releases',
   'card.update': 'Update',
   'card.sign': 'Sign',
+  'card.signerOffline': 'You are offline. Connect to the network before opening a signer.',
   'card.downloadFailed': 'Download failed',
   'card.directDownload': 'Direct Download',
   'card.goReleasePage': 'Open Releases',

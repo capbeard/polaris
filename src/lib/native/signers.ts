@@ -287,6 +287,8 @@ export interface OpenSignerOptions {
   customSigner?: CustomSignerConfig | null;
   onOpened?: () => void;
   onFallbackCopy: (ipaUrl: string, message: string) => void;
+  /** Called instead of launching when the device is offline. */
+  onOffline?: (message: string) => void;
 }
 
 /**
@@ -298,9 +300,14 @@ export async function openInSignerWithFallback({
   fileName,
   customSigner,
   onOpened,
-  onFallbackCopy
+  onFallbackCopy,
+  onOffline
 }: OpenSignerOptions): Promise<void> {
   if (!ipaUrl) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    onOffline?.(t('card.signerOffline'));
+    return;
+  }
   const signer = getSignerById(signerId, customSigner);
   const targetUrl = buildSignerUrl(signer.id, ipaUrl, fileName, customSigner);
   const fallbackMsg = t('card.signerFallbackCopy', { name: signer.name });

@@ -113,6 +113,7 @@ export const zhCN = {
   'card.releasePage': '发布页',
   'card.update': '更新',
   'card.sign': '转签',
+  'card.signerOffline': '当前无网络，请联网后再唤起签名工具',
   'card.downloadFailed': '下载失败',
   'card.directDownload': '直接下载',
   'card.goReleasePage': '前往发布页',
