@@ -3,8 +3,8 @@
 ## 唯一真相源总控看板（Single Source of Truth）
 > 维护规则：仅由 Muse 单点更新；总控、运营、agy、Muse 所有会话均以本节为唯一准绳。
 
-### 1. 当前基线（截至 2026-12-31）
-- 代码基线：`main @ ffa8755`（版本号 `0.8.0`，未打 tag，已封箱）
+### 1. 当前基线（截至 2027-01-01）
+- 代码基线：`ipa-v0.8.0` 正式版已发布（tag 打在 `84b6a3d`，IPA 2,097,589 字节，buildVersion 32，SHA-256 8dd1d1591205c747720b842a6514224d23efc2f2d1bcc573bd8aaecaffa703c0，dyld 校验通过）
   - 已落地：纯 iOS 聚焦（安卓模块与管线已下线）、GitHub 跨端搜索精确命中 `.ipa`（`9872267`）、设置页底部静态署名 + `去 GitHub 点 Star · 反馈问题`（`95bba51`）、双语 README 与 `suggest_app.yml` 同步（`5d122ac`）、桌面端 Chrome 全站毛玻璃修复（`ffa8755`）
 - 线上域名：`https://polarishub.app` 已上线；旧域名 `polaris.finn199502.workers.dev` 保留 2–4 周迁移提示条（元旦不切 301）
 - 已执行不可逆外部动作（**严禁重复**）：
@@ -12,11 +12,12 @@
   - HelloGitHub `#5627` 已提交自荐
 
 ### 2. 今天仅剩（2026-12-31）
-- [ ] 真机最终回归 `v0.8.0`（测搜 `itv` 置顶 `.ipa`、系统语言跟随、归档微标、设置页无安卓切换且底部 Star/反馈外链正常）
+- [x] 真机最终回归 `v0.8.0`（测搜 `itv` 置顶 `.ipa`、系统语言跟随、归档微标、设置页无安卓切换且底部 Star/反馈外链正常）
 
 ### 3. 近期排期（Next）
 - **2027-01-01 元旦正式发版（09:30 +07:00）**
-  - [ ] 触发 `sync-data.yml` → 打 `ipa-v0.8.0` 正式包 → 同步 `altstore-source.json`（升 `0.8.0`）与 `capbeard/ipa-source` → 更新 `docs/STATE.md`
+  - [x] 触发 `sync-data.yml` → 打 `ipa-v0.8.0` 正式包 → 同步 `altstore-source.json`（升 `0.8.0`）与 `capbeard/ipa-source` → 更新 `docs/STATE.md`（2027-01-01 完成）
+  - 暂缓项 P1-2/3/5/7/8/10/11 归档至 v0.8.1 热修池，节后按反馈排期
   - [ ] `@polaris_ipa` 发元旦公告（提醒点 Star + 老 PWA 换域前先备份）并转发 `@polaris_ipa_chat`
   - [ ] 发 Linux.do 首发帖（200–400 字、4 要素、`polarishub.app` + GitHub + 预览图、自然求 Star、不提 Telegram）
 - **2027-01-02 — 01-08 节后承接**
