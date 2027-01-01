@@ -1963,6 +1963,7 @@ export default function CustomSourcesPanel({
                       siteConfig={siteConfig}
                       favorites={favorites}
                       showCategoryBadge
+                      showStaleWarning={false}
                       onToggleFavorite={onToggleFavorite}
                       onCopy={onCopy}
                       onToast={onToast}

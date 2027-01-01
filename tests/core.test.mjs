@@ -386,6 +386,35 @@ describe('3. 自定义源解析（AltSource / Polaris JSON / APK / 容错）', (
     }
   });
 
+  it('AltSource 顶层陈旧 versionDate 被更新的 versions[].date 覆盖（取最新有效日期）', () => {
+    const res = parseCustomSourcePayload(
+      {
+        name: 'Date Source',
+        apps: [
+          {
+            name: 'DateApp',
+            bundleIdentifier: 'com.example.dateapp',
+            developerName: 'capbeard',
+            versionDate: '2020-01-01T00:00:00Z',
+            versions: [
+              {
+                version: '2.0.0',
+                date: '2026-12-01T00:00:00Z',
+                downloadURL: 'https://example.com/DateApp.ipa'
+              }
+            ]
+          }
+        ]
+      },
+      'https://example.com/date.json',
+      'ios'
+    );
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      assert.equal(res.apps[0].channels[0].releasedAt, '2026-12-01T00:00:00Z');
+    }
+  });
+
   it('解析 Polaris JSON items 并识别 iOS .ipa', () => {
     const res = parseCustomSourcePayload(
       {
@@ -3749,7 +3778,7 @@ describe('24. v0.8.0 发版收口：默认跟随系统语言、已归档微标�
     assert.ok(eso);
     assert.equal(eso.versionDate, '2022-03-04T11:39:33Z');
     const cardSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/components/apps/AppCard.tsx'), 'utf8');
-    assert.match(cardSrc, /getAppMaintenanceBadge\(\s*app,\s*releaseDateSource,\s*true,\s*locale\s*\)/);
+    assert.match(cardSrc, /getAppMaintenanceBadge\(\s*app,\s*releaseDateSource,\s*showStaleWarning,\s*locale\s*\)/);
   });
 
   it('P1：本地 3 字母短词防跨词误命中（itv 命中 iTV / MyITV，不误命中 GitVault）', () => {

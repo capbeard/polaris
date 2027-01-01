@@ -93,6 +93,8 @@ interface Props {
   showCategoryBadge?: boolean;
   showPlatformBadge?: boolean;
   showPinButton?: boolean;
+  /** Amber stale warning; disabled for external software source cards. */
+  showStaleWarning?: boolean;
   sourceBadgeLabel?: string;
   auxBadgeLabel?: string;
   liveReleaseNotes?: string;
@@ -223,6 +225,7 @@ function AppCard({
   showCategoryBadge = false,
   showPlatformBadge = false,
   showPinButton = false,
+  showStaleWarning = true,
   sourceBadgeLabel,
   auxBadgeLabel,
   liveReleaseNotes,
@@ -529,7 +532,7 @@ function AppCard({
   const maintenanceBadge = getAppMaintenanceBadge(
     app,
     releaseDateSource,
-    true,
+    showStaleWarning,
     locale
   );
   const timeSource = releaseDateSource || primary?.lastCheckedAt;

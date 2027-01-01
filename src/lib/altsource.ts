@@ -200,9 +200,21 @@ function parseAltStoreApps(
           : '';
     const version = rawVer || undefined;
 
-    const releasedAt =
-      (typeof obj.versionDate === 'string' && obj.versionDate.trim()) ||
-      (latestVerObj && typeof latestVerObj.date === 'string' ? latestVerObj.date.trim() : undefined);
+    const releasedAt = (() => {
+      const cands = [
+        obj.versionDate,
+        ...versions.map((v) => (v as Record<string, unknown>).date)
+      ]
+        .filter((d): d is string => typeof d === 'string' && Number.isFinite(Date.parse(d.trim())))
+        .map((d) => d.trim());
+      if (cands.length === 0) {
+        const raw =
+          (typeof obj.versionDate === 'string' && obj.versionDate.trim()) ||
+          (latestVerObj && typeof latestVerObj.date === 'string' ? latestVerObj.date.trim() : undefined);
+        return raw || undefined;
+      }
+      return cands.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
+    })();
 
     const parseSize = (v: unknown): number | undefined => {
       if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v;
