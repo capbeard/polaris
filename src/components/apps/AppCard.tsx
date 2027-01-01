@@ -13,7 +13,8 @@ import {
   Send,
   Share,
   ShieldCheck,
-  Star
+  Star,
+  X
 } from 'lucide-react';
 import {
   deriveGitHubRepoUrl,
@@ -38,6 +39,7 @@ import {
   shareContent,
   triggerHaptic
 } from '@/lib/native';
+import { useIpaDownload } from '@/lib/native/useIpaDownload';
 import {
   applyMirrorUrl,
   compareVersions,
@@ -547,6 +549,20 @@ function AppCard({
       .finally(() => setHistoryLoading(false));
   };
 
+  const ipaDl = useIpaDownload(() => onToast?.(t('card.downloadFailed')));
+  const handleDirectDownloadClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!isDirectPackage || !mirroredAction) return;
+    if (ipaDl.downloading) {
+      e.preventDefault();
+      ipaDl.cancel();
+      return;
+    }
+    if (ipaDl.start(mirroredAction.url, ipaFileName)) e.preventDefault();
+    handleRecordDownload();
+  };
+  const downloadProgressLabel =
+    ipaDl.percent === null ? null : ipaDl.percent >= 0 ? `${ipaDl.percent}%` : '...';
   const handleRecordDownload = (skipHaptic = false) => {
     if (!skipHaptic) triggerHaptic('medium');
     if (!actionBaseUrl) return;
@@ -992,14 +1008,12 @@ function AppCard({
                     href={mirroredAction.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (isDirectPackage) handleRecordDownload();
-                    }}
+                    data-polaris-download={isDirectPackage ? '' : undefined}
+                    onClick={handleDirectDownloadClick}
                     className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press ${pillPad}`}
                   >
-                    {isDirectPackage ? <Download size={11} strokeWidth={1.75} /> : <ExternalLink size={11} strokeWidth={1.75} />}
-                    <span>{primaryButtonLabel}</span>
+                    {downloadProgressLabel ? <X size={11} strokeWidth={1.75} /> : isDirectPackage ? <Download size={11} strokeWidth={1.75} /> : <ExternalLink size={11} strokeWidth={1.75} />}
+                    <span>{downloadProgressLabel ?? primaryButtonLabel}</span>
                   </a>
                 )}
               </div>
@@ -1089,16 +1103,14 @@ function AppCard({
                       href={mirroredAction.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (isDirectPackage) handleRecordDownload();
-                      }}
+                      data-polaris-download={isDirectPackage ? '' : undefined}
+                      onClick={handleDirectDownloadClick}
                       className={`inline-flex items-center gap-1 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 polaris-btn-press ${
                         hasUpdate ? 'polaris-update-cta' : 'polaris-card-cta'
                       } ${nested ? 'px-2.5' : 'px-3'}`}
                     >
-                      {isDirectPackage ? <Download size={12} strokeWidth={1.75} /> : <ExternalLink size={12} strokeWidth={1.75} />}
-                      <span>{primaryButtonLabel}</span>
+                      {downloadProgressLabel ? <X size={12} strokeWidth={1.75} /> : isDirectPackage ? <Download size={12} strokeWidth={1.75} /> : <ExternalLink size={12} strokeWidth={1.75} />}
+                      <span>{downloadProgressLabel ?? primaryButtonLabel}</span>
                     </a>
                   )
                 )}

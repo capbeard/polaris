@@ -2,6 +2,7 @@ import { AppLauncher } from '@capacitor/app-launcher';
 import { Browser } from '@capacitor/browser';
 import { sanitizeTelegramUrl } from '@/lib/url';
 import { getNativeCapabilities, isNativeApp } from './platform';
+import { canDownloadIpaNatively } from './polarisNative';
 
 let installed = false;
 
@@ -76,6 +77,8 @@ export function installExternalLinkInterceptor(): void {
       const target = event.target as HTMLElement | null;
       const anchor = target?.closest('a[href]') as HTMLAnchorElement | null;
       if (!anchor) return;
+      // Native in-place .ipa download handles these itself (see useIpaDownload).
+      if (anchor.hasAttribute('data-polaris-download') && canDownloadIpaNatively()) return;
 
       const rawHref = anchor.getAttribute('href') || '';
       if (!rawHref || rawHref.startsWith('#')) return;

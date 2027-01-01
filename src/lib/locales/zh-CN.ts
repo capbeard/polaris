@@ -113,6 +113,7 @@ export const zhCN = {
   'card.releasePage': '发布页',
   'card.update': '更新',
   'card.sign': '转签',
+  'card.downloadFailed': '下载失败',
   'card.directDownload': '直接下载',
   'card.goReleasePage': '前往发布页',
   'card.copyLink': '复制链接',

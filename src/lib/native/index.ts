@@ -68,6 +68,9 @@ export { syncNativeStatusBar } from './statusBar';
 export {
   QUICK_ACTION_EVENT,
   buildWebTranslateUrl,
+  canDownloadIpaNatively,
+  cancelIpaDownload,
+  downloadIpaNative,
   clearInstalledSignersCache,
   consumePendingQuickAction,
   detectInstalledSigners,
@@ -81,6 +84,7 @@ export {
   translateReleaseNotes
 } from './polarisNative';
 export type {
+  IpaDownloadOutcome,
   NativeTranslationAvailability,
   NativeTranslationMode,
   QuickActionId,

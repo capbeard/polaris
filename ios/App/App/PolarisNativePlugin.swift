@@ -352,7 +352,9 @@ public class PolarisNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "detectInstalledSigners", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "shareContent", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncQuickActions", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "consumePendingShortcut", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "consumePendingShortcut", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "downloadIPA", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancelDownload", returnType: CAPPluginReturnPromise)
     ]
 
     // Intentionally exclude "trollstore" ("apple-magnifier://"): Apple's stock Magnifier app
@@ -579,6 +581,72 @@ public class PolarisNativePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    private let ipaDownloader = PolarisIPADownloader()
+
+    @objc func downloadIPA(_ call: CAPPluginCall) {
+        guard let urlString = call.getString("url"),
+              let url = URL(string: urlString),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            call.reject("Invalid download url")
+            return
+        }
+        let fileName = call.getString("fileName") ?? ""
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            let started = self.ipaDownloader.start(
+                url: url,
+                fileName: fileName,
+                onProgress: { [weak self] percent in
+                    self?.notifyListeners("downloadProgress", data: ["percent": percent])
+                },
+                onFinish: { [weak self] result in
+                    guard let self = self else { return }
+                    switch result {
+                    case .cancelled:
+                        call.resolve(["status": "cancelled"])
+                    case .failed(let message):
+                        call.reject(message)
+                    case .completed(let fileUrl):
+                        self.presentIPAShare(fileUrl: fileUrl, call: call)
+                    }
+                }
+            )
+            if !started {
+                call.reject("A download is already in progress")
+            }
+        }
+    }
+
+    @objc func cancelDownload(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            self?.ipaDownloader.cancel()
+            call.resolve()
+        }
+    }
+
+    private func presentIPAShare(fileUrl: URL, call: CAPPluginCall) {
+        let cleanup = {
+            try? FileManager.default.removeItem(at: fileUrl.deletingLastPathComponent())
+        }
+        guard let presenter = topPresenter() else {
+            cleanup()
+            call.reject("Unable to access view controller for share sheet")
+            return
+        }
+        let activityVC = UIActivityViewController(activityItems: [fileUrl], applicationActivities: nil)
+        if let popover = activityVC.popoverPresentationController {
+            popover.sourceView = presenter.view
+            popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 1, height: 1)
+            popover.permittedArrowDirections = []
+        }
+        activityVC.completionWithItemsHandler = { _, completed, _, _ in
+            cleanup()
+            call.resolve(["status": completed ? "shared" : "dismissed"])
+        }
+        presenter.present(activityVC, animated: true)
+    }
+
     @objc func syncQuickActions(_ call: CAPPluginCall) {
         let locale = call.getString("locale")
         PolarisShortcutCenter.shared.applyDynamicShortcuts(locale: locale)
@@ -590,6 +658,116 @@ public class PolarisNativePlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["action": action])
         } else {
             call.resolve([:])
+        }
+    }
+}
+
+enum PolarisIPADownloadResult {
+    case completed(URL)
+    case cancelled
+    case failed(String)
+}
+
+/// Lightweight single-flight .ipa downloader. Follows redirects natively, stores in tmp/.
+final class PolarisIPADownloader: NSObject, URLSessionDownloadDelegate {
+    private var session: URLSession?
+    private var task: URLSessionDownloadTask?
+    private var fileName = "app.ipa"
+    private var onProgress: ((Int) -> Void)?
+    private var onFinish: ((PolarisIPADownloadResult) -> Void)?
+    private var movedFile: URL?
+    private var moveError: String?
+    private var lastPercent = -2
+
+    /// Returns false when a download is already running.
+    func start(
+        url: URL,
+        fileName rawName: String,
+        onProgress: @escaping (Int) -> Void,
+        onFinish: @escaping (PolarisIPADownloadResult) -> Void
+    ) -> Bool {
+        guard task == nil else { return false }
+        var base = URL(fileURLWithPath: rawName).lastPathComponent
+        if base.isEmpty || base == "." || base == ".." { base = url.lastPathComponent }
+        if base.isEmpty || base == "/" { base = "app.ipa" }
+        let lower = base.lowercased()
+        if !(lower.hasSuffix(".ipa") || lower.hasSuffix(".tipa")) { base += ".ipa" }
+        fileName = base
+        self.onProgress = onProgress
+        self.onFinish = onFinish
+        movedFile = nil
+        moveError = nil
+        lastPercent = -2
+
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 60
+        let session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
+        self.session = session
+        let task = session.downloadTask(with: url)
+        self.task = task
+        task.resume()
+        return true
+    }
+
+    func cancel() {
+        task?.cancel()
+    }
+
+    private func finish(_ result: PolarisIPADownloadResult) {
+        let callback = onFinish
+        task = nil
+        onProgress = nil
+        onFinish = nil
+        session?.finishTasksAndInvalidate()
+        session = nil
+        callback?(result)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        let percent = totalBytesExpectedToWrite > 0
+            ? min(100, Int(totalBytesWritten * 100 / totalBytesExpectedToWrite))
+            : -1
+        guard percent != lastPercent else { return }
+        lastPercent = percent
+        onProgress?(percent)
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            moveError = "HTTP \(http.statusCode)"
+            return
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("polaris-ipa-\(UUID().uuidString)", isDirectory: true)
+        let target = dir.appendingPathComponent(fileName)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: location, to: target)
+            movedFile = target
+        } catch {
+            moveError = error.localizedDescription
+            try? FileManager.default.removeItem(at: dir)
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error = error as NSError? {
+            if error.code == NSURLErrorCancelled {
+                finish(.cancelled)
+            } else {
+                finish(.failed(error.localizedDescription))
+            }
+            return
+        }
+        if let file = movedFile {
+            finish(.completed(file))
+        } else {
+            finish(.failed(moveError ?? "Download failed"))
         }
     }
 }

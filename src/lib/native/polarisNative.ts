@@ -67,6 +67,12 @@ interface PolarisNativePluginContract {
   shareContent(options: ShareContentInput): Promise<NativeShareResponse>;
   syncQuickActions(options: { locale: ResolvedLocale }): Promise<{ ok?: boolean }>;
   consumePendingShortcut(): Promise<{ action?: string }>;
+  downloadIPA(options: { url: string; fileName?: string }): Promise<{ status?: string }>;
+  cancelDownload(): Promise<void>;
+  addListener(
+    eventName: 'downloadProgress',
+    listenerFunc: (data: { percent?: number }) => void
+  ): Promise<PluginListenerHandle>;
   addListener(
     eventName: 'shortcutAction',
     listenerFunc: (data: { action?: string }) => void
@@ -476,4 +482,42 @@ export function initQuickActionsBridge(): void {
       }
     })
     .catch(() => {});
+}
+
+export type IpaDownloadOutcome = 'shared' | 'dismissed' | 'cancelled';
+
+/** True only inside the Polaris iOS shell with the native downloader available. */
+export function canDownloadIpaNatively(): boolean {
+  return getPolarisNativePlugin() !== null;
+}
+
+/**
+ * Download an .ipa natively (follows redirects, no CORS) and present the iOS share sheet.
+ * `onProgress` receives 0-100, or -1 when the total size is unknown.
+ */
+export async function downloadIpaNative(
+  url: string,
+  fileName: string,
+  onProgress: (percent: number) => void
+): Promise<IpaDownloadOutcome> {
+  const plugin = getPolarisNativePlugin();
+  if (!plugin) throw new Error('native downloader unavailable');
+  let handle: PluginListenerHandle | null = null;
+  try {
+    handle = await plugin.addListener('downloadProgress', (data) => {
+      if (typeof data?.percent === 'number') onProgress(data.percent);
+    });
+    const res = await plugin.downloadIPA({ url, fileName });
+    return res?.status === 'cancelled' || res?.status === 'dismissed' ? res.status : 'shared';
+  } finally {
+    void handle?.remove();
+  }
+}
+
+export async function cancelIpaDownload(): Promise<void> {
+  try {
+    await getPolarisNativePlugin()?.cancelDownload();
+  } catch {
+    // ignore
+  }
 }
