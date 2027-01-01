@@ -14,6 +14,7 @@ AGPL-3.0 open source · No account · Data stays on your device · No ads, no tr
 [![iOS Unsigned IPA](https://img.shields.io/badge/iOS-Unsigned%20IPA-111827?style=flat-square&logo=apple&logoColor=white)](https://github.com/capbeard/polaris/releases)
 [![Live PWA](https://img.shields.io/badge/PWA-Online-0ea5e9?style=flat-square&logo=cloudflare&logoColor=white)](https://polarishub.app/)
 [![Downloads](https://img.shields.io/github/downloads/capbeard/polaris/total?style=flat-square&color=8b5cf6&label=Downloads)](https://github.com/capbeard/polaris/releases)
+[![Stars](https://img.shields.io/github/stars/capbeard/polaris?style=flat-square&color=f59e0b&label=Stars)](https://github.com/capbeard/polaris/stargazers)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg?style=flat-square)](https://github.com/capbeard/polaris/blob/main/LICENSE)
 
 **[Open the live PWA](https://polarishub.app/) · [Download the latest iOS IPA](https://github.com/capbeard/polaris/releases/latest)**
