@@ -126,7 +126,8 @@ iOS 未签名 IPA 由 `.github/workflows/build-ipa.yml` 在 `macos-15` 上自动
 
 - AltSource 开放源规范与开源侧载生态的先行者与维护者；
 - 所有持续在 GitHub 发布官方 Release 的开源应用作者；
-- Astro、Capacitor 等上游开源框架。
+- Astro、Capacitor 等上游开源框架；
+- [LINUX DO](https://linux.do/) 社区佬友们的反馈与建议。
 
 ---
 
