@@ -81,6 +81,8 @@ export const en: Record<MessageKey, string> = {
   'apps.collections.featuredLabel': '{platform} Picks',
   'apps.empty.title': 'No apps in this category',
   'apps.empty.hint': 'Tap the search button below to search locally or on GitHub.',
+  'home.tagline': 'A catalog of iOS sideload apps · open source, installable, update-tracked',
+  'home.taglineDismiss': 'Dismiss tip',
   'apps.focused.label': 'Focused: {name}',
   'apps.focused.showAll': 'Show all',
   'apps.loadMore': 'Load more ({shown} / {total})',

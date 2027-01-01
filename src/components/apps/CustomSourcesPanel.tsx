@@ -27,6 +27,7 @@ import {
   saveCustomSourceCacheEntry
 } from '@/lib/customSourceCache';
 import { formatGitHubStars, getAvatarInitial } from '@/lib/format';
+import { isBlankIcon } from '@/lib/iconProbe';
 import { searchGitHubAltSources } from '@/lib/githubSearch';
 import { useLocale } from '@/lib/i18n';
 import { formatVersionBadge } from '@/lib/mirror';
@@ -196,6 +197,11 @@ function SourceIconBadge({
         referrerPolicy="no-referrer"
         onLoad={(e) => {
           if (e.currentTarget.naturalWidth === 0) setFailed(true);
+          else {
+            void isBlankIcon(safeIcon || '', e.currentTarget).then((b) => {
+              if (b) setFailed(true);
+            });
+          }
         }}
         onError={() => setFailed(true)}
         className={`${sizeClass} object-cover shrink-0 border`}

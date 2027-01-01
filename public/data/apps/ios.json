@@ -7023,6 +7023,7 @@
       "bundleId": "life.vae.Swiftlili",
       "iconUrl": "https://raw.githubusercontent.com/bebound/AltGallery/refs/heads/master/apps/Swiftlili/icon.webp",
       "summary": "非官方哔哩哔哩原生客户端",
+      "summaryEn": "Unofficial native Bilibili client for iPhone, iPad, Apple TV and Mac.",
       "releaseNotes": "非官方第三方哔哩哔哩原生客户端，支持 macOS、iPhone、iPad、Apple TV。\n\n## BUG 修复\n\n- 尝试修复部分 Mac 接外接 HDR 显示器时，HDR 视频无法播放\n- 首选线路中断或数据不完整时视频无法播放，现在会自动换到其他线路（macOS、iOS、tvOS）\n\n## 下载\n\n| 文件 | 平台 | 说明 |\n| --- | --- | --- |\n| Swiftlili-2.2.5-macOS.dmg | macOS 12+（Apple Silicon / Intel） | ad-hoc 签名，未经公证，首次启动见下方提示 |\n| Swiftlili-2.2.5-iOS.ipa | iOS / iPadOS 16+ | 未签名，需要用 AltStore、SideStore、Sideloadly 等工具以你自己的 Apple ID 重签后安装 |\n| Swiftlili-2.2.5-tvOS.ipa | tvOS 17+ | 未签名，用 Sideloadly 等工具重签后安装，或用 Xcode 从源码运行 |\n\n所有安装包均不含任何开发者证书。`SHA256SUMS.txt` 为校验值：\n\n```\na3a0b697613508a04026776591b3d80492c490977a2a0fab79324261aae5537b Swiftlili-2.2.5-macOS.dmg\na0590853dc812e7bdd6a93577992db1734f607c7c720ad7d5290b7fdd4afc127 Swiftlili-2.2.5-iOS.ipa\n2ffd3bea03e77d23b53e8b96ecfd44332d26dcdfe16988c4bd16becf0ffe4e32 Swiftlili-2.2.5-tvOS.ipa\n```\n\n### macOS 首次启动被阻止\n\n前往 **系统设置 → 隐私与安全性 → 仍要打开**，或执行：\n\n```\nsudo xattr -rd com.apple.quarantine /Applications/Swiftlili.app\n```\n\n请仅对从本项目官方 Releases 下载的安装包执行上述命令。使用免费 Apple ID 重签的应用有效期为 7 天。\n\n本项目与哔哩哔哩（bilibili）无关，仅供学习与交流。",
       "category": "media",
       "featured": false,

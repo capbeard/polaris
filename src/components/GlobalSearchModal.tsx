@@ -847,7 +847,7 @@ export default function GlobalSearchModal() {
           style={{ paddingBottom: 'calc(2rem + env(safe-area-inset-bottom))' }}
         >
           <div className="mx-auto w-full max-w-[480px] lg:max-w-[880px] space-y-5">
-            {!trimmedQuery && !ghState && (() => {
+            {searchScope === 'local' && !trimmedQuery && !ghState && (() => {
               const activePlatformCollections = orderCollectionsForLocale(
                 collectionsConfig?.ios || [],
                 locale

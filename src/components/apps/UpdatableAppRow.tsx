@@ -21,6 +21,7 @@ import {
   type HistoryReleaseItem
 } from '@/lib/githubReleases';
 import { getAvatarInitial } from '@/lib/format';
+import { isBlankIcon } from '@/lib/iconProbe';
 import { useLocale } from '@/lib/i18n';
 import {
   applyMirrorUrl,
@@ -305,7 +306,12 @@ export default function UpdatableAppRow({
     const img = iconImgRef.current;
     if (img && img.complete) {
       if (img.naturalWidth === 0) setIconFailed(true);
-      else setIconLoaded(true);
+      else {
+        setIconLoaded(true);
+        void isBlankIcon(safeIcon || '', img).then((b) => {
+          if (b) setIconFailed(true);
+        });
+      }
     }
   }, [safeIcon]);
 
@@ -444,7 +450,12 @@ export default function UpdatableAppRow({
         referrerPolicy="no-referrer"
         onLoad={(e) => {
           if (e.currentTarget.naturalWidth === 0) setIconFailed(true);
-          else setIconLoaded(true);
+          else {
+            setIconLoaded(true);
+            void isBlankIcon(safeIcon || '', e.currentTarget).then((b) => {
+              if (b) setIconFailed(true);
+            });
+          }
         }}
         onError={() => setIconFailed(true)}
         className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-150 ${

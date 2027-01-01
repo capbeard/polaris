@@ -11,7 +11,6 @@ import {
   Flame,
   Pin,
   Send,
-  Share,
   ShieldCheck,
   Star,
   X
@@ -36,7 +35,6 @@ import {
   openInSignerWithFallback,
   openTelegramUrl,
   recordSignerLaunchAndScheduleResignReminder,
-  shareContent,
   triggerHaptic
 } from '@/lib/native';
 import { useIpaDownload } from '@/lib/native/useIpaDownload';
@@ -63,6 +61,7 @@ import {
   toggleFavoriteTrackingPaused
 } from '@/lib/storage';
 import { formatGitHubStars, getAvatarInitial } from '@/lib/format';
+import { isBlankIcon } from '@/lib/iconProbe';
 import { getCategoryLabel, useLocale } from '@/lib/i18n';
 import { formatRelativeTime } from '@/lib/time';
 import {
@@ -428,7 +427,12 @@ function AppCard({
     const img = iconImgRef.current;
     if (img && img.complete) {
       if (img.naturalWidth === 0) setIconFailed(true);
-      else setIconLoaded(true);
+      else {
+        setIconLoaded(true);
+        void isBlankIcon(safeIcon || '', img).then((b) => {
+          if (b) setIconFailed(true);
+        });
+      }
     }
   }, [safeIcon]);
 
@@ -604,7 +608,12 @@ function AppCard({
         referrerPolicy="no-referrer"
         onLoad={(e) => {
           if (e.currentTarget.naturalWidth === 0) setIconFailed(true);
-          else setIconLoaded(true);
+          else {
+            setIconLoaded(true);
+            void isBlankIcon(safeIcon || '', e.currentTarget).then((b) => {
+              if (b) setIconFailed(true);
+            });
+          }
         }}
         onError={() => setIconFailed(true)}
         className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-150 ${
@@ -693,6 +702,12 @@ function AppCard({
           <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-1.5 flex-wrap">
               <h2 className="text-sm font-semibold leading-snug">{app.name}</h2>
+              <ChevronDown
+                aria-hidden="true"
+                size={12}
+                className={`shrink-0 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+                style={{ color: 'var(--polaris-muted)', opacity: 0.7 }}
+              />
               {app.isOfficial ? (
                 <span
                   title={t('card.officialSource')}
@@ -936,19 +951,19 @@ function AppCard({
             )}
             {maintenanceBadge?.kind === 'archived' ? (
               <span
-                className="ml-auto shrink-0 whitespace-nowrap px-1.5 py-[1px] rounded text-[10px] font-medium leading-tight border"
+                className="ml-auto shrink-0 whitespace-nowrap px-1.5 py-[1px] rounded text-[10px] font-semibold leading-tight border"
                 style={{
                   backgroundColor: 'var(--polaris-surface)',
-                  borderColor: 'var(--polaris-border)',
-                  color: 'var(--polaris-muted)'
+                  borderColor: 'var(--polaris-flame, #B45309)',
+                  color: 'var(--polaris-flame, #B45309)'
                 }}
               >
                 {maintenanceBadge.label}
               </span>
             ) : maintenanceBadge?.kind === 'stale' ? (
               <span
-                className="ml-auto shrink-0 whitespace-nowrap text-right text-[11px]"
-                style={{ color: 'var(--polaris-muted)' }}
+                className="ml-auto shrink-0 whitespace-nowrap text-right text-[11px] font-semibold"
+                style={{ color: 'var(--polaris-flame, #B45309)' }}
               >
                 {maintenanceBadge.label}
               </span>
@@ -1313,39 +1328,8 @@ function AppCard({
                       <span />
                     )}
 
-                    {(copyTargetUrl || resolvedRepoUrl || safeTelegramUrl) && (
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                        {(copyTargetUrl || resolvedRepoUrl) && (
-                          <button
-                            type="button"
-                            aria-label={t('card.shareAria', { name: app.name })}
-                            title={t('card.shareTitle')}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              triggerHaptic('selection');
-                              const shareTargetUrl = resolvedRepoUrl || copyTargetUrl;
-                              const localizedSummary =
-                                locale === 'en' ? app.summaryEn || app.summary : app.summary;
-                              const shareDesc = `${app.name}${versionText ? ` ${versionText}` : ''}${
-                                localizedSummary ? ` — ${localizedSummary}` : ''
-                              }`;
-                              void shareContent({
-                                title: app.name,
-                                text: shareDesc,
-                                url: shareTargetUrl
-                              }).then((res) => {
-                                if (res.outcome === 'copied') {
-                                  onToast?.(t('card.copiedDirect'));
-                                }
-                              });
-                            }}
-                            className="inline-flex items-center gap-1 py-1 text-xs font-medium whitespace-nowrap transition-opacity hover:opacity-80"
-                            style={{ color: 'var(--polaris-muted)' }}
-                          >
-                            <Share size={11} strokeWidth={1.75} />
-                            <span>{t('card.shareTitle')}</span>
-                          </button>
-                        )}
+                    {(resolvedRepoUrl || safeTelegramUrl) && (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 ml-auto">
                         {resolvedRepoUrl && (
                           <a
                             href={resolvedRepoUrl}

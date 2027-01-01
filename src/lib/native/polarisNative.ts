@@ -135,7 +135,11 @@ export function detectReleaseNotesTranslationTarget(
   const raw = String(text || '').trim();
   if (!raw) return null;
 
-  const stripped = raw
+  // Drop compound bilingual heading lines such as `English / Fixed` or `中文 / 修复`
+  // so they do not skew the language ratio.
+  const headingRe = /^[ \t]*(?:#{1,6}[ \t]*|\*\*|__)?[ \t]*(?:English|Chinese|中文|简体中文)[ \t]*\/[^\n]{0,40}$/gim;
+  const body = raw.replace(headingRe, ' ');
+  const stripped = body
     .replace(/`[^`]*`/g, ' ')
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(/\bv?\d+(?:\.\d+)+[A-Za-z0-9._+-]*\b/g, ' ');
@@ -145,6 +149,12 @@ export function detectReleaseNotesTranslationTarget(
 
   if (locale === 'zh-CN') {
     if (latinWords >= 4 && cjkChars < latinWords * 1.2) {
+      return 'zh-Hans';
+    }
+    // Bilingual notes: non-Chinese content comes first -> still offer translation.
+    const firstCjk = stripped.search(/[\u3400-\u9fff]/);
+    const firstLatin = stripped.search(/[A-Za-z]{2,}/);
+    if (latinWords >= 4 && firstLatin >= 0 && (firstCjk < 0 || firstLatin < firstCjk)) {
       return 'zh-Hans';
     }
     return null;

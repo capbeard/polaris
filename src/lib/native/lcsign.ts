@@ -5,6 +5,7 @@ export interface OpenLcSignOptions {
   ipaUrl: string;
   fileName?: string;
   onOpened?: () => void;
+  onOffline?: (message: string) => void;
   onFallbackCopy: (ipaUrl: string, message: string) => void;
 }
 
@@ -16,6 +17,7 @@ export async function openInLcSignWithFallback({
   ipaUrl,
   fileName,
   onOpened,
+  onOffline,
   onFallbackCopy
 }: OpenLcSignOptions): Promise<void> {
   if (!lcSignUrl || !ipaUrl) return;
@@ -34,6 +36,7 @@ export async function openInLcSignWithFallback({
     ipaUrl,
     fileName: resolvedName,
     onOpened,
+    onOffline,
     onFallbackCopy
   });
 }

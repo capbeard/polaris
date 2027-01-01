@@ -91,6 +91,14 @@ export default function AppsHub() {
   const [error, setError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<AppsTab>('trending');
+  const [taglineHidden, setTaglineHidden] = useState(true);
+  useEffect(() => {
+    try {
+      setTaglineHidden(localStorage.getItem('polaris:tagline-dismissed:v1') === '1');
+    } catch {
+      setTaglineHidden(false);
+    }
+  }, []);
   const selectAppsTab = useCallback((next: AppsTab) => {
     setActiveTab(next);
     setSavedAppsTab(next);
@@ -676,6 +684,30 @@ export default function AppsHub() {
           })}
         </div>
       </div>
+
+      {activeTab === 'trending' && !taglineHidden && (
+        <div
+          className="flex items-center justify-between gap-2 -mt-1 px-0.5 text-[11px] leading-snug"
+          style={{ color: 'var(--polaris-muted)' }}
+        >
+          <span className="min-w-0">{t('home.tagline')}</span>
+          <button
+            type="button"
+            aria-label={t('home.taglineDismiss')}
+            onClick={() => {
+              setTaglineHidden(true);
+              try {
+                localStorage.setItem('polaris:tagline-dismissed:v1', '1');
+              } catch {
+                // ignore
+              }
+            }}
+            className="shrink-0 p-1 -mr-1 polaris-btn-press"
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
 
       {/* 外部导入（ShareExtension / ?importRepo=）的 GitHub 仓库结果卡 */}
       {activeTab === 'trending' && ghState && (

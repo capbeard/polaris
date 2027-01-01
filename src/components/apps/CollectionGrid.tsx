@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { isBlankIcon } from '@/lib/iconProbe';
 import {
   getLocalizedCollectionText,
   orderCollectionsForLocale,
@@ -28,6 +29,11 @@ function CollectionMiniIcon({ app }: { app: AppEntry }) {
         height={28}
         loading="lazy"
         decoding="async"
+        onLoad={(e) => {
+          void isBlankIcon(app.iconUrl || '', e.currentTarget).then((b) => {
+            if (b) setFailed(true);
+          });
+        }}
         onError={() => setFailed(true)}
         className="w-7 h-7 rounded-[8px] object-cover ring-2 shrink-0"
         style={{
