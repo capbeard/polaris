@@ -380,6 +380,19 @@ public class PolarisNativePlugin: CAPPlugin, CAPBridgedPlugin {
             guard let action = notification.userInfo?["action"] as? String else { return }
             self?.notifyListeners("shortcutAction", data: ["action": action])
         }
+        DispatchQueue.global(qos: .utility).async {
+            let fm = FileManager.default
+            guard let entries = try? fm.contentsOfDirectory(
+                at: fm.temporaryDirectory,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            ) else {
+                return
+            }
+            for url in entries where url.lastPathComponent.hasPrefix("polaris-ipa-") {
+                try? fm.removeItem(at: url)
+            }
+        }
     }
 
     deinit {

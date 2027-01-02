@@ -5054,5 +5054,36 @@ describe('v0.8.2 公益镜像池清洗扩容 + 原生下载器加固 + 下载胶
   });
 });
 
+describe('v0.8.2 移除卡片标题行冗余展开箭头与原生启动清扫残留 IPA 临时目录', () => {
+  it('AppCard.tsx 标题行不再在 {app.name} 后渲染装饰性展开 ChevronDown，且保留 article 的 aria-expanded={expanded}', () => {
+    const appCardSrc = fs.readFileSync(
+      path.join(ROOT_DIR, 'src/components/apps/AppCard.tsx'),
+      'utf8'
+    );
+    const titleMarker = '<h2 className="text-sm font-semibold leading-snug">{app.name}</h2>';
+    const titleIdx = appCardSrc.indexOf(titleMarker);
+    assert.ok(titleIdx > 0, 'AppCard title element should exist');
+    const afterTitle = appCardSrc.slice(titleIdx + titleMarker.length, titleIdx + titleMarker.length + 300);
+    assert.equal(afterTitle.includes('<ChevronDown'), false, 'title row should not render decorative ChevronDown');
+    assert.ok(appCardSrc.includes('aria-expanded={expanded}'), 'article should keep aria-expanded={expanded}');
+  });
+
+  it('PolarisNativePlugin.swift 在 load() 中异步静默清扫 polaris-ipa- 残留临时目录', () => {
+    const swift = fs.readFileSync(
+      path.join(ROOT_DIR, 'ios/App/App/PolarisNativePlugin.swift'),
+      'utf8'
+    );
+    const loadStart = swift.indexOf('override public func load()');
+    assert.ok(loadStart > 0, 'load() should exist in PolarisNativePlugin');
+    const deinitStart = swift.indexOf('deinit {', loadStart);
+    assert.ok(deinitStart > loadStart, 'deinit should follow load()');
+    const loadBody = swift.slice(loadStart, deinitStart);
+    assert.ok(loadBody.includes('DispatchQueue.global(qos: .utility).async'), 'cleanup should run on utility background queue');
+    assert.ok(loadBody.includes('temporaryDirectory'), 'cleanup should scan temporaryDirectory');
+    assert.ok(loadBody.includes('polaris-ipa-'), 'cleanup should target polaris-ipa- prefix only');
+    assert.ok(loadBody.includes('removeItem(at:'), 'cleanup should remove stale directories');
+  });
+});
+
 
 

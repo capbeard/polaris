@@ -761,12 +761,6 @@ function AppCard({
           <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-1.5 flex-wrap">
               <h2 className="text-sm font-semibold leading-snug">{app.name}</h2>
-              <ChevronDown
-                aria-hidden="true"
-                size={12}
-                className={`shrink-0 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
-                style={{ color: 'var(--polaris-muted)', opacity: 0.7 }}
-              />
               {app.isOfficial ? (
                 <span
                   title={t('card.officialSource')}
