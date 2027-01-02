@@ -66,6 +66,18 @@
 **两步上手**：① 打开 [polarishub.app](https://polarishub.app/) 找应用、收藏追更，或下载[未签名 IPA](https://github.com/capbeard/polaris/releases/latest) 用任意签名器安装（AltStore Classic 也可订阅官方源 `https://raw.githubusercontent.com/capbeard/polaris/main/altstore-source.json`）；② 在「设置 → 默认签名工具」选定常用签名器，在「应用 → 软件源」启用预置源或粘贴第三方源链接。两边收藏可通过 JSON / Gist 互通。
 
 <details>
+<summary>隐藏技巧与进阶玩法</summary>
+
+1. **点开任意卡片看完整细节**：点击卡片空白处可展开完整更新日志、一键端侧翻译、多平台支持标记及最近 5 个历史版本。
+2. **搜任意 GitHub 开源仓库追更**：哪怕开源库未收录，在全局搜索切到 `GitHub` 即可直搜公开仓库、解析 `.ipa` 并一键收藏纳入自动追更。
+3. **跨源聚合搜索与拖拽排序**：添加多个 AltStore / Polaris 软件源后，支持 3D 卡片轮播切换、三横拖拽排序与全局搜索跨源直查。
+4. **自定义安装器 URL Scheme**：在「设置 → 默认签名工具」底部可自定义任意第三方签名器或容器的协议模板。
+5. **零后端私有 Gist 云同步**：在设置中绑定最小权限 GitHub 令牌，即可将收藏夹、订阅源与偏好无损同步至个人私有 Gist（令牌仅存本机，绝不上传）。
+6. **iOS 单手微交互**：已滚动时点按当前底栏标签可平滑回顶并刷新；应用内下载 `.ipa` 支持原地显示进度并完成后自动唤起系统分享。
+
+</details>
+
+<details>
 <summary>本地开发与构建</summary>
 
 环境要求：Node.js >= 24
