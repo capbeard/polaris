@@ -51,9 +51,10 @@ const DEFAULT_SITE_CONFIG: SiteConfig = {
   telegramBotUsername: '',
   telegramBotNote: '',
   mirrors: [
-    { id: 'ghfast', name: 'GHFast 镜像', prefix: 'https://ghfast.top/' },
     { id: 'ghproxy', name: 'GHProxy 镜像', prefix: 'https://gh-proxy.com/' },
-    { id: 'bgithub', name: 'GitHub 镜像站', prefix: 'https://ghproxy.net/' }
+    { id: 'ghproxy-hk', name: 'GHProxy 香港', prefix: 'https://hk.gh-proxy.org/' },
+    { id: 'ghproxy-edgeone', name: 'GHProxy EdgeOne', prefix: 'https://edgeone.gh-proxy.org/' },
+    { id: 'gh-nxnow', name: 'NXNow 镜像', prefix: 'https://gh.nxnow.top/' }
   ],
   onboardingRecs: {
     iosCert: []

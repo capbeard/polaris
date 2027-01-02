@@ -1122,10 +1122,33 @@ function AppCard({
                     rel="noopener noreferrer"
                     data-polaris-download={isDirectPackage ? '' : undefined}
                     onClick={handleDirectDownloadClick}
-                    className={`inline-flex items-center justify-center ${pillIconGap} rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press ${pillPad}`}
+                    className={`inline-flex items-center justify-center ${pillIconGap} rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press polaris-dl-pill ${pillPad}`}
                   >
-                    {downloadProgressLabel ? <X size={11} strokeWidth={1.75} /> : isDirectPackage ? <Download size={11} strokeWidth={1.75} /> : <ExternalLink size={11} strokeWidth={1.75} />}
-                    <span>{downloadProgressLabel ?? primaryButtonLabel}</span>
+                    {ipaDl.downloading && (
+                      <span
+                        aria-hidden="true"
+                        className={
+                          ipaDl.percent !== null && ipaDl.percent >= 0
+                            ? 'polaris-dl-fill'
+                            : 'polaris-dl-fill-indeterminate'
+                        }
+                        style={
+                          ipaDl.percent !== null && ipaDl.percent >= 0
+                            ? { width: `${Math.max(0, Math.min(100, ipaDl.percent))}%` }
+                            : undefined
+                        }
+                      />
+                    )}
+                    {downloadProgressLabel ? (
+                      <X size={11} strokeWidth={1.75} className="relative z-10 shrink-0" />
+                    ) : isDirectPackage ? (
+                      <Download size={11} strokeWidth={1.75} className="relative z-10 shrink-0" />
+                    ) : (
+                      <ExternalLink size={11} strokeWidth={1.75} className="relative z-10 shrink-0" />
+                    )}
+                    <span className={downloadProgressLabel ? 'relative z-10 polaris-num' : 'relative z-10'}>
+                      {downloadProgressLabel ?? primaryButtonLabel}
+                    </span>
                   </a>
                 )}
               </div>
@@ -1217,12 +1240,35 @@ function AppCard({
                       rel="noopener noreferrer"
                       data-polaris-download={isDirectPackage ? '' : undefined}
                       onClick={handleDirectDownloadClick}
-                      className={`inline-flex items-center gap-1 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 polaris-btn-press ${
+                      className={`inline-flex items-center gap-1 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 polaris-btn-press polaris-dl-pill ${
                         hasUpdate ? 'polaris-update-cta' : 'polaris-card-cta'
                       } ${nested ? 'px-2.5' : 'px-3'}`}
                     >
-                      {downloadProgressLabel ? <X size={12} strokeWidth={1.75} /> : isDirectPackage ? <Download size={12} strokeWidth={1.75} /> : <ExternalLink size={12} strokeWidth={1.75} />}
-                      <span>{downloadProgressLabel ?? primaryButtonLabel}</span>
+                      {ipaDl.downloading && (
+                        <span
+                          aria-hidden="true"
+                          className={
+                            ipaDl.percent !== null && ipaDl.percent >= 0
+                              ? 'polaris-dl-fill'
+                              : 'polaris-dl-fill-indeterminate'
+                          }
+                          style={
+                            ipaDl.percent !== null && ipaDl.percent >= 0
+                              ? { width: `${Math.max(0, Math.min(100, ipaDl.percent))}%` }
+                              : undefined
+                          }
+                        />
+                      )}
+                      {downloadProgressLabel ? (
+                        <X size={12} strokeWidth={1.75} className="relative z-10 shrink-0" />
+                      ) : isDirectPackage ? (
+                        <Download size={12} strokeWidth={1.75} className="relative z-10 shrink-0" />
+                      ) : (
+                        <ExternalLink size={12} strokeWidth={1.75} className="relative z-10 shrink-0" />
+                      )}
+                      <span className={downloadProgressLabel ? 'relative z-10 polaris-num' : 'relative z-10'}>
+                        {downloadProgressLabel ?? primaryButtonLabel}
+                      </span>
                     </a>
                   )
                 )}

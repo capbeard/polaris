@@ -156,13 +156,15 @@ export function resolveMirrorConfig(
   };
 }
 
+export const DEFAULT_MIRROR_BENCHMARK_TIMEOUT_MS = 6000;
+
 /**
  * Benchmark built-in GitHub mirrors concurrently in the browser.
  * Excludes failed/timeout/hijacked endpoints and picks the lowest-latency mirror.
  */
 export async function benchmarkMirrors(
   mirrors: MirrorSource[],
-  timeoutMs = 4500
+  timeoutMs = DEFAULT_MIRROR_BENCHMARK_TIMEOUT_MS
 ): Promise<MirrorBenchmarkReport> {
   const validMirrors = mirrors.filter((m) => isSafeHttpsUrl(m.prefix));
   const results = await Promise.all(
@@ -260,7 +262,7 @@ export async function ensureAutoMirrorSpeedtest(
   }
 
   if (benchInFlight) return benchInFlight;
-  benchInFlight = benchmarkMirrors(mirrors, 4000)
+  benchInFlight = benchmarkMirrors(mirrors, DEFAULT_MIRROR_BENCHMARK_TIMEOUT_MS)
     .then((report) => {
       const fastestEntry = report.fastestId
         ? report.results.find((r) => r.id === report.fastestId)

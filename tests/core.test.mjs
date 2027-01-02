@@ -4957,4 +4957,102 @@ describe('v0.8.2 全局搜索 6 条本地历史（getSearchHistory / addSearchHi
   });
 });
 
+describe('v0.8.2 公益镜像池清洗扩容 + 原生下载器加固 + 下载胶囊液态进度填充', () => {
+  it('镜像池均为 HTTPS、无重复前缀、已剔除 ghproxy.net 且测速默认超时为 6000ms', async () => {
+    const siteCfg = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, 'public/data/config/site.json'), 'utf8')
+    );
+    const dataSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/lib/data.ts'), 'utf8');
+    const { DEFAULT_MIRROR_BENCHMARK_TIMEOUT_MS } = await import('@/lib/mirror');
+
+    assert.equal(DEFAULT_MIRROR_BENCHMARK_TIMEOUT_MS, 6000);
+    const mirrors = siteCfg.mirrors;
+    assert.ok(Array.isArray(mirrors) && mirrors.length >= 3 && mirrors.length <= 4);
+    const seenPrefix = new Set();
+    const seenId = new Set();
+    for (const m of mirrors) {
+      assert.ok(typeof m.id === 'string' && m.id.length > 0);
+      assert.ok(!seenId.has(m.id), `duplicate mirror id: ${m.id}`);
+      seenId.add(m.id);
+      assert.ok(typeof m.prefix === 'string' && m.prefix.startsWith('https://'), `non-https mirror: ${m.prefix}`);
+      assert.ok(!m.prefix.includes('ghproxy.net'), `should exclude 302-redirecting ghproxy.net: ${m.prefix}`);
+      const norm = m.prefix.replace(/\/+$/, '');
+      assert.ok(!seenPrefix.has(norm), `duplicate mirror prefix: ${m.prefix}`);
+      seenPrefix.add(norm);
+      assert.ok(dataSrc.includes(m.prefix), `DEFAULT_SITE_CONFIG should stay in sync with ${m.prefix}`);
+    }
+    assert.equal(dataSrc.includes('ghproxy.net'), false);
+
+    const mirrorSrc = fs.readFileSync(path.join(ROOT_DIR, 'src/lib/mirror.ts'), 'utf8');
+    assert.ok(mirrorSrc.includes('timeoutMs = DEFAULT_MIRROR_BENCHMARK_TIMEOUT_MS'));
+    assert.ok(mirrorSrc.includes('benchmarkMirrors(mirrors, DEFAULT_MIRROR_BENCHMARK_TIMEOUT_MS)'));
+  });
+
+  it('PolarisNativePlugin.swift 原生下载器静态守卫：25s 超时、非 2xx/text/html 拦截、后台保活成对释放与单次断点续传', () => {
+    const swift = fs.readFileSync(
+      path.join(ROOT_DIR, 'ios/App/App/PolarisNativePlugin.swift'),
+      'utf8'
+    );
+    const downloaderStart = swift.indexOf('final class PolarisIPADownloader');
+    assert.ok(downloaderStart > 0, 'PolarisIPADownloader class should exist');
+    const downloaderSrc = swift.slice(downloaderStart);
+
+    // 25s timeout + no waitsForConnectivity
+    assert.ok(downloaderSrc.includes('config.timeoutIntervalForRequest = 25'));
+    assert.ok(downloaderSrc.includes('config.waitsForConnectivity = false'));
+
+    // Non-2xx and text/html rejection in both didWriteData and didFinishDownloadingTo
+    assert.ok(downloaderSrc.includes('!(200...299).contains(http.statusCode)'));
+    assert.ok(downloaderSrc.includes('text/html'));
+    assert.ok(downloaderSrc.includes('didWriteData'));
+    assert.ok(downloaderSrc.includes('didFinishDownloadingTo'));
+    assert.ok(downloaderSrc.includes('downloadTask.cancel()'));
+
+    // Redirect callback must NOT intercept githubusercontent.com
+    assert.equal(downloaderSrc.includes('willPerformHTTPRedirection'), false);
+    assert.equal(downloaderSrc.includes('githubusercontent.com'), false);
+
+    // Paired beginBackgroundTask / endBackgroundTask keep-alive
+    assert.ok(downloaderSrc.includes('UIApplication.shared.beginBackgroundTask'));
+    assert.ok(downloaderSrc.includes('UIApplication.shared.endBackgroundTask'));
+    assert.ok(downloaderSrc.includes('startBackgroundKeepAlive()'));
+    assert.ok(downloaderSrc.includes('endBackgroundKeepAlive()'));
+
+    // Single automatic resume via NSURLSessionDownloadTaskResumeData when not user-cancelled
+    assert.ok(downloaderSrc.includes('NSURLSessionDownloadTaskResumeData'));
+    assert.ok(downloaderSrc.includes('downloadTask(withResumeData:'));
+    assert.ok(downloaderSrc.includes('didAttemptResume'));
+    assert.ok(downloaderSrc.includes('userCancelled'));
+  });
+
+  it('下载胶囊液态进度填充零 backdrop-filter 且使用 polaris-num 防抖动', () => {
+    const css = fs.readFileSync(path.join(ROOT_DIR, 'src/styles/global.css'), 'utf8');
+    const pillBlockStart = css.indexOf('.polaris-dl-pill');
+    assert.ok(pillBlockStart > 0, '.polaris-dl-pill should be defined in global.css');
+    const pillBlock = css.slice(pillBlockStart, pillBlockStart + 900);
+    assert.ok(pillBlock.includes('.polaris-dl-fill'));
+    assert.ok(pillBlock.includes('.polaris-dl-fill-indeterminate'));
+    assert.equal(pillBlock.includes('backdrop-filter'), false);
+
+    const appCardSrc = fs.readFileSync(
+      path.join(ROOT_DIR, 'src/components/apps/AppCard.tsx'),
+      'utf8'
+    );
+    const updatableRowSrc = fs.readFileSync(
+      path.join(ROOT_DIR, 'src/components/apps/UpdatableAppRow.tsx'),
+      'utf8'
+    );
+    for (const [name, src] of [
+      ['AppCard.tsx', appCardSrc],
+      ['UpdatableAppRow.tsx', updatableRowSrc]
+    ]) {
+      assert.ok(src.includes('polaris-dl-pill'), `${name} should use polaris-dl-pill`);
+      assert.ok(src.includes('polaris-dl-fill'), `${name} should render polaris-dl-fill`);
+      assert.ok(src.includes('polaris-dl-fill-indeterminate'), `${name} should support indeterminate fill`);
+      assert.ok(src.includes('polaris-num'), `${name} should apply polaris-num to progress text`);
+    }
+  });
+});
+
+
 

@@ -678,6 +678,41 @@ final class PolarisIPADownloader: NSObject, URLSessionDownloadDelegate {
     private var movedFile: URL?
     private var moveError: String?
     private var lastPercent = -2
+    private var checkedInitialResponse = false
+    private var rejectedResponseError: String?
+    private var userCancelled = false
+    private var didAttemptResume = false
+    private var backgroundTaskId: UIBackgroundTaskIdentifier = .invalid
+
+    deinit {
+        endBackgroundKeepAlive()
+    }
+
+    private func startBackgroundKeepAlive() {
+        endBackgroundKeepAlive()
+        backgroundTaskId = UIApplication.shared.beginBackgroundTask(withName: "PolarisIPADownload") { [weak self] in
+            self?.endBackgroundKeepAlive()
+        }
+    }
+
+    private func endBackgroundKeepAlive() {
+        guard backgroundTaskId != .invalid else { return }
+        let id = backgroundTaskId
+        backgroundTaskId = .invalid
+        UIApplication.shared.endBackgroundTask(id)
+    }
+
+    private func invalidResponseMessage(for response: URLResponse?) -> String? {
+        guard let http = response as? HTTPURLResponse else { return nil }
+        if !(200...299).contains(http.statusCode) {
+            return "HTTP \(http.statusCode)"
+        }
+        let contentType = (http.value(forHTTPHeaderField: "Content-Type") ?? http.mimeType ?? "").lowercased()
+        if contentType.contains("text/html") {
+            return "Unexpected text/html response"
+        }
+        return nil
+    }
 
     /// Returns false when a download is already running.
     func start(
@@ -698,9 +733,15 @@ final class PolarisIPADownloader: NSObject, URLSessionDownloadDelegate {
         movedFile = nil
         moveError = nil
         lastPercent = -2
+        checkedInitialResponse = false
+        rejectedResponseError = nil
+        userCancelled = false
+        didAttemptResume = false
+        startBackgroundKeepAlive()
 
         let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 60
+        config.timeoutIntervalForRequest = 25
+        config.waitsForConnectivity = false
         let session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
         self.session = session
         let task = session.downloadTask(with: url)
@@ -710,6 +751,7 @@ final class PolarisIPADownloader: NSObject, URLSessionDownloadDelegate {
     }
 
     func cancel() {
+        userCancelled = true
         task?.cancel()
     }
 
@@ -720,6 +762,7 @@ final class PolarisIPADownloader: NSObject, URLSessionDownloadDelegate {
         onFinish = nil
         session?.finishTasksAndInvalidate()
         session = nil
+        endBackgroundKeepAlive()
         callback?(result)
     }
 
@@ -730,6 +773,14 @@ final class PolarisIPADownloader: NSObject, URLSessionDownloadDelegate {
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
+        if !checkedInitialResponse {
+            checkedInitialResponse = true
+            if let reason = invalidResponseMessage(for: downloadTask.response) {
+                rejectedResponseError = reason
+                downloadTask.cancel()
+                return
+            }
+        }
         let percent = totalBytesExpectedToWrite > 0
             ? min(100, Int(totalBytesWritten * 100 / totalBytesExpectedToWrite))
             : -1
@@ -739,8 +790,8 @@ final class PolarisIPADownloader: NSObject, URLSessionDownloadDelegate {
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            moveError = "HTTP \(http.statusCode)"
+        if let reason = invalidResponseMessage(for: downloadTask.response) {
+            moveError = reason
             return
         }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("polaris-ipa-\(UUID().uuidString)", isDirectory: true)
@@ -756,12 +807,28 @@ final class PolarisIPADownloader: NSObject, URLSessionDownloadDelegate {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let rejected = rejectedResponseError {
+            finish(.failed(rejected))
+            return
+        }
         if let error = error as NSError? {
-            if error.code == NSURLErrorCancelled {
+            if userCancelled || error.code == NSURLErrorCancelled {
                 finish(.cancelled)
-            } else {
-                finish(.failed(error.localizedDescription))
+                return
             }
+            if !didAttemptResume,
+               let resumeData = error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data,
+               !resumeData.isEmpty,
+               let activeSession = self.session {
+                didAttemptResume = true
+                checkedInitialResponse = false
+                rejectedResponseError = nil
+                let resumedTask = activeSession.downloadTask(withResumeData: resumeData)
+                self.task = resumedTask
+                resumedTask.resume()
+                return
+            }
+            finish(.failed(error.localizedDescription))
             return
         }
         if let file = movedFile {

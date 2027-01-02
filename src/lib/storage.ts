@@ -216,7 +216,7 @@ export function getDefaultPrefs(): UserPrefs {
     mirror: {
       enabled: false,
       mode: 'auto',
-      activeMirrorId: 'ghfast',
+      activeMirrorId: 'ghproxy',
       customPrefix: ''
     },
     telegramOverride: {

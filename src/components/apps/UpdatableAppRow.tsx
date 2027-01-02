@@ -1077,11 +1077,26 @@ export default function UpdatableAppRow({
                     setMenuOpen(false);
                     handleRecordDownload();
                   }}
-                  className="w-full px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-85"
+                  className="w-full px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-85 polaris-dl-pill"
                   style={{ color: 'var(--polaris-text)' }}
                 >
-                  <Download size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--polaris-muted)' }} />
-                  <span className="truncate">
+                  {ipaDl.downloading && (
+                    <span
+                      aria-hidden="true"
+                      className={
+                        ipaDl.percent !== null && ipaDl.percent >= 0
+                          ? 'polaris-dl-fill'
+                          : 'polaris-dl-fill-indeterminate'
+                      }
+                      style={
+                        ipaDl.percent !== null && ipaDl.percent >= 0
+                          ? { width: `${Math.max(0, Math.min(100, ipaDl.percent))}%` }
+                          : undefined
+                      }
+                    />
+                  )}
+                  <Download size={13} strokeWidth={1.75} className="relative z-10 shrink-0" style={{ color: 'var(--polaris-muted)' }} />
+                  <span className={`relative z-10 truncate${downloadProgressLabel ? ' polaris-num' : ''}`}>
                     {downloadProgressLabel ?? t('card.directDownload')}
                     {!downloadProgressLabel && sizeText ? ` (${sizeText})` : ''}
                   </span>
