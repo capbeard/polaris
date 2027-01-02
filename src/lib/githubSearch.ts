@@ -467,7 +467,7 @@ const GITHUB_RESERVED_OWNERS = new Set([
 const GITHUB_OWNER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]{1,100}$/;
 const GITHUB_URL_GLOBAL_RE =
-  /(?<![A-Za-z0-9._/-])(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/([A-Za-z0-9_.-]+)(?=$|[/?#\s)\]>"'<,;:!！。；：？（）【】《》，、]|[^\x00-\x7F])/gi;
+  /(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/([A-Za-z0-9_.-]+)(?=$|[/?#\s)\]>"'<,;:!！。；：？（）【】《》，、]|[^\x00-\x7F])/gi;
 const BARE_OWNER_REPO_RE = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/([A-Za-z0-9_.-]+)$/;
 
 export interface BatchGitHubReposParseResult {
@@ -505,6 +505,9 @@ export function parseBatchGitHubRepos(
   // Pass 1: Global scan for GitHub repository URLs inside HTML attributes, Markdown, or prose.
   const blank = (m: string) => ' '.repeat(m.length);
   const maskedAfterUrls = rawText.replace(GITHUB_URL_GLOBAL_RE, (full, owner: string, rawRepo: string, offset: number) => {
+    if (offset > 0 && /[A-Za-z0-9._/-]/.test(rawText[offset - 1])) {
+      return full;
+    }
     const key = normalizePair(owner, rawRepo);
     if (key) {
       candidates.push({ index: offset, key });

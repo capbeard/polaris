@@ -357,7 +357,7 @@ const BUILD_METADATA_RE = /\+[0-9A-Za-z._+-]+$/;
  */
 export function normalizeVersionTag(version?: string): string {
   if (!version || typeof version !== 'string') return '';
-  const trimmed = version.trim().replace(/(?<=\d)[-_]release$/i, '');
+  const trimmed = version.trim().replace(/(\d)[-_]release$/i, '$1');
   if (!trimmed) return '';
   const simple = trimmed.match(SIMPLE_V_VERSION_RE);
   if (simple?.[1]) return simple[1];
