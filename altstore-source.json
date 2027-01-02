@@ -34,9 +34,9 @@
           "date": "2027-01-02T12:50:00+00:00",
           "downloadURL": "https://github.com/capbeard/polaris/releases/download/ipa-v0.8.2/polaris-v0.8.2-unsigned.ipa",
           "size": 2125251,
-          "sha256": "a56a4af2ac27318c0a88792d1e64c9bad5f42a48ccb2e656ddab28d5cecd3236",
+          "sha256": "357675d7457a436eeea08204f1c090fcb7f68c5d19531421f8f759f92e4f72b9",
           "minOSVersion": "16.0",
-          "localizedDescription": "What's New:\n- Native IPA downloads with in-place progress and share sheet handoff\n- Offline signer precheck and update-row downloads in Favorites\n- Share Polaris entry in Settings\n- Micro-interactions and haptics polish\n- Icon fallbacks, search and release-notes fixes"
+          "localizedDescription": "What's New:\n- Batch-import GitHub repositories in Favorites\n- KSign, zContainer, BariStore installer presets\n- Search history and hardened native downloads with mirror failover\n- Liquid Glass polish and iOS 15-16.3 Safari fix"
         },
         {
           "version": "0.8.1",
