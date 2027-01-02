@@ -1,0 +1,52 @@
+name: Check Public Mirrors
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 2,14 * * *'
+
+permissions:
+  contents: write
+
+jobs:
+  check-mirrors:
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_PIPELINE == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: check-public-mirrors
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check public mirror pool
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run pipeline:mirrors
+
+      - name: Commit and push updated mirror config
+        run: |
+          if git diff --quiet -- public/data/config/site.json scripts/pipeline/mirror-health.json; then
+            echo "No mirror changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data/config/site.json scripts/pipeline/mirror-health.json
+          git commit -m "chore(pipeline): update healthy public mirrors"
+          for i in 1 2 3; do
+            if git push; then
+              exit 0
+            fi
+            echo "Push rejected (attempt $i), rebasing onto origin/main..."
+            git pull --rebase origin main || exit 1
+          done
+          echo "Failed to push after 3 attempts."
+          exit 1

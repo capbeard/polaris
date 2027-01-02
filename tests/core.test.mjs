@@ -5085,5 +5085,318 @@ describe('v0.8.2 移除卡片标题行冗余展开箭头与原生启动清扫残
   });
 });
 
+describe('公益镜像池定时自动测活与故障摘除 (check-mirrors.mjs)', async () => {
+  const {
+    buildMirrorProbeUrl,
+    evaluateMirrorPool,
+    formatStepSummary,
+    hasZipMagicBytes,
+    isRawGitHubHost,
+    probeMirrorOnce,
+    probeMirrorWithRetry
+  } = await import('../scripts/pipeline/check-mirrors.mjs');
+
+  function makeStreamResponse(status, chunks, headers = {}) {
+    let cancelled = false;
+    let index = 0;
+    const body = new ReadableStream(
+      {
+        pull(controller) {
+          if (index < chunks.length) {
+            controller.enqueue(chunks[index]);
+            index += 1;
+          } else {
+            controller.close();
+          }
+        },
+        cancel() {
+          cancelled = true;
+        }
+      },
+      { highWaterMark: 0 }
+    );
+    const res = new Response(body, { status, headers });
+    return { res, wasCancelled: () => cancelled, chunksRead: () => index };
+  }
+
+  it('isRawGitHubHost 精准识别 github.com 与 *.githubusercontent.com 裸跳域名', () => {
+    assert.equal(isRawGitHubHost('github.com'), true);
+    assert.equal(isRawGitHubHost('GITHUB.COM.'), true);
+    assert.equal(isRawGitHubHost('githubusercontent.com'), true);
+    assert.equal(isRawGitHubHost('objects.githubusercontent.com'), true);
+    assert.equal(isRawGitHubHost('release-assets.githubusercontent.com'), true);
+
+    assert.equal(isRawGitHubHost('gh-proxy.com'), false);
+    assert.equal(isRawGitHubHost('hk.gh-proxy.org'), false);
+    assert.equal(isRawGitHubHost('edgeone.gh-proxy.org'), false);
+    assert.equal(isRawGitHubHost('mygithub.com'), false);
+    assert.equal(isRawGitHubHost('fakegithubusercontent.com'), false);
+    assert.equal(isRawGitHubHost(''), false);
+  });
+
+  it('hasZipMagicBytes 严格校验 PK\\x03\\x04 魔数并拦截 HTML 页与空字节', () => {
+    assert.equal(hasZipMagicBytes(new Uint8Array([0x50, 0x4b, 0x03, 0x04])), true);
+    assert.equal(hasZipMagicBytes(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00])), true);
+    assert.equal(hasZipMagicBytes(new TextEncoder().encode('<!DOCTYPE html>')), false);
+    assert.equal(hasZipMagicBytes(new TextEncoder().encode('<html>403</html>')), false);
+    assert.equal(hasZipMagicBytes(new Uint8Array([0x50, 0x4b, 0x03])), false);
+    assert.equal(hasZipMagicBytes(new Uint8Array([])), false);
+    assert.equal(hasZipMagicBytes(null), false);
+  });
+
+  it('probeMirrorOnce 验证 206 真 ZIP 魔数、立即取消响应流，并放行同镜像合法跳转', async () => {
+    const mirror = { id: 'ghproxy', name: 'GHProxy', prefix: 'https://gh-proxy.com/' };
+    const target = 'https://github.com/capbeard/polaris/releases/download/ipa-v0.8.2/Polaris.ipa';
+    assert.equal(
+      buildMirrorProbeUrl('https://gh-proxy.com', target),
+      `https://gh-proxy.com/${target}`
+    );
+
+    const { res: okRes, wasCancelled, chunksRead } = makeStreamResponse(206, [
+      new Uint8Array([0x50, 0x4b]),
+      new Uint8Array([0x03, 0x04]),
+      new Uint8Array([0x99, 0x99, 0x99, 0x99])
+    ]);
+    let seenInit = null;
+    const calls = [];
+    const fetchMock = async (url, init) => {
+      calls.push(url);
+      seenInit = init;
+      if (calls.length === 1) {
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'https://cdn.gh-proxy.com/edge/Polaris.ipa' }
+        });
+      }
+      return okRes;
+    };
+
+    const result = await probeMirrorOnce(mirror, target, { fetchImpl: fetchMock });
+    assert.equal(result.ok, true);
+    assert.equal(result.status, 206);
+    assert.equal(seenInit.redirect, 'manual');
+    assert.equal(seenInit.headers.Range, 'bytes=0-3');
+    assert.equal(wasCancelled(), true, 'should cancel stream immediately after reading 4 bytes');
+    assert.equal(chunksRead(), 2, 'should not pull remaining chunks after first 4 bytes');
+  });
+
+  it('probeMirrorOnce 拦截 302 裸跳 GitHub、200 HTML 假活页、错误状态码与超 3 跳重定向', async () => {
+    const mirror = { id: 'ghproxy', name: 'GHProxy', prefix: 'https://gh-proxy.com/' };
+    const target = 'https://github.com/capbeard/polaris/releases/download/ipa-v0.8.2/Polaris.ipa';
+
+    // 1. 302 raw redirect to github.com / objects.githubusercontent.com
+    const rawRedirect = await probeMirrorOnce(mirror, target, {
+      fetchImpl: async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: 'https://objects.githubusercontent.com/github-production-release-asset/123' }
+        })
+    });
+    assert.equal(rawRedirect.ok, false);
+    assert.equal(rawRedirect.reason, 'raw-github-redirect:objects.githubusercontent.com');
+
+    // 2. 200 HTML error page (fake alive)
+    const htmlFakeAlive = await probeMirrorOnce(mirror, target, {
+      fetchImpl: async () =>
+        new Response('<!DOCTYPE html><html><body>Rate limited</body></html>', { status: 200 })
+    });
+    assert.equal(htmlFakeAlive.ok, false);
+    assert.ok(htmlFakeAlive.reason.startsWith('invalid-magic:'));
+
+    // 3. 403 error status
+    const forbidden = await probeMirrorOnce(mirror, target, {
+      fetchImpl: async () => new Response('forbidden', { status: 403 })
+    });
+    assert.equal(forbidden.ok, false);
+    assert.equal(forbidden.reason, 'http-403');
+
+    // 4. Too many redirects (> 3 hops)
+    let hopCount = 0;
+    const tooMany = await probeMirrorOnce(mirror, target, {
+      fetchImpl: async () => {
+        hopCount += 1;
+        return new Response(null, {
+          status: 302,
+          headers: { location: `https://cdn${hopCount}.gh-proxy.com/hop` }
+        });
+      }
+    });
+    assert.equal(tooMany.ok, false);
+    assert.equal(tooMany.reason, 'too-many-redirects');
+    assert.equal(hopCount, 4);
+  });
+
+  it('probeMirrorWithRetry 单次失败自动退避 1.5s 重试 1 次，重试通过则判定健康', async () => {
+    const mirror = { id: 'ghproxy', name: 'GHProxy', prefix: 'https://gh-proxy.com/' };
+    const target = 'https://github.com/capbeard/polaris/releases/download/ipa-v0.8.2/Polaris.ipa';
+    let attempt = 0;
+    const slept = [];
+    const res = await probeMirrorWithRetry(mirror, target, {
+      sleepImpl: async (ms) => {
+        slept.push(ms);
+      },
+      fetchImpl: async () => {
+        attempt += 1;
+        if (attempt === 1) {
+          return new Response('bad gateway', { status: 502 });
+        }
+        return new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04]), { status: 206 });
+      }
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.attempts, 2);
+    assert.deepEqual(slept, [1500]);
+  });
+
+  it('evaluateMirrorPool 状态机：零噪音全绿、连续 2 次失败摘除、按原序恢复上架、全灭熔断保底', () => {
+    const candidates = [
+      { id: 'ghproxy', name: 'GHProxy 镜像', prefix: 'https://gh-proxy.com/' },
+      { id: 'ghproxy-hk', name: 'GHProxy 香港', prefix: 'https://hk.gh-proxy.org/' },
+      { id: 'ghproxy-edgeone', name: 'GHProxy EdgeOne', prefix: 'https://edgeone.gh-proxy.org/' }
+    ];
+    const initialHealth = {
+      nodes: {
+        ghproxy: { consecutiveFailures: 0, lastError: null },
+        'ghproxy-hk': { consecutiveFailures: 0, lastError: null },
+        'ghproxy-edgeone': { consecutiveFailures: 0, lastError: null }
+      }
+    };
+
+    // 1. All healthy & no state change -> zero diff
+    const allGreen = evaluateMirrorPool({
+      candidates,
+      previousHealth: initialHealth,
+      currentSiteMirrors: candidates,
+      probeResults: [
+        { id: 'ghproxy', ok: true, reason: null },
+        { id: 'ghproxy-hk', ok: true, reason: null },
+        { id: 'ghproxy-edgeone', ok: true, reason: null }
+      ]
+    });
+    assert.equal(allGreen.healthChanged, false);
+    assert.equal(allGreen.mirrorsChanged, false);
+    assert.equal(allGreen.circuitBreakerTripped, false);
+    assert.equal(allGreen.nextHealth, initialHealth);
+
+    // 2. First failure on ghproxy-hk -> consecutiveFailures=1, NOT removed yet
+    const failOnce = evaluateMirrorPool({
+      candidates,
+      previousHealth: initialHealth,
+      currentSiteMirrors: candidates,
+      probeResults: [
+        { id: 'ghproxy', ok: true, reason: null },
+        { id: 'ghproxy-hk', ok: false, reason: 'http-502' },
+        { id: 'ghproxy-edgeone', ok: true, reason: null }
+      ]
+    });
+    assert.equal(failOnce.healthChanged, true);
+    assert.equal(failOnce.mirrorsChanged, false);
+    assert.equal(failOnce.nextHealth.nodes['ghproxy-hk'].consecutiveFailures, 1);
+    assert.deepEqual(
+      failOnce.nextMirrors.map((m) => m.id),
+      ['ghproxy', 'ghproxy-hk', 'ghproxy-edgeone']
+    );
+
+    // 3. Second consecutive failure on ghproxy-hk -> removed from site.json mirrors
+    const failTwice = evaluateMirrorPool({
+      candidates,
+      previousHealth: failOnce.nextHealth,
+      currentSiteMirrors: candidates,
+      probeResults: [
+        { id: 'ghproxy', ok: true, reason: null },
+        { id: 'ghproxy-hk', ok: false, reason: 'raw-github-redirect:github.com' },
+        { id: 'ghproxy-edgeone', ok: true, reason: null }
+      ]
+    });
+    assert.equal(failTwice.healthChanged, true);
+    assert.equal(failTwice.mirrorsChanged, true);
+    assert.equal(failTwice.nextHealth.nodes['ghproxy-hk'].consecutiveFailures, 2);
+    assert.deepEqual(
+      failTwice.nextMirrors.map((m) => m.id),
+      ['ghproxy', 'ghproxy-edgeone']
+    );
+    for (const m of failTwice.nextMirrors) {
+      assert.deepEqual(Object.keys(m).sort(), ['id', 'name', 'prefix']);
+    }
+
+    // 4. Recovery -> consecutiveFailures resets to 0 and restores original config order (NOT reordered)
+    const recovered = evaluateMirrorPool({
+      candidates,
+      previousHealth: failTwice.nextHealth,
+      currentSiteMirrors: failTwice.nextMirrors,
+      probeResults: [
+        { id: 'ghproxy-edgeone', ok: true, reason: null },
+        { id: 'ghproxy-hk', ok: true, reason: null },
+        { id: 'ghproxy', ok: true, reason: null }
+      ]
+    });
+    assert.equal(recovered.healthChanged, true);
+    assert.equal(recovered.mirrorsChanged, true);
+    assert.equal(recovered.nextHealth.nodes['ghproxy-hk'].consecutiveFailures, 0);
+    assert.equal(recovered.nextHealth.nodes['ghproxy-hk'].lastError, null);
+    assert.deepEqual(
+      recovered.nextMirrors.map((m) => m.id),
+      ['ghproxy', 'ghproxy-hk', 'ghproxy-edgeone']
+    );
+
+    // 5. All-down circuit breaker -> NEVER empties site.json mirrors
+    const prevAllOneFailure = {
+      nodes: {
+        ghproxy: { consecutiveFailures: 1, lastError: 'timeout' },
+        'ghproxy-hk': { consecutiveFailures: 1, lastError: 'timeout' },
+        'ghproxy-edgeone': { consecutiveFailures: 1, lastError: 'timeout' }
+      }
+    };
+    const lastKnownGood = [candidates[0], candidates[2]];
+    const allDown = evaluateMirrorPool({
+      candidates,
+      previousHealth: prevAllOneFailure,
+      currentSiteMirrors: lastKnownGood,
+      probeResults: [
+        { id: 'ghproxy', ok: false, reason: 'timeout' },
+        { id: 'ghproxy-hk', ok: false, reason: 'http-503' },
+        { id: 'ghproxy-edgeone', ok: false, reason: 'invalid-magic:3c21444f' }
+      ]
+    });
+    assert.equal(allDown.circuitBreakerTripped, true);
+    assert.equal(allDown.mirrorsChanged, false);
+    assert.deepEqual(allDown.nextMirrors, lastKnownGood, 'must preserve previous site.json mirrors on all-down');
+    assert.ok(allDown.nextMirrors.length > 0);
+
+    const summaryMd = formatStepSummary({
+      targetUrl: 'https://github.com/capbeard/polaris/releases/download/ipa-v0.8.2/Polaris.ipa',
+      targetSource: 'capbeard/polaris@latest',
+      rows: allDown.summaryRows,
+      circuitBreakerTripped: allDown.circuitBreakerTripped,
+      dryRun: false
+    });
+    assert.ok(summaryMd.includes('CIRCUIT BREAKER TRIPPED'));
+    assert.ok(summaryMd.includes('| ghproxy | removed | 2 | timeout |'));
+  });
+
+  it('mirrors.config.json、mirror-health.json 与 site.json 初始镜像池保持一致且无额外字段', () => {
+    const config = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, 'scripts/pipeline/mirrors.config.json'), 'utf8')
+    );
+    const health = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, 'scripts/pipeline/mirror-health.json'), 'utf8')
+    );
+    const site = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, 'public/data/config/site.json'), 'utf8')
+    );
+    assert.equal(config.mirrors.length, 4);
+    assert.deepEqual(
+      config.mirrors.map((m) => m.id),
+      ['ghproxy', 'ghproxy-hk', 'ghproxy-edgeone', 'gh-nxnow']
+    );
+    assert.deepEqual(site.mirrors, config.mirrors);
+    for (const m of config.mirrors) {
+      assert.deepEqual(Object.keys(m).sort(), ['id', 'name', 'prefix']);
+      assert.equal(health.nodes[m.id]?.consecutiveFailures, 0);
+      assert.equal(health.nodes[m.id]?.lastError, null);
+    }
+  });
+});
+
 
 

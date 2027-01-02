@@ -1,0 +1,24 @@
+{
+  "mirrors": [
+    {
+      "id": "ghproxy",
+      "name": "GHProxy 镜像",
+      "prefix": "https://gh-proxy.com/"
+    },
+    {
+      "id": "ghproxy-hk",
+      "name": "GHProxy 香港",
+      "prefix": "https://hk.gh-proxy.org/"
+    },
+    {
+      "id": "ghproxy-edgeone",
+      "name": "GHProxy EdgeOne",
+      "prefix": "https://edgeone.gh-proxy.org/"
+    },
+    {
+      "id": "gh-nxnow",
+      "name": "NXNow 镜像",
+      "prefix": "https://gh.nxnow.top/"
+    }
+  ]
+}

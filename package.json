@@ -13,6 +13,7 @@
     "cap:sync": "npm run build && cap sync ios",
     "pipeline:ios": "node scripts/pipeline/sync-ios.mjs",
     "pipeline:check": "node scripts/pipeline/check-links.mjs",
+    "pipeline:mirrors": "node scripts/pipeline/check-mirrors.mjs",
     "pipeline:sync": "node scripts/pipeline/run-all.mjs"
   },
   "dependencies": {

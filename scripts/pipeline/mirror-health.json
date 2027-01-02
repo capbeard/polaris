@@ -1,0 +1,20 @@
+{
+  "nodes": {
+    "ghproxy": {
+      "consecutiveFailures": 0,
+      "lastError": null
+    },
+    "ghproxy-hk": {
+      "consecutiveFailures": 0,
+      "lastError": null
+    },
+    "ghproxy-edgeone": {
+      "consecutiveFailures": 0,
+      "lastError": null
+    },
+    "gh-nxnow": {
+      "consecutiveFailures": 0,
+      "lastError": null
+    }
+  }
+}
