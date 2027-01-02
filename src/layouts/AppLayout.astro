@@ -805,6 +805,7 @@ const navItems = [
       } from '@/lib/githubReleases';
       import { compareVersions, isVersionUpdatePending } from '@/lib/mirror';
       import { initNativeShell, initOfflineBanner } from '@/lib/native';
+      import { installPersonalAltSourceAutoSyncWatcher } from '@/lib/personalAltSource';
       import {
         STORAGE_CHANGE_EVENT,
         extractNormalizedRepoKey,
@@ -815,6 +816,7 @@ const navItems = [
 
       initNativeShell();
       initOfflineBanner();
+      installPersonalAltSourceAutoSyncWatcher();
 
       interface BadgeCatalogEntry {
         version: string;

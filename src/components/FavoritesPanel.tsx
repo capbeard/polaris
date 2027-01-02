@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ExternalLink, Plus, RefreshCw, Rss, Trash2 } from 'lucide-react';
 import { fetchAndParseAltSource } from '@/lib/altsource';
 import {
   CUSTOM_SOURCE_CACHE_UPDATED_EVENT,
@@ -58,6 +58,7 @@ import type {
 import AppCard from './apps/AppCard';
 import UpdatableAppRow from './apps/UpdatableAppRow';
 import BatchGitHubImportModal from './favorites/BatchGitHubImportModal';
+import PersonalAltSourceSheet from './favorites/PersonalAltSourceSheet';
 
 const ReviewFavoriteModal = lazy(() =>
   import('./me/MeModals').then((m) => ({ default: m.ReviewFavoriteModal }))
@@ -145,6 +146,7 @@ export default function FavoritesPanel() {
   const [popId, setPopId] = useState<string | null>(null);
   const [reviewFav, setReviewFav] = useState<FavoriteRecord | null>(null);
   const [batchImportOpen, setBatchImportOpen] = useState(false);
+  const [personalSourceOpen, setPersonalSourceOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -739,6 +741,19 @@ export default function FavoritesPanel() {
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
+                aria-label={t('personalSource.title')}
+                onClick={() => {
+                  triggerHaptic('selection');
+                  setPersonalSourceOpen(true);
+                }}
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 h-8 rounded-full text-xs font-medium polaris-wallet-glass-btn polaris-btn-press"
+              >
+                <Rss size={12} strokeWidth={1.85} />
+                <span>{t('favorites.personalSourceTrigger')}</span>
+              </button>
+
+              <button
+                type="button"
                 aria-label={t('favorites.batchTitle')}
                 onClick={() => setBatchImportOpen(true)}
                 className="shrink-0 inline-flex items-center gap-1 px-2.5 h-8 rounded-full text-xs font-medium polaris-wallet-glass-btn polaris-btn-press"
@@ -819,6 +834,19 @@ export default function FavoritesPanel() {
             )}
           </section>
         </>
+      )}
+
+      {personalSourceOpen && (
+        <PersonalAltSourceSheet
+          favorites={favorites}
+          appCatalog={appCatalog}
+          customCatalog={customCatalog}
+          liveReleases={liveReleases}
+          siteConfig={siteConfig}
+          onCopy={copyText}
+          onToast={showToast}
+          onClose={() => setPersonalSourceOpen(false)}
+        />
       )}
 
       {batchImportOpen && (

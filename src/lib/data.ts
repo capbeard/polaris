@@ -23,6 +23,7 @@ import {
   sleepMs
 } from './native/offlineCache';
 import { isNativeApp } from './native/platform';
+import { notifyCatalogLoadedForPersonalAltSource } from './personalAltSource';
 import { computeRadarScore, type RadarScoreOptions } from './radar';
 import { sanitizeHttpsUrl, sanitizeTelegramUrl } from './url';
 import { APP_VERSION } from './version';
@@ -605,6 +606,8 @@ export async function fetchIosApps(bypassCache = false): Promise<AppsResponse> {
         channels
       });
     });
+
+  notifyCatalogLoadedForPersonalAltSource(items);
 
   return {
     version: typeof raw.version === 'number' ? raw.version : 3,

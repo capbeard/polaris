@@ -148,6 +148,24 @@ const {
   scoreLocalAppMatch
 } = await import('@/lib/searchSynonyms');
 const {
+  PERSONAL_ALTSOURCE_FILENAME,
+  PERSONAL_ALTSOURCE_ICON_PATH,
+  PERSONAL_ALTSOURCE_MIN_COOLDOWN_MS,
+  PERSONAL_ALTSOURCE_STORAGE_KEY,
+  PERSONAL_ALTSOURCE_TINT_COLOR,
+  buildPersonalAltSource,
+  buildSourceSchemeUrl,
+  buildStableGistRawUrl,
+  computePersonalAltSourceFingerprint,
+  getPersonalAltSourceState,
+  isConflictingSyncGistId,
+  maybeAutoSyncPersonalAltSource,
+  publishPersonalAltSource,
+  resolveAltSourceBundleId,
+  savePersonalAltSourceState,
+  unbindPersonalAltSource
+} = await import('@/lib/personalAltSource');
+const {
   buildGitHubBareSearchQualifier,
   buildGitHubSearchQualifier,
   dedupeLocalSearchGroups,
@@ -234,6 +252,7 @@ const {
   recordDownloadFavorite,
   reorderCustomSources,
   savePrefs,
+  setGistSyncMeta,
   setGistSyncToken,
   setGitHubToken,
   setLastUsedSigner,
@@ -5405,6 +5424,341 @@ describe('公益镜像池定时自动测活与故障摘除 (check-mirrors.mjs)',
       assert.equal(health.nodes[m.id]?.consecutiveFailures, 0);
       assert.equal(health.nodes[m.id]?.lastError, null);
     }
+  });
+});
+
+describe('Personal AltSource JSON & Secret Gist isolation', () => {
+  beforeEach(() => {
+    memLocal.clear();
+    memSession.clear();
+  });
+
+  const sampleCatalog = {
+    'ios:com.example.reader': {
+      canonicalId: 'ios:com.example.reader',
+      platform: 'ios',
+      name: 'ReaderPro',
+      author: 'capbeard',
+      repoUrl: 'https://github.com/capbeard/reader-pro',
+      bundleId: 'com.example.reader',
+      iconUrl: 'https://polarishub.app/icons/icon-192.png',
+      summary: '开源阅读器',
+      summaryEn: 'Open-source reader',
+      releaseNotes: 'Bug fixes and speedups',
+      category: 'media',
+      featured: false,
+      latestVersion: 'v2.1.0',
+      versionDate: '2027-01-01T10:00:00.000Z',
+      channels: [
+        {
+          kind: 'official',
+          action: 'ipa',
+          label: 'GitHub',
+          url: 'https://github.com/capbeard/reader-pro/releases/download/v2.1.0/ReaderPro.ipa',
+          version: 'v2.1.0',
+          releasedAt: '2027-01-01T10:00:00.000Z',
+          sizeBytes: 12345678,
+          lastCheckedAt: '2027-01-01T10:00:00.000Z',
+          status: 'ok'
+        }
+      ]
+    },
+    'ios:gh-no-bundle': {
+      canonicalId: 'ios:gh-no-bundle',
+      platform: 'ios',
+      name: 'TipaTool',
+      author: 'Dev_Team',
+      repoUrl: 'https://github.com/Dev_Team/Tipa_Tool',
+      summary: 'TrollStore 实用工具',
+      category: 'tool',
+      featured: false,
+      latestVersion: 'ipa-v1.4.2',
+      channels: [
+        {
+          kind: 'official',
+          action: 'ipa',
+          label: 'GitHub',
+          url: 'https://github.com/Dev_Team/Tipa_Tool/releases/download/ipa-v1.4.2/TipaTool.tipa',
+          version: 'ipa-v1.4.2',
+          sizeBytes: 4096000,
+          lastCheckedAt: '2027-01-01T12:00:00.000Z',
+          status: 'ok'
+        }
+      ]
+    },
+    'ios:source-only': {
+      canonicalId: 'ios:source-only',
+      platform: 'ios',
+      name: 'SourceOnlyRepo',
+      author: 'someone',
+      repoUrl: 'https://github.com/someone/source-only',
+      summary: '纯源码项目',
+      category: 'other',
+      featured: false,
+      channels: [
+        {
+          kind: 'official',
+          action: 'page',
+          label: 'GitHub',
+          url: 'https://github.com/someone/source-only/releases/tag/v1.0.0',
+          lastCheckedAt: '2027-01-01T12:00:00.000Z',
+          status: 'ok'
+        }
+      ]
+    }
+  };
+
+  const sampleFavorites = [
+    {
+      canonicalId: 'ios:com.example.reader',
+      type: 'app',
+      id: 'ios:com.example.reader',
+      starred: true,
+      savedAt: '2027-01-01T10:00:00.000Z',
+      snapshot: { title: 'ReaderPro', summary: '开源阅读器', category: 'media' }
+    },
+    {
+      canonicalId: 'ios:gh-no-bundle',
+      type: 'app',
+      id: 'ios:gh-no-bundle',
+      starred: true,
+      savedAt: '2027-01-01T11:00:00.000Z',
+      snapshot: { title: 'TipaTool', summary: 'TrollStore 工具', category: 'tool' }
+    },
+    {
+      canonicalId: 'ios:source-only',
+      type: 'app',
+      id: 'ios:source-only',
+      starred: true,
+      savedAt: '2027-01-01T12:00:00.000Z',
+      snapshot: { title: 'SourceOnlyRepo', summary: '纯源码', category: 'other' }
+    },
+    {
+      canonicalId: 'ios:http-insecure',
+      type: 'app',
+      id: 'ios:http-insecure',
+      starred: true,
+      savedAt: '2027-01-01T12:30:00.000Z',
+      snapshot: {
+        title: 'LocalHttpApp',
+        summary: 'HTTP only',
+        category: 'tool',
+        url: 'http://192.168.1.2/app.ipa'
+      }
+    }
+  ];
+
+  it('构建标准 AltSource JSON、过滤无有效 HTTPS .ipa 条目、生成合法兜底 bundleIdentifier 且图标文件真实存在', () => {
+    const iconDiskPath = path.join(ROOT_DIR, 'public', PERSONAL_ALTSOURCE_ICON_PATH.replace(/^\/+/, ''));
+    assert.equal(fs.existsSync(iconDiskPath), true, `icon must exist at ${iconDiskPath}`);
+
+    const built = buildPersonalAltSource({
+      favorites: sampleFavorites,
+      appCatalog: sampleCatalog,
+      siteConfig: { siteUrl: 'https://polarishub.app' },
+      ownerLogin: 'capbeard',
+      locale: 'zh-CN'
+    });
+
+    assert.equal(built.includedCount, 2);
+    assert.equal(built.skippedCount, 2);
+    assert.equal(built.document.name, '@capbeard 的 Polaris 源');
+    assert.equal(built.document.identifier, 'app.polarishub.personal.capbeard');
+    assert.equal(built.document.iconURL, `https://polarishub.app${PERSONAL_ALTSOURCE_ICON_PATH}`);
+    assert.equal(built.document.tintColor, PERSONAL_ALTSOURCE_TINT_COLOR);
+    assert.ok(built.document.subtitle.includes('polarishub.app'));
+    assert.equal(built.document.apps.length, 2);
+
+    const reader = built.document.apps.find((a) => a.name === 'ReaderPro');
+    assert.ok(reader);
+    assert.equal(reader.bundleIdentifier, 'com.example.reader');
+    assert.equal(reader.versions[0].version, '2.1.0');
+    assert.equal(reader.versions[0].size, 12345678);
+    assert.equal(
+      reader.versions[0].downloadURL,
+      'https://github.com/capbeard/reader-pro/releases/download/v2.1.0/ReaderPro.ipa'
+    );
+
+    const tipa = built.document.apps.find((a) => a.name === 'TipaTool');
+    assert.ok(tipa);
+    assert.equal(tipa.bundleIdentifier, 'app.polarishub.github.dev-team.tipa-tool');
+    assert.match(tipa.bundleIdentifier, /^[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9][A-Za-z0-9-]*)+$/);
+    assert.equal(tipa.versions[0].version, '1.4.2');
+
+    // Verify scheme URL helper
+    assert.equal(
+      buildSourceSchemeUrl('sidestore', 'https://gist.githubusercontent.com/u/id/raw/polaris-favorites-source.json'),
+      'sidestore://source?url=https%3A%2F%2Fgist.githubusercontent.com%2Fu%2Fid%2Fraw%2Fpolaris-favorites-source.json'
+    );
+    assert.equal(
+      buildSourceSchemeUrl('altstore', 'https://gist.githubusercontent.com/u/id/raw/polaris-favorites-source.json'),
+      'altstore://source?url=https%3A%2F%2Fgist.githubusercontent.com%2Fu%2Fid%2Fraw%2Fpolaris-favorites-source.json'
+    );
+
+    // Fallback bundleId helper for non-GitHub apps
+    const customBundle = resolveAltSourceBundleId({
+      canonicalId: 'ios:custom-source:My App! 123',
+      platform: 'ios',
+      name: 'My App',
+      summary: '',
+      category: 'other',
+      featured: false,
+      channels: []
+    });
+    assert.match(customBundle, /^app\.polarishub\.app\.[a-z][a-z0-9-]*\.[a-f0-9]{8}$/);
+  });
+
+  it('拼接永久稳定 Gist Raw 直链并自动剥离 commit SHA', () => {
+    assert.equal(
+      buildStableGistRawUrl({
+        ownerLogin: 'capbeard',
+        gistId: 'abc123def456',
+        filename: PERSONAL_ALTSOURCE_FILENAME
+      }),
+      'https://gist.githubusercontent.com/capbeard/abc123def456/raw/polaris-favorites-source.json'
+    );
+
+    // Strip 40-char commit hash when ownerLogin is absent
+    assert.equal(
+      buildStableGistRawUrl({
+        rawUrlFromApi:
+          'https://gist.githubusercontent.com/capbeard/abc123def456/raw/0123456789abcdef0123456789abcdef01234567/polaris-favorites-source.json'
+      }),
+      'https://gist.githubusercontent.com/capbeard/abc123def456/raw/polaris-favorites-source.json'
+    );
+  });
+
+  it('内容指纹对收藏顺序幂等，且源名/版本/直链变更时触发新指纹', () => {
+    const fp1 = computePersonalAltSourceFingerprint('我的 Polaris 源', [
+      { canonicalId: 'ios:b', version: '1.0.0', downloadURL: 'https://a.com/b.ipa' },
+      { canonicalId: 'ios:a', version: '2.0.0', downloadURL: 'https://a.com/a.ipa' }
+    ]);
+    const fp2 = computePersonalAltSourceFingerprint('我的 Polaris 源', [
+      { canonicalId: 'ios:a', version: '2.0.0', downloadURL: 'https://a.com/a.ipa' },
+      { canonicalId: 'ios:b', version: '1.0.0', downloadURL: 'https://a.com/b.ipa' }
+    ]);
+    assert.equal(fp1, fp2);
+
+    const fpNameChanged = computePersonalAltSourceFingerprint('我的精选源', [
+      { canonicalId: 'ios:a', version: '2.0.0', downloadURL: 'https://a.com/a.ipa' },
+      { canonicalId: 'ios:b', version: '1.0.0', downloadURL: 'https://a.com/b.ipa' }
+    ]);
+    assert.notEqual(fp1, fpNameChanged);
+
+    const fpVerChanged = computePersonalAltSourceFingerprint('我的 Polaris 源', [
+      { canonicalId: 'ios:a', version: '2.0.1', downloadURL: 'https://a.com/a.ipa' },
+      { canonicalId: 'ios:b', version: '1.0.0', downloadURL: 'https://a.com/b.ipa' }
+    ]);
+    assert.notEqual(fp1, fpVerChanged);
+  });
+
+  it('严格遵守独立 Secret Gist 与云同步 Gist 隔离红线，并验证自动同步 2 分钟冷却与指纹跳过', async () => {
+    // Seed cloud sync Gist meta
+    setGistSyncMeta({
+      gistId: 'sync_backup_gist_001',
+      lastSyncedAt: '2027-01-01T00:00:00.000Z',
+      htmlUrl: 'https://gist.github.com/capbeard/sync_backup_gist_001'
+    });
+    assert.equal(isConflictingSyncGistId('sync_backup_gist_001', 'sync_backup_gist_001'), true);
+    assert.equal(isConflictingSyncGistId('personal_gist_999', 'sync_backup_gist_001'), false);
+
+    // Even if local state was somehow corrupted with sync_backup_gist_001, publish MUST refuse PATCH and POST a new Secret Gist
+    savePersonalAltSourceState({
+      gistId: 'sync_backup_gist_001',
+      autoSync: true
+    });
+
+    const requests = [];
+    const mockFetch = async (url, init) => {
+      const body = init?.body ? JSON.parse(init.body) : undefined;
+      requests.push({ url: String(url), method: init?.method, body });
+      return {
+        ok: true,
+        status: init?.method === 'POST' ? 201 : 200,
+        json: async () => ({
+          id: 'personal_secret_gist_777',
+          public: false,
+          html_url: 'https://gist.github.com/capbeard/personal_secret_gist_777',
+          owner: { login: 'capbeard' },
+          files: {
+            [PERSONAL_ALTSOURCE_FILENAME]: {
+              raw_url:
+                'https://gist.githubusercontent.com/capbeard/personal_secret_gist_777/raw/deadbeefdeadbeefdeadbeefdeadbeefdeadbeef/polaris-favorites-source.json'
+            }
+          }
+        })
+      };
+    };
+
+    const t0 = 1_800_000_000_000;
+    const pub = await publishPersonalAltSource({
+      favorites: sampleFavorites,
+      appCatalog: sampleCatalog,
+      token: 'ghp_test_token',
+      fetchImpl: mockFetch,
+      nowMs: t0
+    });
+
+    assert.equal(pub.ok, true);
+    assert.equal(pub.created, true);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].method, 'POST');
+    assert.equal(requests[0].body.public, false);
+    assert.ok(Object.prototype.hasOwnProperty.call(requests[0].body.files, PERSONAL_ALTSOURCE_FILENAME));
+    assert.equal(pub.state.gistId, 'personal_secret_gist_777');
+    assert.equal(
+      pub.state.rawUrl,
+      'https://gist.githubusercontent.com/capbeard/personal_secret_gist_777/raw/polaris-favorites-source.json'
+    );
+    assert.equal(pub.state.autoSync, true);
+    // Stored under dedicated key, cloud sync meta untouched
+    assert.ok(memLocal.getItem(PERSONAL_ALTSOURCE_STORAGE_KEY));
+    assert.equal(getGistSyncMeta()?.gistId, 'sync_backup_gist_001');
+
+    // Auto-sync within 2-min cooldown -> 0 network requests
+    const withinCooldown = await maybeAutoSyncPersonalAltSource({
+      favorites: [sampleFavorites[0]],
+      appCatalog: sampleCatalog,
+      token: 'ghp_test_token',
+      fetchImpl: mockFetch,
+      nowMs: t0 + PERSONAL_ALTSOURCE_MIN_COOLDOWN_MS - 10_000
+    });
+    assert.equal(withinCooldown.ok, true);
+    assert.equal(withinCooldown.skipped, true);
+    assert.equal(withinCooldown.reason, 'cooldown');
+    assert.equal(requests.length, 1);
+
+    // Auto-sync after cooldown with UNCHANGED fingerprint -> 0 network requests
+    const unchanged = await maybeAutoSyncPersonalAltSource({
+      favorites: sampleFavorites,
+      appCatalog: sampleCatalog,
+      token: 'ghp_test_token',
+      fetchImpl: mockFetch,
+      nowMs: t0 + PERSONAL_ALTSOURCE_MIN_COOLDOWN_MS + 5_000
+    });
+    assert.equal(unchanged.ok, true);
+    assert.equal(unchanged.skipped, true);
+    assert.equal(unchanged.reason, 'unchanged');
+    assert.equal(requests.length, 1);
+
+    // Auto-sync after cooldown with CHANGED favorites -> PATCH personal_secret_gist_777
+    const changed = await maybeAutoSyncPersonalAltSource({
+      favorites: [sampleFavorites[0]],
+      appCatalog: sampleCatalog,
+      token: 'ghp_test_token',
+      fetchImpl: mockFetch,
+      nowMs: t0 + PERSONAL_ALTSOURCE_MIN_COOLDOWN_MS + 10_000
+    });
+    assert.equal(changed.ok, true);
+    assert.equal(changed.skipped, undefined);
+    assert.equal(requests.length, 2);
+    assert.equal(requests[1].method, 'PATCH');
+    assert.ok(requests[1].url.endsWith('/personal_secret_gist_777'));
+
+    // Unbind clears only personal source Gist, never cloud sync Gist
+    unbindPersonalAltSource();
+    assert.equal(getPersonalAltSourceState().gistId, undefined);
+    assert.equal(getGistSyncMeta()?.gistId, 'sync_backup_gist_001');
   });
 });
 
