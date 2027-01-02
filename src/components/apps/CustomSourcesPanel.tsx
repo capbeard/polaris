@@ -19,7 +19,9 @@ import {
 } from 'lucide-react';
 import { fetchAndParseAltSource } from '@/lib/altsource';
 import {
+  CUSTOM_SOURCE_CACHE_UPDATED_EVENT,
   evaluateCustomSourceHealth,
+  hydrateCustomSourceCache,
   isCustomSourceStale,
   readCustomSourceCache,
   recordCustomSourceFetchFailure,
@@ -541,46 +543,103 @@ export default function CustomSourcesPanel({
     }
   }, [customSources, refreshingAll, refreshCustomSource, onToast]);
 
+  // Listen for custom source cache updates (e.g. IndexedDB hydration or cross-panel refresh)
+  useEffect(() => {
+    const syncFromCache = () => {
+      const cache = readCustomSourceCache();
+      setSourceStates((prev) => {
+        let changed = false;
+        const next: Record<string, SourceLoadState> = { ...prev };
+        for (const src of customSources) {
+          const entry = cache[src.id];
+          if (!entry || !Array.isArray(entry.apps)) continue;
+          const existing = prev[src.id];
+          if (
+            existing &&
+            existing.apps === entry.apps &&
+            existing.lastRefreshedAt === entry.lastRefreshedAt &&
+            existing.lastStatus === entry.lastStatus &&
+            existing.lastErrorAt === entry.lastErrorAt
+          ) {
+            continue;
+          }
+          changed = true;
+          next[src.id] = {
+            ...existing,
+            loading: false,
+            refreshing: existing?.refreshing ?? false,
+            sourceName: entry.sourceName || src.name,
+            sourceIconUrl:
+              entry.sourceIconUrl ||
+              src.iconUrl ||
+              entry.apps.find((a) => Boolean(a.iconUrl))?.iconUrl,
+            tintColor: entry.tintColor || src.tintColor,
+            apps: entry.apps,
+            lastRefreshedAt: entry.lastRefreshedAt,
+            lastStatus: entry.lastStatus,
+            lastLatencyMs: entry.lastLatencyMs,
+            lastError: entry.lastError,
+            lastErrorAt: entry.lastErrorAt,
+            ...(entry.apps.length > 0 ? { errorMsg: undefined } : {})
+          };
+        }
+        return changed ? next : prev;
+      });
+    };
+
+    window.addEventListener(CUSTOM_SOURCE_CACHE_UPDATED_EVENT, syncFromCache);
+    return () => {
+      window.removeEventListener(CUSTOM_SOURCE_CACHE_UPDATED_EVENT, syncFromCache);
+    };
+  }, [customSources]);
+
   // 0ms SWR hydration + 30-minute throttled silent background refresh
   useEffect(() => {
-    const cache = readCustomSourceCache();
-    for (const src of customSources) {
-      if (autoLoadedIdsRef.current.has(src.id)) continue;
-      autoLoadedIdsRef.current.add(src.id);
-      const cached = cache[src.id];
-      if (cached && Array.isArray(cached.apps)) {
-        setSourceStates((prev) =>
-          prev[src.id]?.apps
-            ? prev
-            : {
-                ...prev,
-                [src.id]: {
-                  loading: false,
-                  refreshing: false,
-                  sourceName: cached.sourceName || src.name,
-                  sourceIconUrl:
-                    cached.sourceIconUrl ||
-                    src.iconUrl ||
-                    cached.apps.find((a) => Boolean(a.iconUrl))?.iconUrl,
-                  tintColor: cached.tintColor || src.tintColor,
-                  apps: cached.apps,
-                  lastRefreshedAt: cached.lastRefreshedAt,
-                  lastStatus: cached.lastStatus,
-                  lastLatencyMs: cached.lastLatencyMs,
-                  lastError: cached.lastError,
-                  lastErrorAt: cached.lastErrorAt
+    let cancelled = false;
+    void hydrateCustomSourceCache().then((hydratedCache) => {
+      if (cancelled) return;
+      const cache = Object.keys(hydratedCache).length > 0 ? hydratedCache : readCustomSourceCache();
+      for (const src of customSources) {
+        if (autoLoadedIdsRef.current.has(src.id)) continue;
+        autoLoadedIdsRef.current.add(src.id);
+        const cached = cache[src.id];
+        if (cached && Array.isArray(cached.apps)) {
+          setSourceStates((prev) =>
+            prev[src.id]?.apps
+              ? prev
+              : {
+                  ...prev,
+                  [src.id]: {
+                    loading: false,
+                    refreshing: false,
+                    sourceName: cached.sourceName || src.name,
+                    sourceIconUrl:
+                      cached.sourceIconUrl ||
+                      src.iconUrl ||
+                      cached.apps.find((a) => Boolean(a.iconUrl))?.iconUrl,
+                    tintColor: cached.tintColor || src.tintColor,
+                    apps: cached.apps,
+                    lastRefreshedAt: cached.lastRefreshedAt,
+                    lastStatus: cached.lastStatus,
+                    lastLatencyMs: cached.lastLatencyMs,
+                    lastError: cached.lastError,
+                    lastErrorAt: cached.lastErrorAt
+                  }
                 }
-              }
-        );
+          );
+        }
+        if (isCustomSourceStale(cached)) {
+          void refreshCustomSource(src, {
+            silent: Boolean(cached && Array.isArray(cached.apps) && cached.apps.length > 0),
+            bypassCache: false,
+            suppressToast: true
+          });
+        }
       }
-      if (isCustomSourceStale(cached)) {
-        void refreshCustomSource(src, {
-          silent: Boolean(cached && Array.isArray(cached.apps) && cached.apps.length > 0),
-          bypassCache: false,
-          suppressToast: true
-        });
-      }
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [customSources, refreshCustomSource]);
 
   useEffect(() => {

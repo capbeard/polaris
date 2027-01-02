@@ -794,7 +794,11 @@ const navItems = [
       })();
     </script>
     <script>
-      import { buildCustomSourceAppMap } from '@/lib/customSourceCache';
+      import {
+        CUSTOM_SOURCE_CACHE_UPDATED_EVENT,
+        buildCustomSourceAppMap,
+        hydrateCustomSourceCache
+      } from '@/lib/customSourceCache';
       import {
         LIVE_RELEASES_UPDATED_EVENT,
         checkFavoritesLiveUpdates,
@@ -959,8 +963,10 @@ const navItems = [
         }
       }
 
+      void hydrateCustomSourceCache();
       syncUpdatableBadge();
       window.addEventListener(STORAGE_CHANGE_EVENT, syncUpdatableBadge);
+      window.addEventListener(CUSTOM_SOURCE_CACHE_UPDATED_EVENT, syncUpdatableBadge);
       window.addEventListener(LIVE_RELEASES_UPDATED_EVENT, syncUpdatableBadge);
       window.addEventListener('storage', syncUpdatableBadge);
     </script>

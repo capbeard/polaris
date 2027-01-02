@@ -2,7 +2,9 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
 import { fetchAndParseAltSource } from '@/lib/altsource';
 import {
+  CUSTOM_SOURCE_CACHE_UPDATED_EVENT,
   buildCustomSourceAppMap,
+  hydrateCustomSourceCache,
   saveCustomSourceCacheEntry
 } from '@/lib/customSourceCache';
 import {
@@ -160,6 +162,7 @@ export default function FavoritesPanel() {
   }, []);
 
   useEffect(() => {
+    void hydrateCustomSourceCache();
     const onChange = () => syncLocal();
     const onLiveUpdate = () => {
       setLiveReleases(getCachedLiveReleases());
@@ -167,11 +170,13 @@ export default function FavoritesPanel() {
     };
     const onEsc = () => setReviewFav(null);
     window.addEventListener(STORAGE_CHANGE_EVENT, onChange);
+    window.addEventListener(CUSTOM_SOURCE_CACHE_UPDATED_EVENT, onChange);
     window.addEventListener('storage', onChange);
     window.addEventListener(LIVE_RELEASES_UPDATED_EVENT, onLiveUpdate);
     window.addEventListener('polaris:escape', onEsc);
     return () => {
       window.removeEventListener(STORAGE_CHANGE_EVENT, onChange);
+      window.removeEventListener(CUSTOM_SOURCE_CACHE_UPDATED_EVENT, onChange);
       window.removeEventListener('storage', onChange);
       window.removeEventListener(LIVE_RELEASES_UPDATED_EVENT, onLiveUpdate);
       window.removeEventListener('polaris:escape', onEsc);

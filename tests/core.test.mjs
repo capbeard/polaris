@@ -130,10 +130,15 @@ const {
   writeCatalogWithSplitNotes
 } = await import('../scripts/pipeline/lib.mjs');
 const {
+  CUSTOM_SOURCE_CACHE_UPDATED_EVENT,
   buildCustomSourceAppMap,
   evaluateCustomSourceHealth,
+  hydrateCustomSourceCache,
+  pruneCustomSourceCache,
   readCustomSourceCache,
   recordCustomSourceFetchFailure,
+  removeCustomSourceCacheEntry,
+  resetCustomSourceCacheForTesting,
   saveCustomSourceCacheEntry
 } = await import('@/lib/customSourceCache');
 const {
@@ -274,6 +279,7 @@ const {
 beforeEach(() => {
   memLocal.clear();
   memSession.clear();
+  resetCustomSourceCacheForTesting();
 });
 
 describe('1. 版本号比对与预发布防误催更', () => {
@@ -4336,6 +4342,266 @@ describe('v0.8.0 Batch 1 审计修复回归测试', () => {
       else window.localStorage.setItem(STORAGE_KEYS.appsTab, prevTab);
       if (prevSources === null) window.localStorage.removeItem(STORAGE_KEYS.customSources);
       else window.localStorage.setItem(STORAGE_KEYS.customSources, prevSources);
+    }
+  });
+});
+
+describe('外部软件源内存主层缓存、IndexedDB 持久化与旧缓存迁移', () => {
+  function createMockIndexedDB(initialRecords = []) {
+    const storeMap = new Map();
+    for (const rec of initialRecords) {
+      storeMap.set(rec.sourceId, structuredClone(rec));
+    }
+    const makeReq = (value) => {
+      const req = { result: value, onsuccess: null, onerror: null };
+      queueMicrotask(() => req.onsuccess?.({ target: req }));
+      return req;
+    };
+    const db = {
+      objectStoreNames: { contains: () => true },
+      createObjectStore: () => ({}),
+      close: () => {},
+      onversionchange: null,
+      transaction: () => {
+        const tx = {
+          oncomplete: null,
+          onerror: null,
+          onabort: null,
+          objectStore: () => ({
+            getAll: () => makeReq(Array.from(storeMap.values()).map((v) => structuredClone(v))),
+            getAllKeys: () => makeReq(Array.from(storeMap.keys())),
+            put: (record) => {
+              storeMap.set(record.sourceId, structuredClone(record));
+              return makeReq(record.sourceId);
+            },
+            delete: (key) => {
+              storeMap.delete(key);
+              return makeReq(undefined);
+            },
+            clear: () => {
+              storeMap.clear();
+              return makeReq(undefined);
+            }
+          })
+        };
+        queueMicrotask(() => {
+          queueMicrotask(() => tx.oncomplete?.({ target: tx }));
+        });
+        return tx;
+      }
+    };
+    const factory = {
+      open: () => {
+        const req = {
+          result: db,
+          onupgradeneeded: null,
+          onsuccess: null,
+          onerror: null,
+          onblocked: null
+        };
+        queueMicrotask(() => {
+          req.onupgradeneeded?.({ target: req });
+          req.onsuccess?.({ target: req });
+        });
+        return req;
+      }
+    };
+    return { factory, storeMap };
+  }
+
+  function makeDummyApp(id, name, noteLen = 0) {
+    return {
+      canonicalId: id,
+      platform: 'ios',
+      name,
+      summary: `${name} summary`,
+      category: 'tool',
+      featured: false,
+      latestVersion: '1.0.0',
+      ...(noteLen > 0 ? { releaseNotes: 'x'.repeat(noteLen) } : {}),
+      channels: []
+    };
+  }
+
+  it('内存主层支持多大型源并存不互相驱逐，不写入 localStorage 且派发更新事件', () => {
+    let eventCount = 0;
+    const onUpdated = () => {
+      eventCount += 1;
+    };
+    window.addEventListener(CUSTOM_SOURCE_CACHE_UPDATED_EVENT, onUpdated);
+
+    const origSetItem = memLocal.setItem;
+    memLocal.setItem = () => {
+      throw new Error('QuotaExceededError');
+    };
+    try {
+      const largeAppsA = Array.from({ length: 120 }, (_, i) =>
+        makeDummyApp(`ios:com.alpha.app${i}`, `AlphaApp${i}`, 4000)
+      );
+      const largeAppsB = Array.from({ length: 120 }, (_, i) =>
+        makeDummyApp(`ios:com.beta.app${i}`, `BetaApp${i}`, 4000)
+      );
+
+      saveCustomSourceCacheEntry('src-alpha', {
+        sourceName: 'Alpha Mega Source',
+        apps: largeAppsA,
+        lastRefreshedAt: 1700000001000,
+        lastStatus: 'ok'
+      });
+      saveCustomSourceCacheEntry('src-beta', {
+        sourceName: 'Beta Mega Source',
+        apps: largeAppsB,
+        lastRefreshedAt: 1700000002000,
+        lastStatus: 'ok'
+      });
+
+      const cache = readCustomSourceCache();
+      assert.equal(Object.keys(cache).length, 2);
+      assert.equal(cache['src-alpha'].apps.length, 120);
+      assert.equal(cache['src-beta'].apps.length, 120);
+      assert.equal(eventCount, 2);
+      assert.equal(memLocal.getItem('polaris:custom-source-cache:v1'), null);
+
+      const appMap = buildCustomSourceAppMap(new Set(['src-alpha', 'src-beta']));
+      assert.equal(Object.keys(appMap).length, 240);
+      assert.equal(appMap['ios:com.alpha.app0'].name, 'AlphaApp0');
+      assert.equal(appMap['ios:com.beta.app119'].name, 'BetaApp119');
+    } finally {
+      memLocal.setItem = origSetItem;
+      window.removeEventListener(CUSTOM_SOURCE_CACHE_UPDATED_EVENT, onUpdated);
+    }
+  });
+
+  it('removeCustomSourceCacheEntry 与 pruneCustomSourceCache 精准清理内存并触发事件', () => {
+    let eventCount = 0;
+    const onUpdated = () => {
+      eventCount += 1;
+    };
+    window.addEventListener(CUSTOM_SOURCE_CACHE_UPDATED_EVENT, onUpdated);
+    try {
+      saveCustomSourceCacheEntry('src-1', {
+        sourceName: 'S1',
+        apps: [makeDummyApp('ios:com.s1.a', 'S1A')],
+        lastRefreshedAt: 1700000001000
+      });
+      saveCustomSourceCacheEntry('src-2', {
+        sourceName: 'S2',
+        apps: [makeDummyApp('ios:com.s2.a', 'S2A')],
+        lastRefreshedAt: 1700000002000
+      });
+      saveCustomSourceCacheEntry('src-3', {
+        sourceName: 'S3',
+        apps: [makeDummyApp('ios:com.s3.a', 'S3A')],
+        lastRefreshedAt: 1700000003000
+      });
+      assert.equal(eventCount, 3);
+
+      removeCustomSourceCacheEntry('src-2');
+      assert.equal(readCustomSourceCache()['src-2'], undefined);
+      assert.equal(Object.keys(readCustomSourceCache()).length, 2);
+      assert.equal(eventCount, 4);
+
+      // Removing a non-existent entry does not emit redundant event
+      removeCustomSourceCacheEntry('src-missing');
+      assert.equal(eventCount, 4);
+
+      pruneCustomSourceCache(new Set(['src-1']));
+      assert.deepEqual(Object.keys(readCustomSourceCache()), ['src-1']);
+      assert.equal(eventCount, 5);
+
+      pruneCustomSourceCache(new Set());
+      assert.equal(Object.keys(readCustomSourceCache()).length, 0);
+      assert.equal(eventCount, 6);
+    } finally {
+      window.removeEventListener(CUSTOM_SOURCE_CACHE_UPDATED_EVENT, onUpdated);
+    }
+  });
+
+  it('hydrateCustomSourceCache 一次性迁移旧 localStorage 缓存至 IndexedDB、移除旧键且支持冷启动恢复', async () => {
+    const { factory, storeMap } = createMockIndexedDB();
+    const prevIdb = window.indexedDB;
+    window.indexedDB = factory;
+
+    let eventCount = 0;
+    const onUpdated = () => {
+      eventCount += 1;
+    };
+    window.addEventListener(CUSTOM_SOURCE_CACHE_UPDATED_EVENT, onUpdated);
+
+    try {
+      memLocal.setItem(
+        'polaris:custom-source-cache:v1',
+        JSON.stringify({
+          'src-legacy': {
+            sourceName: 'Legacy Source',
+            apps: [makeDummyApp('ios:com.legacy.app', 'LegacyApp')],
+            lastRefreshedAt: 1700000010000,
+            lastStatus: 'ok'
+          }
+        })
+      );
+
+      const first = await hydrateCustomSourceCache();
+      assert.ok(first['src-legacy']);
+      assert.equal(first['src-legacy'].apps[0].name, 'LegacyApp');
+      assert.equal(memLocal.getItem('polaris:custom-source-cache:v1'), null);
+      assert.ok(storeMap.has('src-legacy'));
+      assert.equal(eventCount, 1);
+
+      // Idempotent second call does not re-emit
+      const second = await hydrateCustomSourceCache();
+      assert.equal(second['src-legacy'].apps.length, 1);
+      assert.equal(eventCount, 1);
+
+      // Simulate cold start: wipe memory cache, recover from IndexedDB
+      resetCustomSourceCacheForTesting();
+      assert.equal(Object.keys(readCustomSourceCache()).length, 0);
+
+      const recovered = await hydrateCustomSourceCache();
+      assert.ok(recovered['src-legacy']);
+      assert.equal(recovered['src-legacy'].sourceName, 'Legacy Source');
+      assert.equal(readCustomSourceCache()['src-legacy'].apps[0].canonicalId, 'ios:com.legacy.app');
+      assert.equal(eventCount, 2);
+    } finally {
+      window.indexedDB = prevIdb;
+      window.removeEventListener(CUSTOM_SOURCE_CACHE_UPDATED_EVENT, onUpdated);
+    }
+  });
+
+  it('IndexedDB 不可用或拒绝访问时静默降级为纯内存缓存且绝不抛错', async () => {
+    const prevIdb = window.indexedDB;
+    window.indexedDB = {
+      open: () => {
+        throw new Error('SecurityError: IndexedDB denied');
+      }
+    };
+
+    try {
+      memLocal.setItem(
+        'polaris:custom-source-cache:v1',
+        JSON.stringify({
+          'src-fallback': {
+            sourceName: 'Fallback Source',
+            apps: [makeDummyApp('ios:com.fallback.app', 'FallbackApp')],
+            lastRefreshedAt: 1700000020000
+          }
+        })
+      );
+
+      const hydrated = await hydrateCustomSourceCache();
+      assert.ok(hydrated['src-fallback']);
+      assert.equal(memLocal.getItem('polaris:custom-source-cache:v1'), null);
+
+      saveCustomSourceCacheEntry('src-mem-only', {
+        sourceName: 'MemOnly',
+        apps: [makeDummyApp('ios:com.mem.only', 'MemOnlyApp')],
+        lastRefreshedAt: 1700000030000
+      });
+      const cache = readCustomSourceCache();
+      assert.equal(cache['src-mem-only'].apps[0].name, 'MemOnlyApp');
+      assert.equal(cache['src-fallback'].apps[0].name, 'FallbackApp');
+    } finally {
+      window.indexedDB = prevIdb;
     }
   });
 });

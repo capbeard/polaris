@@ -5,6 +5,8 @@ import ModalPortal from '@/components/ModalPortal';
 import AppCard from '@/components/apps/AppCard';
 import CollectionGrid from '@/components/apps/CollectionGrid';
 import {
+  CUSTOM_SOURCE_CACHE_UPDATED_EVENT,
+  hydrateCustomSourceCache,
   readCustomSourceCache,
   type CachedCustomSourceData
 } from '@/lib/customSourceCache';
@@ -251,6 +253,7 @@ export default function GlobalSearchModal() {
         setOpen(true);
       });
       inputRef.current?.focus();
+      void hydrateCustomSourceCache();
       void ensureCatalogsLoaded();
     },
     [syncLocal, ensureCatalogsLoaded, resetLocalExpansion]
@@ -258,6 +261,7 @@ export default function GlobalSearchModal() {
 
   useEffect(() => {
     syncLocal();
+    void hydrateCustomSourceCache();
     const onChange = () => syncLocal();
     const onOpenEvent = (e: Event) => {
       const detail = (e as CustomEvent<{ initialQuery?: string }>).detail;
@@ -282,6 +286,7 @@ export default function GlobalSearchModal() {
       openModalSync();
     }
     window.addEventListener(STORAGE_CHANGE_EVENT, onChange);
+    window.addEventListener(CUSTOM_SOURCE_CACHE_UPDATED_EVENT, onChange);
     window.addEventListener('storage', onChange);
     window.addEventListener('polaris:open-search', onOpenEvent);
     window.addEventListener('polaris:escape', onEsc);
@@ -298,6 +303,7 @@ export default function GlobalSearchModal() {
         delete window.__polarisOpenSearch;
       }
       window.removeEventListener(STORAGE_CHANGE_EVENT, onChange);
+      window.removeEventListener(CUSTOM_SOURCE_CACHE_UPDATED_EVENT, onChange);
       window.removeEventListener('storage', onChange);
       window.removeEventListener('polaris:open-search', onOpenEvent);
       window.removeEventListener('polaris:escape', onEsc);
