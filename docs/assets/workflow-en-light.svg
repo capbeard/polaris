@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="190" viewBox="0 0 920 190" font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#57606a"/>
+    </marker>
+  </defs>
+  <rect x="10" y="45" width="230" height="100" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="125" y="88" text-anchor="middle" font-size="17" font-weight="600" fill="#1f2328">GitHub Releases</text>
+  <text x="125" y="116" text-anchor="middle" font-size="15" fill="#57606a">AltSource catalogs</text>
+  <line x1="252" y1="95" x2="308" y2="95" stroke="#57606a" stroke-width="2" marker-end="url(#arr)"/>
+  <rect x="320" y="30" width="280" height="130" rx="16" fill="#eaf2fb" stroke="#2f6fb2" stroke-width="1.5"/>
+  <text x="460" y="82" text-anchor="middle" font-size="24" font-weight="700" fill="#0d2137">Polaris</text>
+  <text x="460" y="112" text-anchor="middle" font-size="16" fill="#2f6fb2">Above your signer</text>
+  <text x="460" y="136" text-anchor="middle" font-size="13" fill="#6e8cae">Above your signer</text>
+  <line x1="612" y1="95" x2="668" y2="95" stroke="#57606a" stroke-width="2" marker-end="url(#arr)"/>
+  <rect x="680" y="45" width="230" height="100" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="795" y="80" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2328">SideStore · Feather</text>
+  <text x="795" y="106" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2328">TrollStore · LCSign</text>
+  <text x="795" y="130" text-anchor="middle" font-size="14" fill="#57606a">LiveContainer</text>
+</svg>
