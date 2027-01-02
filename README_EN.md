@@ -17,7 +17,11 @@ Fully static · No account · No certificate selling · AGPL-3.0 open source
 [![Release](https://img.shields.io/github/v/release/capbeard/polaris?filter=ipa-v*&label=Release&color=24292f&style=flat-square)](https://github.com/capbeard/polaris/releases/latest)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-24292f?style=flat-square)](LICENSE)
 
-<img src="docs/assets/preview-en.webp" alt="Polaris iOS Preview" width="820" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/preview-en.webp" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/preview-en-light.webp" />
+  <img src="docs/assets/preview-en.webp" alt="Polaris iOS Preview" width="820" />
+</picture>
 
 </div>
 
@@ -35,9 +39,9 @@ You already have LCSign, Feather, SideStore, AltStore, TrollStore, or LiveContai
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/workflow-light.svg" />
-    <img src="docs/assets/workflow-dark.svg" alt="Polaris workflow" width="820" />
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/workflow-en-light.svg" />
+    <img src="docs/assets/workflow-en-dark.svg" alt="Polaris workflow" width="820" />
   </picture>
 </p>
 
