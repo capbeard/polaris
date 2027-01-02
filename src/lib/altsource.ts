@@ -4,6 +4,7 @@ import { classifyAppCategory } from './classify';
 import { enforceChannelVersionSafety } from './githubReleases';
 import { t } from './i18n';
 import { isNativeApp } from './native/platform';
+import { parseValidReleaseTimestamp } from './time';
 import {
   isGitHubAvatarUrl,
   isPolarisSelfApp,
@@ -649,4 +650,51 @@ export async function fetchAndParseAltSource(
   } finally {
     clearTimeout(timer);
   }
+}
+
+type ExternalSortableApp = Pick<AppEntry, 'versionDate' | 'updatedAt'> & {
+  channels?: ReadonlyArray<Pick<Channel, 'releasedAt'>>;
+};
+
+/**
+ * Resolve an external-source app's effective release timestamp (ms),
+ * sinking missing, unparseable, or abnormal future (> +24h) dates to null.
+ */
+export function getExternalAppUpdatedMs(
+  app: ExternalSortableApp,
+  nowMs = Date.now()
+): number | null {
+  return (
+    parseValidReleaseTimestamp(app.versionDate, nowMs) ??
+    parseValidReleaseTimestamp(app.updatedAt, nowMs) ??
+    parseValidReleaseTimestamp(app.channels?.[0]?.releasedAt, nowMs)
+  );
+}
+
+/**
+ * Sort external-source apps by effective latest release time descending.
+ * Missing, invalid, or abnormal future (> +24h) dates sink to the bottom,
+ * and ties preserve original array order (stable sort).
+ */
+export function sortExternalSourceApps<T extends ExternalSortableApp>(
+  apps: readonly T[],
+  nowMs = Date.now()
+): T[] {
+  if (apps.length <= 1) return [...apps];
+  return apps
+    .map((item, index) => ({
+      item,
+      index,
+      ts: getExternalAppUpdatedMs(item, nowMs)
+    }))
+    .sort((a, b) => {
+      if (a.ts !== null && b.ts !== null) {
+        if (b.ts !== a.ts) return b.ts - a.ts;
+        return a.index - b.index;
+      }
+      if (a.ts !== null) return -1;
+      if (b.ts !== null) return 1;
+      return a.index - b.index;
+    })
+    .map((entry) => entry.item);
 }

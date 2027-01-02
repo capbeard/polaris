@@ -17,7 +17,7 @@ import {
   Trash2,
   X
 } from 'lucide-react';
-import { fetchAndParseAltSource } from '@/lib/altsource';
+import { fetchAndParseAltSource, sortExternalSourceApps } from '@/lib/altsource';
 import {
   CUSTOM_SOURCE_CACHE_UPDATED_EVENT,
   evaluateCustomSourceHealth,
@@ -1045,7 +1045,11 @@ export default function CustomSourcesPanel({
 
   const activeSourceState = activeSource ? sourceStates[activeSource.id] : undefined;
   const listSourceState = listSource ? sourceStates[listSource.id] : undefined;
-  const totalListApps = listSourceState?.apps?.length ?? 0;
+  const sortedListApps = useMemo(
+    () => (listSourceState?.apps ? sortExternalSourceApps(listSourceState.apps) : []),
+    [listSourceState?.apps]
+  );
+  const totalListApps = sortedListApps.length;
 
   useEffect(() => {
     if (customSources.length === 0) {
@@ -2005,9 +2009,9 @@ export default function CustomSourcesPanel({
                 </button>
               </div>
             </div>
-          ) : listSourceState?.apps && listSourceState.apps.length > 0 ? (() => {
-            const visibleApps = listSourceState.apps.slice(0, visibleAppCount);
-            const hasMore = visibleAppCount < listSourceState.apps.length;
+          ) : sortedListApps.length > 0 ? (() => {
+            const visibleApps = sortedListApps.slice(0, visibleAppCount);
+            const hasMore = visibleAppCount < sortedListApps.length;
             return (
               <>
                 <div
@@ -2023,6 +2027,7 @@ export default function CustomSourcesPanel({
                       favorites={favorites}
                       showCategoryBadge
                       showStaleWarning={false}
+                      highlightRecentDate
                       onToggleFavorite={onToggleFavorite}
                       onCopy={onCopy}
                       onToast={onToast}

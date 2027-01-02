@@ -64,7 +64,7 @@ import {
 import { formatGitHubStars, getAvatarInitial } from '@/lib/format';
 import { isBlankIcon } from '@/lib/iconProbe';
 import { getCategoryLabel, useLocale } from '@/lib/i18n';
-import { formatRelativeTime } from '@/lib/time';
+import { formatRelativeTime, isRecentUpdateTimestamp } from '@/lib/time';
 import {
   isGitHubAvatarUrl,
   isPolarisSelfApp,
@@ -96,6 +96,8 @@ interface Props {
   showPinButton?: boolean;
   /** Amber stale warning; disabled for external software source cards. */
   showStaleWarning?: boolean;
+  /** Subtle warm amber text tint on the right-hand date when updated today / within 24h. */
+  highlightRecentDate?: boolean;
   sourceBadgeLabel?: string;
   auxBadgeLabel?: string;
   liveReleaseNotes?: string;
@@ -227,6 +229,7 @@ function AppCard({
   showPlatformBadge = false,
   showPinButton = false,
   showStaleWarning = true,
+  highlightRecentDate = false,
   sourceBadgeLabel,
   auxBadgeLabel,
   liveReleaseNotes,
@@ -578,6 +581,9 @@ function AppCard({
   );
   const timeSource = releaseDateSource || primary?.lastCheckedAt;
   const dateRight = maintenanceBadge?.label || formatShortDate(timeSource, locale);
+  const isRecentDateHighlighted = Boolean(
+    highlightRecentDate && !maintenanceBadge && isRecentUpdateTimestamp(releaseDateSource)
+  );
   const starsText = formatGitHubStars(app.stars);
   const historyRepoKey =
     app.platform === 'ios' ? extractGitHubRepoKey(resolvedRepoUrl) : null;
@@ -990,7 +996,10 @@ function AppCard({
               )
             )}
             {dateText && (
-              <span className="ml-auto shrink-0 whitespace-nowrap text-right">
+              <span
+                className="ml-auto shrink-0 whitespace-nowrap text-right"
+                style={isRecentDateHighlighted ? { color: 'var(--polaris-amber)' } : undefined}
+              >
                 {dateText}
               </span>
             )}

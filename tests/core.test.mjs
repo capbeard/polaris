@@ -4605,3 +4605,69 @@ describe('外部软件源内存主层缓存、IndexedDB 持久化与旧缓存迁
     }
   });
 });
+
+describe('外部软件源应用按最新更新时间降序排序与 24h 高亮判定', () => {
+  it('按有效发布时间降序排列，缺失/非法/未来异常日期沉底且保持原相对顺序稳定', async () => {
+    const { sortExternalSourceApps } = await import('@/lib/altsource');
+    const nowMs = Date.parse('2027-01-02T12:00:00Z');
+    const apps = [
+      { id: 'old-2022', updatedAt: '2022-05-01T00:00:00Z' },
+      { id: 'missing-1' },
+      { id: 'future-bogus', versionDate: '2099-01-01T00:00:00Z' },
+      { id: 'same-day-a', updatedAt: '2027-01-01T08:00:00Z' },
+      { id: 'invalid-date', versionDate: 'not-a-date' },
+      { id: 'today-fresh', versionDate: '2027-01-02T06:00:00Z' },
+      { id: 'same-day-b', versionDate: '2027-01-01T08:00:00Z' },
+      { id: 'missing-2', versionDate: '   ' },
+      { id: 'fallback-channel', versionDate: 'invalid', channels: [{ releasedAt: '2026-12-20T00:00:00Z' }] }
+    ];
+
+    const sorted = sortExternalSourceApps(apps, nowMs);
+    assert.deepEqual(
+      sorted.map((a) => a.id),
+      [
+        'today-fresh',
+        'same-day-a',
+        'same-day-b',
+        'fallback-channel',
+        'old-2022',
+        'missing-1',
+        'future-bogus',
+        'invalid-date',
+        'missing-2'
+      ]
+    );
+    // 原数组不被原地篡改
+    assert.equal(apps[0].id, 'old-2022');
+  });
+
+  it('仅在当日或最近 24 小时内返回高亮，未来异常/陈旧/非法日期不高亮', async () => {
+    const { isRecentUpdateTimestamp, parseValidReleaseTimestamp } = await import('@/lib/time');
+    const nowLocal = new Date(2027, 0, 2, 15, 0, 0).getTime();
+
+    // 2 小时前 -> 高亮
+    const twoHoursAgo = new Date(nowLocal - 2 * 60 * 60 * 1000).toISOString();
+    assert.equal(isRecentUpdateTimestamp(twoHoursAgo, nowLocal), true);
+
+    // 23 小时前（跨自然日但在 24h 内）-> 高亮
+    const twentyThreeHoursAgo = new Date(nowLocal - 23 * 60 * 60 * 1000).toISOString();
+    assert.equal(isRecentUpdateTimestamp(twentyThreeHoursAgo, nowLocal), true);
+
+    // 当日凌晨 00:05（同自然日）-> 高亮
+    const sameDayMidnight = new Date(2027, 0, 2, 0, 5, 0).toISOString();
+    assert.equal(isRecentUpdateTimestamp(sameDayMidnight, nowLocal), true);
+
+    // 26 小时前且非当日 -> 不高亮
+    const twentySixHoursAgo = new Date(nowLocal - 26 * 60 * 60 * 1000).toISOString();
+    assert.equal(isRecentUpdateTimestamp(twentySixHoursAgo, nowLocal), false);
+
+    // 未来异常日期（+48h）-> 解析返回 null 且不高亮
+    const bogusFuture = new Date(nowLocal + 48 * 60 * 60 * 1000).toISOString();
+    assert.equal(parseValidReleaseTimestamp(bogusFuture, nowLocal), null);
+    assert.equal(isRecentUpdateTimestamp(bogusFuture, nowLocal), false);
+
+    // 缺失或非法日期 -> 不高亮
+    assert.equal(isRecentUpdateTimestamp(undefined, nowLocal), false);
+    assert.equal(isRecentUpdateTimestamp('bad-date', nowLocal), false);
+  });
+});
