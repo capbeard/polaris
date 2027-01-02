@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
+import { ExternalLink, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { fetchAndParseAltSource } from '@/lib/altsource';
 import {
   CUSTOM_SOURCE_CACHE_UPDATED_EVENT,
@@ -57,6 +57,7 @@ import type {
 } from '@/types/contract';
 import AppCard from './apps/AppCard';
 import UpdatableAppRow from './apps/UpdatableAppRow';
+import BatchGitHubImportModal from './favorites/BatchGitHubImportModal';
 
 const ReviewFavoriteModal = lazy(() =>
   import('./me/MeModals').then((m) => ({ default: m.ReviewFavoriteModal }))
@@ -143,6 +144,7 @@ export default function FavoritesPanel() {
 
   const [popId, setPopId] = useState<string | null>(null);
   const [reviewFav, setReviewFav] = useState<FavoriteRecord | null>(null);
+  const [batchImportOpen, setBatchImportOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -702,20 +704,30 @@ export default function FavoritesPanel() {
               {t('favorites.emptyDesc')}
             </p>
           </div>
-          <a
-            href="/"
-            className="inline-flex items-center justify-center px-4 py-2 rounded-full text-xs font-semibold transition-transform active:scale-95"
-            style={{
-              backgroundColor: 'var(--polaris-primary-bg)',
-              color: 'var(--polaris-primary-fg)'
-            }}
-          >
-            {t('favorites.emptyCta')}
-          </a>
+          <div className="flex items-center justify-center gap-2 flex-wrap">
+            <a
+              href="/"
+              className="inline-flex items-center justify-center px-4 py-2 rounded-full text-xs font-semibold transition-transform active:scale-95"
+              style={{
+                backgroundColor: 'var(--polaris-primary-bg)',
+                color: 'var(--polaris-primary-fg)'
+              }}
+            >
+              {t('favorites.emptyCta')}
+            </a>
+            <button
+              type="button"
+              onClick={() => setBatchImportOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium polaris-optical-btn polaris-btn-press"
+            >
+              <Plus size={13} strokeWidth={1.75} />
+              <span>{t('favorites.batchEmptyCta')}</span>
+            </button>
+          </div>
         </section>
       ) : (
         <>
-          {/* 单行克制标题栏：左侧仅保留「收藏」，右侧保留「刷新」按钮（数量由下方「有新版本 · N」表达） */}
+          {/* 单行克制标题栏：左侧仅保留「收藏」，右侧保留轻量「导入」与「刷新」按钮 */}
           <div className="flex items-center justify-between gap-2 px-0.5 pt-0.5">
             <h1
               className="text-[18px] font-bold tracking-tight leading-none shrink-0"
@@ -724,26 +736,38 @@ export default function FavoritesPanel() {
               {t('favorites.title')}
             </h1>
 
-            <button
-              type="button"
-              aria-label={t('favorites.refreshAria')}
-              aria-busy={checkingLive}
-              title={
-                checkingLive
-                  ? t('favorites.refreshTitleBusy')
-                  : liveCheckedAt
-                    ? t('favorites.refreshTitleLast', {
-                        time: formatRelativeTime(new Date(liveCheckedAt).toISOString(), locale)
-                      })
-                    : t('favorites.refreshTitleDefault')
-              }
-              disabled={checkingLive}
-              onClick={() => void runLiveCheck(true)}
-              className="shrink-0 inline-flex items-center gap-1.5 px-3 h-8 rounded-full text-xs font-medium polaris-wallet-glass-btn polaris-btn-press disabled:opacity-60"
-            >
-              <RefreshCw size={13} strokeWidth={1.75} className={checkingLive ? 'animate-spin' : ''} />
-              <span>{checkingLive ? t('favorites.refreshing') : t('favorites.refresh')}</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                aria-label={t('favorites.batchTitle')}
+                onClick={() => setBatchImportOpen(true)}
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 h-8 rounded-full text-xs font-medium polaris-wallet-glass-btn polaris-btn-press"
+              >
+                <Plus size={13} strokeWidth={1.75} />
+                <span>{t('favorites.batchTrigger')}</span>
+              </button>
+
+              <button
+                type="button"
+                aria-label={t('favorites.refreshAria')}
+                aria-busy={checkingLive}
+                title={
+                  checkingLive
+                    ? t('favorites.refreshTitleBusy')
+                    : liveCheckedAt
+                      ? t('favorites.refreshTitleLast', {
+                          time: formatRelativeTime(new Date(liveCheckedAt).toISOString(), locale)
+                        })
+                      : t('favorites.refreshTitleDefault')
+                }
+                disabled={checkingLive}
+                onClick={() => void runLiveCheck(true)}
+                className="shrink-0 inline-flex items-center gap-1.5 px-3 h-8 rounded-full text-xs font-medium polaris-wallet-glass-btn polaris-btn-press disabled:opacity-60"
+              >
+                <RefreshCw size={13} strokeWidth={1.75} className={checkingLive ? 'animate-spin' : ''} />
+                <span>{checkingLive ? t('favorites.refreshing') : t('favorites.refresh')}</span>
+              </button>
+            </div>
           </div>
 
           {/* 双密度收藏列表：顶部紧凑分组「有新版本 · N」+ 下方完整卡片「其他收藏 · N」 */}
@@ -795,6 +819,19 @@ export default function FavoritesPanel() {
             )}
           </section>
         </>
+      )}
+
+      {batchImportOpen && (
+        <BatchGitHubImportModal
+          appCatalog={appCatalog}
+          onImported={(count) => {
+            syncLocal();
+            if (count > 0) {
+              showToast(t('favorites.batchToastImported', { count }));
+            }
+          }}
+          onClose={() => setBatchImportOpen(false)}
+        />
       )}
 
       {reviewFav && (

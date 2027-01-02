@@ -4717,3 +4717,66 @@ describe('自定义安装器快速预设清单与 URL Scheme 构建', () => {
   });
 });
 
+describe('收藏页批量粘贴 GitHub 仓库解析（parseBatchGitHubRepos）', () => {
+  it('支持多行 URL、.git/子路径归一化、纯 owner/repo、大小写去重并保留原序', async () => {
+    const { parseBatchGitHubRepos } = await import('@/lib/githubSearch');
+    const raw = [
+      'https://github.com/SideStore/SideStore.git',
+      '  https://www.github.com/khcrysalis/Feather/releases/latest  ',
+      'sidestore/sidestore, LiveContainer/LiveContainer',
+      'https://github.com/LiveContainer/LiveContainer/tree/main/docs',
+      '[Polaris](https://github.com/capbeard/polaris/issues/1)',
+      'https://github.com/capbeard/polaris?tab=readme-ov-file'
+    ].join('\n');
+
+    const res = parseBatchGitHubRepos(raw);
+    assert.deepEqual(res.repos, [
+      'sidestore/sidestore',
+      'khcrysalis/feather',
+      'livecontainer/livecontainer',
+      'capbeard/polaris'
+    ]);
+    assert.equal(res.totalMatched, 4);
+    assert.equal(res.truncated, false);
+  });
+
+  it('过滤 GitHub 保留路径、非 GitHub 域名与脏文本', async () => {
+    const { parseBatchGitHubRepos } = await import('@/lib/githubSearch');
+    const raw = [
+      'https://github.com/topics/ios',
+      'https://github.com/orgs/apple/repositories',
+      'https://github.com/settings/tokens',
+      'https://github.com/features/actions',
+      'https://github.com/explore/trending',
+      'https://github.com/marketplace/actions',
+      'https://github.com/sponsors/capbeard',
+      'https://gitlab.com/foo/bar',
+      'https://t.me/polaris_ipa',
+      'example.com/not-github',
+      'just-some-random-text',
+      '-badowner/repo',
+      'validOwner/valid-repo.app'
+    ].join('\n');
+
+    const res = parseBatchGitHubRepos(raw);
+    assert.deepEqual(res.repos, ['validowner/valid-repo.app']);
+    assert.equal(res.totalMatched, 1);
+    assert.equal(res.truncated, false);
+  });
+
+  it('超过 20 个仓库时截断至前 20 个并标记 truncated', async () => {
+    const { parseBatchGitHubRepos } = await import('@/lib/githubSearch');
+    const lines = Array.from({ length: 25 }, (_, i) => `https://github.com/owner${i}/repo${i}`);
+    // 插入重复项验证先去重再截断
+    lines.splice(2, 0, 'owner0/repo0', 'OWNER1/REPO1');
+    const res = parseBatchGitHubRepos(lines.join('\n'));
+
+    assert.equal(res.repos.length, 20);
+    assert.equal(res.totalMatched, 25);
+    assert.equal(res.truncated, true);
+    assert.equal(res.repos[0], 'owner0/repo0');
+    assert.equal(res.repos[19], 'owner19/repo19');
+  });
+});
+
+

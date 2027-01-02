@@ -431,16 +431,130 @@ export async function fetchGitHubRepoRelease(
   return inspectReleaseAsset(fullName, mode === 'android' ? 'apk' : 'ipa');
 }
 
-/** Fetch single GitHub repository + latest release for Share Extension import. */
-export async function fetchGitHubRepoByFullName(
+const GITHUB_RESERVED_OWNERS = new Set([
+  'topics',
+  'orgs',
+  'settings',
+  'features',
+  'explore',
+  'marketplace',
+  'sponsors',
+  'trending',
+  'collections',
+  'events',
+  'about',
+  'pricing',
+  'enterprise',
+  'login',
+  'signup',
+  'join',
+  'search',
+  'notifications',
+  'issues',
+  'pulls',
+  'codespaces',
+  'discussions',
+  'security',
+  'apps',
+  'site',
+  'contact',
+  'customer-stories',
+  'solutions',
+  'readme',
+  'new'
+]);
+
+const GITHUB_OWNER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]{1,100}$/;
+const GITHUB_URL_EXTRACT_RE =
+  /(?:https?:\/\/)?(?:www\.)?github\.com\/([^/?#\s)\]>"']+)\/([^/?#\s)\]>"']+)/i;
+const BARE_OWNER_REPO_RE = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/([A-Za-z0-9_.-]+)$/;
+
+export interface BatchGitHubReposParseResult {
+  /** Normalized lowercase `owner/repo` list (deduped in order, capped at maxCount). */
+  repos: string[];
+  /** Total unique valid repositories matched before truncation. */
+  totalMatched: number;
+  /** True when unique matches exceeded maxCount. */
+  truncated: boolean;
+}
+
+/**
+ * Parse a freeform paste (newlines, spaces, commas, mixed GitHub URLs or bare `owner/repo`)
+ * into normalized lowercase `owner/repo` identifiers, filtering reserved paths and capping count.
+ */
+export function parseBatchGitHubRepos(
+  rawText: string,
+  maxCount = 20
+): BatchGitHubReposParseResult {
+  if (!rawText || typeof rawText !== 'string') {
+    return { repos: [], totalMatched: 0, truncated: false };
+  }
+  const limit = Math.max(1, Math.floor(maxCount));
+  const seen = new Set<string>();
+  const all: string[] = [];
+
+  const tokens = rawText.split(/[\s,;，、]+/);
+  for (const rawToken of tokens) {
+    if (!rawToken) continue;
+    let owner = '';
+    let rawRepo = '';
+
+    const urlMatch = rawToken.match(GITHUB_URL_EXTRACT_RE);
+    if (urlMatch) {
+      owner = urlMatch[1];
+      rawRepo = urlMatch[2];
+    } else {
+      // Strip common wrapping punctuation around bare owner/repo tokens
+      const cleaned = rawToken.replace(/^[<([{'"`•*·]+|[>\])}'"`.,:;!?。；！]+$/g, '');
+      if (!cleaned || cleaned.includes('://')) continue;
+      const bareMatch = cleaned.match(BARE_OWNER_REPO_RE);
+      if (!bareMatch) continue;
+      owner = bareMatch[1];
+      rawRepo = bareMatch[2];
+    }
+
+    const ownerLower = owner.toLowerCase();
+    if (!GITHUB_OWNER_RE.test(owner) || GITHUB_RESERVED_OWNERS.has(ownerLower)) continue;
+
+    const repo = rawRepo.replace(/\.git$/i, '');
+    if (!repo || repo === '.' || repo === '..' || !GITHUB_REPO_RE.test(repo)) continue;
+
+    const key = `${ownerLower}/${repo.toLowerCase()}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      all.push(key);
+    }
+  }
+
+  const truncated = all.length > limit;
+  return {
+    repos: truncated ? all.slice(0, limit) : all,
+    totalMatched: all.length,
+    truncated
+  };
+}
+
+export type FetchGitHubRepoDetailedResult =
+  | { ok: true; hit: GitHubRepoHit }
+  | { ok: false; reason: 'invalid' | 'not_found' | 'rate_limited' | 'network' };
+
+/** Fetch single GitHub repository + latest release with structured error reason. */
+export async function fetchGitHubRepoDetailed(
   fullName: string,
   mode: 'ios' | 'android'
-): Promise<GitHubRepoHit | null> {
+): Promise<FetchGitHubRepoDetailedResult> {
   const clean = fullName.trim().replace(/^\/+|\/+$/g, '');
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(clean)) return null;
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(clean)) {
+    return { ok: false, reason: 'invalid' };
+  }
   try {
     const res = await fetchWithTimeout(`https://api.github.com/repos/${clean}`, 6500);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (res.status === 404) return { ok: false, reason: 'not_found' };
+      if (res.status === 403 || res.status === 429) return { ok: false, reason: 'rate_limited' };
+      return { ok: false, reason: 'network' };
+    }
     const item = (await res.json()) as {
       id: number;
       full_name?: string;
@@ -452,35 +566,47 @@ export async function fetchGitHubRepoByFullName(
       topics?: string[];
     };
     const htmlUrl = sanitizeHttpsUrl(item.html_url);
-    if (!htmlUrl || !item.full_name) return null;
+    if (!htmlUrl || !item.full_name) return { ok: false, reason: 'not_found' };
     const ext = mode === 'android' ? 'apk' : 'ipa';
     const rel = await inspectReleaseAsset(item.full_name, ext);
     return {
-      id: item.id,
-      fullName: item.full_name,
-      name: item.name || item.full_name,
-      description:
-        typeof item.description === 'string' && item.description.trim()
-          ? item.description.trim()
-          : t('gh.noRepoDescription'),
-      htmlUrl,
-      stars: typeof item.stargazers_count === 'number' ? item.stargazers_count : 0,
-      updatedAt: typeof item.updated_at === 'string' ? item.updated_at : '',
-      topics: Array.isArray(item.topics) ? item.topics.slice(0, 4) : [],
-      assetKind: rel.matched ? ext : 'none',
-      releaseUrl: rel.releaseUrl,
-      releaseAssetUrl: rel.releaseAssetUrl,
-      assetSize: rel.assetSize,
-      releasePublishedAt: rel.publishedAt,
-      releaseNotes: rel.releaseNotes,
-      latestVersion: rel.latestVersion,
-      hasIpa: rel.hasIpa,
-      hasApk: rel.hasApk,
-      inspected: rel.inspected
+      ok: true,
+      hit: {
+        id: item.id,
+        fullName: item.full_name,
+        name: item.name || item.full_name,
+        description:
+          typeof item.description === 'string' && item.description.trim()
+            ? item.description.trim()
+            : t('gh.noRepoDescription'),
+        htmlUrl,
+        stars: typeof item.stargazers_count === 'number' ? item.stargazers_count : 0,
+        updatedAt: typeof item.updated_at === 'string' ? item.updated_at : '',
+        topics: Array.isArray(item.topics) ? item.topics.slice(0, 4) : [],
+        assetKind: rel.matched ? ext : 'none',
+        releaseUrl: rel.releaseUrl,
+        releaseAssetUrl: rel.releaseAssetUrl,
+        assetSize: rel.assetSize,
+        releasePublishedAt: rel.publishedAt,
+        releaseNotes: rel.releaseNotes,
+        latestVersion: rel.latestVersion,
+        hasIpa: rel.hasIpa,
+        hasApk: rel.hasApk,
+        inspected: rel.inspected
+      }
     };
   } catch {
-    return null;
+    return { ok: false, reason: 'network' };
   }
+}
+
+/** Fetch single GitHub repository + latest release for Share Extension import. */
+export async function fetchGitHubRepoByFullName(
+  fullName: string,
+  mode: 'ios' | 'android'
+): Promise<GitHubRepoHit | null> {
+  const res = await fetchGitHubRepoDetailed(fullName, mode);
+  return res.ok ? res.hit : null;
 }
 
 /** Convert any GitHub search hit into a first-class AppEntry compatible with AppCard & Favorites. */
