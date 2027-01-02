@@ -203,6 +203,7 @@ export const zhCN = {
   'signer.badgeInstalled': '已安装',
   'signer.setDefault': '设为默认',
   'signer.customTitle': '自定义安装器（URL Scheme）',
+  'signer.customPresetsLabel': '快速预设',
   'signer.configured': '已配置',
   'signer.notConfigured': '未配置',
   'signer.customNamePlaceholder': '名称（如 GoniX，留空默认“自定义”）',

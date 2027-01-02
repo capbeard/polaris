@@ -205,6 +205,7 @@ export const en: Record<MessageKey, string> = {
   'signer.badgeInstalled': 'Installed',
   'signer.setDefault': 'Set default',
   'signer.customTitle': 'Custom Installer (URL Scheme)',
+  'signer.customPresetsLabel': 'Quick presets',
   'signer.configured': 'Configured',
   'signer.notConfigured': 'Not set',
   'signer.customNamePlaceholder': 'Name (e.g. GoniX, defaults to "Custom")',

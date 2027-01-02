@@ -19,6 +19,7 @@ export {
 export { getRemoteDataBaseUrl, nativeFetchJson } from './http';
 export { openInLcSignWithFallback } from './lcsign';
 export {
+  CUSTOM_SIGNER_PRESETS,
   IOS_SIGNERS,
   buildSignerUrl,
   formatCustomSignerShortLabel,
@@ -29,6 +30,7 @@ export {
   validateCustomSignerTemplate
 } from './signers';
 export type {
+  CustomSignerPreset,
   CustomSignerTemplateValidation,
   IosSignerDef,
   OpenSignerOptions

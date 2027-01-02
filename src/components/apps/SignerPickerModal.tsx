@@ -3,6 +3,7 @@ import { Check, ChevronDown, ChevronUp, Wrench, X } from 'lucide-react';
 import ModalPortal from '@/components/ModalPortal';
 import { useLocale } from '@/lib/i18n';
 import {
+  CUSTOM_SIGNER_PRESETS,
   detectInstalledSigners,
   formatCustomSignerShortLabel,
   getAvailableSigners,
@@ -249,6 +250,41 @@ export default function SignerPickerModal({
                   className="px-3.5 pb-3.5 pt-2.5 border-t space-y-2.5"
                   style={{ borderColor: 'var(--polaris-border)' }}
                 >
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className="text-[10.5px] shrink-0"
+                      style={{ color: 'var(--polaris-muted)' }}
+                    >
+                      {t('signer.customPresetsLabel')}
+                    </span>
+                    {CUSTOM_SIGNER_PRESETS.map((preset) => {
+                      const isMatched = trimmedTemplate === preset.template;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          title={locale === 'en' ? preset.noteEn : preset.note}
+                          onClick={() => {
+                            setCustomNameInput(preset.name);
+                            setCustomTemplateInput(preset.template);
+                          }}
+                          className="px-2.5 py-1 rounded-full border text-[11px] font-medium whitespace-nowrap transition-colors polaris-btn-press"
+                          style={{
+                            backgroundColor: isMatched
+                              ? 'var(--polaris-gold-soft)'
+                              : 'var(--polaris-bg)',
+                            borderColor: isMatched
+                              ? 'var(--polaris-gold-border)'
+                              : 'var(--polaris-border)',
+                            color: isMatched ? 'var(--polaris-gold)' : 'var(--polaris-text)'
+                          }}
+                        >
+                          {preset.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   <div className="space-y-1.5">
                     <input
                       type="text"

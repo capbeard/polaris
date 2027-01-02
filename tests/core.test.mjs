@@ -4671,3 +4671,49 @@ describe('外部软件源应用按最新更新时间降序排序与 24h 高亮�
     assert.equal(isRecentUpdateTimestamp('bad-date', nowLocal), false);
   });
 });
+
+describe('自定义安装器快速预设清单与 URL Scheme 构建', () => {
+  it('首批预设 KSign / zContainer / BariStore 全部通过校验且按协议生成正确链接', async () => {
+    const {
+      CUSTOM_SIGNER_PRESETS,
+      IOS_SIGNERS,
+      buildSignerUrl,
+      sanitizeCustomSigner,
+      validateCustomSignerTemplate
+    } = await import('@/lib/native/signers');
+
+    // 主列表维持 6 款核心内置签名器不变
+    assert.equal(IOS_SIGNERS.length, 6);
+    assert.deepEqual(
+      CUSTOM_SIGNER_PRESETS.map((p) => p.id),
+      ['ksign', 'zcontainer', 'baristore']
+    );
+
+    const sampleIpa = 'https://example.org/releases/Demo App.ipa?v=1&t=2';
+    const encodedIpa = encodeURIComponent(sampleIpa);
+
+    for (const preset of CUSTOM_SIGNER_PRESETS) {
+      const check = validateCustomSignerTemplate(preset.template);
+      assert.equal(check.valid, true, `preset ${preset.id} should pass validation`);
+      assert.ok(sanitizeCustomSigner({ name: preset.name, template: preset.template }));
+    }
+
+    const byId = Object.fromEntries(CUSTOM_SIGNER_PRESETS.map((p) => [p.id, p]));
+    // KSign: 必须明文 {rawUrl}
+    assert.equal(
+      buildSignerUrl('custom', sampleIpa, 'Demo.ipa', byId.ksign),
+      `ksign://install/${sampleIpa}`
+    );
+    // zContainer: 必须编码 {url}
+    assert.equal(
+      buildSignerUrl('custom', sampleIpa, 'Demo.ipa', byId.zcontainer),
+      `zcontainer://install?url=${encodedIpa}`
+    );
+    // BariStore: 必须编码 {url} 且前缀无空格
+    assert.equal(
+      buildSignerUrl('custom', sampleIpa, 'Demo.ipa', byId.baristore),
+      `ashell://baristore%20open%20ipa%20${encodedIpa}`
+    );
+  });
+});
+

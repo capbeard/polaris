@@ -17,6 +17,44 @@ export interface CustomSignerTemplateValidation {
   reason?: string;
 }
 
+export interface CustomSignerPreset {
+  id: string;
+  name: string;
+  template: string;
+  note: string;
+  noteEn: string;
+}
+
+/**
+ * 经公开源码/官方文档核验的自定义安装器快速预设清单（按需一键填入，不膨胀主列表）。
+ * - KSign (Nyasami/Ksign): ksign://install/<raw https:// URL>（URL+scheme.swift 校验明文 https://）
+ * - zContainer (getzeusapp/LiveContainer zcontainer): zcontainer://install?url=<encoded>
+ * - BariStore (barismd/BariStore): ashell://baristore%20open%20ipa%20<encoded>
+ */
+export const CUSTOM_SIGNER_PRESETS: readonly CustomSignerPreset[] = [
+  {
+    id: 'ksign',
+    name: 'KSign',
+    template: 'ksign://install/{rawUrl}',
+    note: '开源证书签名器（Feather 分支）',
+    noteEn: 'Open-source certificate signer (Feather fork)'
+  },
+  {
+    id: 'zcontainer',
+    name: 'zContainer',
+    template: 'zcontainer://install?url={url}',
+    note: 'LiveContainer 分支容器',
+    noteEn: 'LiveContainer fork container'
+  },
+  {
+    id: 'baristore',
+    name: 'BariStore',
+    template: 'ashell://baristore%20open%20ipa%20{url}',
+    note: '基于 a-Shell 的轻量安装器',
+    noteEn: 'Lightweight installer via a-Shell'
+  }
+] as const;
+
 const CUSTOM_SCHEME_PREFIX_RE = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//;
 const BLOCKED_CUSTOM_SIGNER_SCHEMES = new Set([
   'http',
