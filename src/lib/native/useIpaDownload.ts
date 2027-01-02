@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { triggerHaptic } from './haptics';
 import { canDownloadIpaNatively, cancelIpaDownload, downloadIpaNative } from './polarisNative';
 
 export interface IpaDownloadErrorInfo {
@@ -62,6 +63,7 @@ export function useIpaDownload(
               if (outcome === 'cancelled' || cancelledRef.current) {
                 return;
               }
+              triggerHaptic('success');
               onCompleteRef.current?.();
               return;
             } catch {
@@ -69,6 +71,7 @@ export function useIpaDownload(
               if (i < candidates.length - 1) {
                 continue;
               }
+              triggerHaptic('error');
               onErrorRef.current?.({
                 usedMirror: candidates.length > 1,
                 triedCount

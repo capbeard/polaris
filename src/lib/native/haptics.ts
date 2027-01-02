@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { isNativeApp } from './platform';
 
-export type HapticKind = 'light' | 'medium' | 'selection' | 'success';
+export type HapticKind = 'light' | 'medium' | 'selection' | 'success' | 'error';
 
 /**
  * 原生轻触觉反馈封装（仅 Capacitor iOS/Android 生效，Web/PWA 静默忽略）。
@@ -17,6 +17,10 @@ export function triggerHaptic(kind: HapticKind): void {
     }
     if (kind === 'success') {
       void Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+      return;
+    }
+    if (kind === 'error') {
+      void Haptics.notification({ type: NotificationType.Error }).catch(() => {});
       return;
     }
     void Haptics.impact({

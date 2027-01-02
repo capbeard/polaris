@@ -1,5 +1,5 @@
 import { AppLauncher } from '@capacitor/app-launcher';
-import type { CustomSignerConfig, IosSignerId, ResolvedLocale } from '@/types/contract';
+import type { CustomSignerConfig, InstallHint, IosSignerId, ResolvedLocale } from '@/types/contract';
 import { t } from '../i18n';
 import { getNativeCapabilities, isNativeApp } from './platform';
 
@@ -282,6 +282,20 @@ export function getSignerById(
   }
   const hit = IOS_SIGNERS.find((s) => s.id === id) || IOS_SIGNERS[0];
   return localizeBuiltinSigner(hit, locale);
+}
+
+/**
+ * 巨魔专属条目（.tipa 或 AltSource 巨魔私有权限）主按钮自动路由至 TrollStore，
+ * 避免按用户默认签名器（如 LCSign / SideStore）误投喂导致无法安装。
+ */
+export function resolvePrimarySignerId(
+  preferredSignerId: IosSignerId,
+  installHints?: readonly InstallHint[] | null
+): IosSignerId {
+  if (Array.isArray(installHints) && installHints.includes('trollstore')) {
+    return 'trollstore';
+  }
+  return preferredSignerId;
 }
 
 export function buildSignerUrl(

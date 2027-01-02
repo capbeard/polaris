@@ -26,6 +26,7 @@ export {
   getAvailableSigners,
   getSignerById,
   openInSignerWithFallback,
+  resolvePrimarySignerId,
   sanitizeCustomSigner,
   validateCustomSignerTemplate
 } from './signers';

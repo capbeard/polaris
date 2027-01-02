@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import PolarisSheet from '@/components/PolarisSheet';
 import { useLocale } from '@/lib/i18n';
-import { getNativeCapabilities, isNativeApp, triggerHaptic } from '@/lib/native';
+import { getNativeCapabilities, isNativeApp, shareContent, triggerHaptic } from '@/lib/native';
 import {
   PERSONAL_ALTSOURCE_FILENAME,
   PERSONAL_ALTSOURCE_UPDATED_EVENT,
@@ -25,6 +25,7 @@ import {
   publishPersonalAltSource,
   unbindPersonalAltSource,
   updatePersonalAltSourceState,
+  type AltSourceImportTarget,
   type PersonalAltSourceState
 } from '@/lib/personalAltSource';
 import { STORAGE_CHANGE_EVENT } from '@/lib/storage';
@@ -112,9 +113,32 @@ export default function PersonalAltSourceSheet({
     [sourceState.sourceName]
   );
 
-  const handleDownloadJson = () => {
+  const handleDownloadJson = async () => {
     if (!canExport) return;
     persistNameIfChanged(sourceName);
+    if (isNativeApp()) {
+      try {
+        const res = await shareContent({
+          title: sourceName.trim() || built.document.name || 'Polaris AltSource',
+          fileName: PERSONAL_ALTSOURCE_FILENAME,
+          fileContent: built.json
+        });
+        if (res.outcome === 'shared') {
+          triggerHaptic('success');
+          onToast(t('personalSource.toastShared'));
+        } else if (res.outcome === 'copied') {
+          triggerHaptic('light');
+          onToast(t('personalSource.toastCopiedFallback'));
+        } else if (res.outcome !== 'dismissed') {
+          triggerHaptic('error');
+          onToast(t('personalSource.toastDownloadFailed'));
+        }
+      } catch {
+        triggerHaptic('error');
+        onToast(t('personalSource.toastDownloadFailed'));
+      }
+      return;
+    }
     try {
       const blob = new Blob([built.json], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -128,6 +152,7 @@ export default function PersonalAltSourceSheet({
       triggerHaptic('medium');
       onToast(t('personalSource.toastDownloaded'));
     } catch {
+      triggerHaptic('error');
       onToast(t('personalSource.toastDownloadFailed'));
     }
   };
@@ -179,6 +204,7 @@ export default function PersonalAltSourceSheet({
       } else if (!res.ok) {
         setSourceState(res.state);
         setInlineError(res.message);
+        triggerHaptic('error');
         if (res.reason === 'no_token' || res.reason === 'auth' || res.reason === 'permission') {
           setNeedsSettingsGuide(true);
         }
@@ -194,10 +220,11 @@ export default function PersonalAltSourceSheet({
     setSourceState(updatePersonalAltSourceState({ autoSync: next }));
   };
 
-  const handleOpenInStore = async (target: 'sidestore' | 'altstore') => {
+  const handleOpenInStore = async (target: AltSourceImportTarget) => {
     if (!sourceState.rawUrl) return;
     const schemeUrl = buildSourceSchemeUrl(target, sourceState.rawUrl);
-    const storeName = target === 'sidestore' ? 'SideStore' : 'AltStore';
+    const storeName =
+      target === 'sidestore' ? 'SideStore' : target === 'altstore' ? 'AltStore' : 'Feather';
     triggerHaptic('medium');
 
     const caps = getNativeCapabilities();
@@ -297,7 +324,7 @@ export default function PersonalAltSourceSheet({
           <button
             type="button"
             disabled={!canExport}
-            onClick={handleDownloadJson}
+            onClick={() => void handleDownloadJson()}
             className="h-9 px-3 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 polaris-optical-btn polaris-btn-press disabled:opacity-45"
           >
             <Download size={13} strokeWidth={1.85} />
@@ -435,23 +462,37 @@ export default function PersonalAltSourceSheet({
               </button>
             </div>
 
-            {/* 一键导入 SideStore / AltStore */}
-            <div className="grid grid-cols-2 gap-2">
+            {/* 一键导入 SideStore / AltStore / Feather（375px 窄屏 3 列单行不折行） */}
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
+                aria-label={t('personalSource.openSideStore')}
+                title={t('personalSource.openSideStore')}
                 onClick={() => void handleOpenInStore('sidestore')}
-                className="h-8.5 px-2.5 rounded-xl text-[11px] font-medium inline-flex items-center justify-center gap-1 polaris-optical-btn polaris-btn-press"
+                className="h-8.5 px-2 rounded-xl text-[11px] font-medium whitespace-nowrap inline-flex items-center justify-center gap-1 polaris-optical-btn polaris-btn-press"
               >
-                <ExternalLink size={11} />
-                <span className="truncate">{t('personalSource.openSideStore')}</span>
+                <ExternalLink size={11} className="shrink-0" />
+                <span className="truncate">SideStore</span>
               </button>
               <button
                 type="button"
+                aria-label={t('personalSource.openAltStore')}
+                title={t('personalSource.openAltStore')}
                 onClick={() => void handleOpenInStore('altstore')}
-                className="h-8.5 px-2.5 rounded-xl text-[11px] font-medium inline-flex items-center justify-center gap-1 polaris-optical-btn polaris-btn-press"
+                className="h-8.5 px-2 rounded-xl text-[11px] font-medium whitespace-nowrap inline-flex items-center justify-center gap-1 polaris-optical-btn polaris-btn-press"
               >
-                <ExternalLink size={11} />
-                <span className="truncate">{t('personalSource.openAltStore')}</span>
+                <ExternalLink size={11} className="shrink-0" />
+                <span className="truncate">AltStore</span>
+              </button>
+              <button
+                type="button"
+                aria-label={t('personalSource.openFeather')}
+                title={t('personalSource.openFeather')}
+                onClick={() => void handleOpenInStore('feather')}
+                className="h-8.5 px-2 rounded-xl text-[11px] font-medium whitespace-nowrap inline-flex items-center justify-center gap-1 polaris-optical-btn polaris-btn-press"
+              >
+                <ExternalLink size={11} className="shrink-0" />
+                <span className="truncate">Feather</span>
               </button>
             </div>
 

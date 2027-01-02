@@ -40,6 +40,7 @@ import {
   openInSignerWithFallback,
   openTelegramUrl,
   recordSignerLaunchAndScheduleResignReminder,
+  resolvePrimarySignerId,
   shareContent,
   triggerHaptic
 } from '@/lib/native';
@@ -122,6 +123,21 @@ export default function UpdatableAppRow({
     null
   );
   const splitBtnRef = useRef<HTMLDivElement | null>(null);
+  const [exiting, setExiting] = useState(false);
+  const exitTimerRef = useRef<number | null>(null);
+  const [copiedFeedback, setCopiedFeedback] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+  const copyMenuCloseTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (copyMenuCloseTimerRef.current !== null) {
+        window.clearTimeout(copyMenuCloseTimerRef.current);
+      }
+    };
+  }, []);
 
   const isPolarisSelf = isPolarisSelfApp(app);
   const [isLightTheme, setIsLightTheme] = useState<boolean>(
@@ -340,7 +356,12 @@ export default function UpdatableAppRow({
   const copyTargetUrl = mirroredAction?.url || fallbackPageUrl;
 
   const availableSigners = getAvailableSigners(prefs.customSigner, locale);
-  const activeSigner = getSignerById(getLastUsedSigner(prefs), prefs.customSigner, locale);
+  const isTrollStoreAutoRouted = isIosIpa && installHints.includes('trollstore');
+  const activeSigner = getSignerById(
+    resolvePrimarySignerId(getLastUsedSigner(prefs), installHints),
+    prefs.customSigner,
+    locale
+  );
   const ipaFileName =
     isIosIpa && mirroredAction
       ? extractFileNameFromUrl(mirroredAction.originalUrl, app.name, '.ipa')
@@ -387,11 +408,18 @@ export default function UpdatableAppRow({
   const downloadProgressLabel =
     ipaDl.percent === null ? null : ipaDl.percent >= 0 ? `${ipaDl.percent}%` : '...';
 
-  const launchSigner = (signerId: IosSignerId, customIpaUrl?: string, customFileName?: string) => {
+  const launchSigner = (
+    signerId: IosSignerId,
+    customIpaUrl?: string,
+    customFileName?: string,
+    options?: { skipRemember?: boolean }
+  ) => {
     const targetUrl = customIpaUrl || mirroredAction?.url;
     if (!targetUrl || (!customIpaUrl && !isIosIpa)) return;
     const targetName = customFileName || ipaFileName;
-    setLastUsedSigner(signerId);
+    if (!options?.skipRemember) {
+      setLastUsedSigner(signerId);
+    }
     triggerHaptic('medium');
     void openInSignerWithFallback({
       signerId,
@@ -495,9 +523,51 @@ export default function UpdatableAppRow({
     </div>
   );
 
+  const triggerDismiss = (action: 'markUpdated' | 'skip') => {
+    if (exiting || !rawVersion) return;
+
+    const commit = () => {
+      if (action === 'markUpdated') {
+        if (!markFavoriteInstalled(favRecord.canonicalId, rawVersion)) {
+          setExiting(false);
+          onToast?.(t('common.storageWriteFailed'));
+          return;
+        }
+        onToast?.(t('card.markedLatestToast', { version: versionText }));
+      } else {
+        if (!skipFavoriteVersion(favRecord.canonicalId, rawVersion)) {
+          setExiting(false);
+          onToast?.(t('common.storageWriteFailed'));
+          return;
+        }
+        onToast?.(t('card.skippedToast', { version: versionText }));
+      }
+    };
+
+    triggerHaptic(action === 'markUpdated' ? 'medium' : 'light');
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (reducedMotion) {
+      commit();
+      return;
+    }
+
+    setExiting(true);
+    setMenuOpen(false);
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = null;
+      commit();
+    }, 200);
+  };
+
   return (
     <>
-      <div className="polaris-updatable-item">
+      <div className="polaris-updatable-item" data-exiting={exiting ? 'true' : undefined}>
+        <div className="polaris-collapse-inner">
         {/* 紧凑默认行（约 66px）：图标 + 应用名（置顶黄钉）+ 旧版 → 新版 · 相对时间 + [更新 | ▾] */}
         <div
           aria-expanded={expanded}
@@ -603,11 +673,13 @@ export default function UpdatableAppRow({
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    launchSigner(activeSigner.id);
+                    launchSigner(activeSigner.id, undefined, undefined, {
+                      skipRemember: isTrollStoreAutoRouted
+                    });
                   }}
                   className="inline-flex items-center pl-3 pr-2 text-xs font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
                 >
-                  <span>{t('card.update')}</span>
+                  <span>{isTrollStoreAutoRouted ? 'TrollStore' : t('card.update')}</span>
                 </a>
               ) : (
                 <a
@@ -666,16 +738,12 @@ export default function UpdatableAppRow({
                     <div className="shrink-0 flex items-center gap-1.5">
                       <button
                         type="button"
+                        disabled={exiting}
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (!markFavoriteInstalled(favRecord.canonicalId, rawVersion)) {
-                            onToast?.(t('common.storageWriteFailed'));
-                            return;
-                          }
-                          triggerHaptic('medium');
-                          onToast?.(t('card.markedLatestToast', { version: versionText }));
+                          triggerDismiss('markUpdated');
                         }}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap polaris-btn-press"
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap polaris-btn-press disabled:opacity-50"
                         style={{
                           backgroundColor: 'var(--polaris-gold-soft)',
                           borderColor: 'var(--polaris-gold-border)',
@@ -687,16 +755,12 @@ export default function UpdatableAppRow({
                       </button>
                       <button
                         type="button"
+                        disabled={exiting}
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (!skipFavoriteVersion(favRecord.canonicalId, rawVersion)) {
-                            onToast?.(t('common.storageWriteFailed'));
-                            return;
-                          }
-                          triggerHaptic('light');
-                          onToast?.(t('card.skippedToast', { version: versionText }));
+                          triggerDismiss('skip');
                         }}
-                        className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press"
+                        className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press disabled:opacity-50"
                         style={{
                           backgroundColor: 'var(--polaris-action-bg)',
                           color: 'var(--polaris-muted)'
@@ -993,6 +1057,7 @@ export default function UpdatableAppRow({
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {menuOpen && menuPos && (
@@ -1181,7 +1246,6 @@ export default function UpdatableAppRow({
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    setMenuOpen(false);
                     onCopy(
                       copyTargetUrl,
                       mirroredAction?.mirrored
@@ -1190,12 +1254,45 @@ export default function UpdatableAppRow({
                           ? t('card.copiedUpdateDirect')
                           : t('card.copiedReleasePage')
                     );
+                    setCopiedFeedback(true);
+                    if (copyTimerRef.current !== null) {
+                      window.clearTimeout(copyTimerRef.current);
+                    }
+                    copyTimerRef.current = window.setTimeout(() => {
+                      setCopiedFeedback(false);
+                      copyTimerRef.current = null;
+                    }, 1500);
+                    if (copyMenuCloseTimerRef.current !== null) {
+                      window.clearTimeout(copyMenuCloseTimerRef.current);
+                    }
+                    copyMenuCloseTimerRef.current = window.setTimeout(() => {
+                      setMenuOpen(false);
+                      copyMenuCloseTimerRef.current = null;
+                    }, 360);
                   }}
-                  className="w-full px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-left font-medium transition-opacity hover:opacity-85"
-                  style={{ color: 'var(--polaris-text)' }}
+                  className="w-full px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-left font-medium transition-colors duration-200 hover:opacity-85"
+                  style={
+                    copiedFeedback
+                      ? {
+                          backgroundColor: 'var(--polaris-copied-bg)',
+                          color: 'var(--polaris-health-ok)'
+                        }
+                      : { color: 'var(--polaris-text)' }
+                  }
                 >
-                  <Copy size={13} strokeWidth={1.75} className="shrink-0" style={{ color: 'var(--polaris-muted)' }} />
-                  <span className="truncate">{t('card.copyLink')}</span>
+                  {copiedFeedback ? (
+                    <Check size={13} strokeWidth={2} className="shrink-0" />
+                  ) : (
+                    <Copy
+                      size={13}
+                      strokeWidth={1.75}
+                      className="shrink-0"
+                      style={{ color: 'var(--polaris-muted)' }}
+                    />
+                  )}
+                  <span className="truncate">
+                    {copiedFeedback ? t('card.copied') : t('card.copyLink')}
+                  </span>
                 </button>
               )}
             </div>

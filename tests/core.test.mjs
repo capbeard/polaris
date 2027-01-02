@@ -269,6 +269,7 @@ const {
   formatCustomSignerShortLabel,
   getAvailableSigners,
   getSignerById,
+  resolvePrimarySignerId,
   sanitizeCustomSigner,
   validateCustomSignerTemplate
 } = await import('@/lib/native/signers');
@@ -5596,6 +5597,10 @@ describe('Personal AltSource JSON & Secret Gist isolation', () => {
       buildSourceSchemeUrl('altstore', 'https://gist.githubusercontent.com/u/id/raw/polaris-favorites-source.json'),
       'altstore://source?url=https%3A%2F%2Fgist.githubusercontent.com%2Fu%2Fid%2Fraw%2Fpolaris-favorites-source.json'
     );
+    assert.equal(
+      buildSourceSchemeUrl('feather', 'https://gist.githubusercontent.com/u/id/raw/polaris-favorites-source.json'),
+      'feather://source/https://gist.githubusercontent.com/u/id/raw/polaris-favorites-source.json'
+    );
 
     // Fallback bundleId helper for non-GitHub apps
     const customBundle = resolveAltSourceBundleId({
@@ -5919,6 +5924,53 @@ describe('转签前避坑信息自动推导（minOSVersion / entitlements / .tip
       deriveInstallHints({ downloadUrl: 'https://example.com/app.ipa' }),
       undefined
     );
+  });
+
+  it('trollstore 提示条目主按钮自动路由至 trollstore，普通 .ipa 与仅 jit 保持用户默认签名器', () => {
+    // Plain .ipa or undefined hints keep user preference
+    assert.equal(resolvePrimarySignerId('lcsign', undefined), 'lcsign');
+    assert.equal(resolvePrimarySignerId('sidestore', []), 'sidestore');
+    assert.equal(resolvePrimarySignerId('feather', ['jit']), 'feather');
+
+    // Direct trollstore hint or combined hints auto-route to trollstore
+    assert.equal(resolvePrimarySignerId('lcsign', ['trollstore']), 'trollstore');
+    assert.equal(resolvePrimarySignerId('sidestore', ['trollstore', 'jit']), 'trollstore');
+    assert.equal(resolvePrimarySignerId('custom', ['trollstore']), 'trollstore');
+
+    // End-to-end with .tipa and private entitlement derivation
+    const tipaHints = getAppInstallHints({
+      channels: [
+        {
+          kind: 'official',
+          action: 'ipa',
+          label: 'GitHub',
+          url: 'https://github.com/foo/bar/releases/download/v1.0/Bar.tipa',
+          lastCheckedAt: '2026-01-01T00:00:00Z',
+          status: 'ok'
+        }
+      ]
+    });
+    assert.equal(resolvePrimarySignerId('lcsign', tipaHints), 'trollstore');
+
+    const entitlementHints = deriveInstallHints({
+      downloadUrl: 'https://example.com/app.ipa',
+      entitlements: ['com.apple.private.skip-library-validation']
+    });
+    assert.equal(resolvePrimarySignerId('altstore', entitlementHints), 'trollstore');
+
+    const plainIpaHints = getAppInstallHints({
+      channels: [
+        {
+          kind: 'official',
+          action: 'ipa',
+          label: 'GitHub',
+          url: 'https://github.com/foo/bar/releases/download/v1.0/Bar.ipa',
+          lastCheckedAt: '2026-01-01T00:00:00Z',
+          status: 'ok'
+        }
+      ]
+    });
+    assert.equal(resolvePrimarySignerId('sidestore', plainIpaHints), 'sidestore');
   });
 });
 

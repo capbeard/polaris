@@ -38,6 +38,7 @@ import {
   openInSignerWithFallback,
   openTelegramUrl,
   recordSignerLaunchAndScheduleResignReminder,
+  resolvePrimarySignerId,
   triggerHaptic
 } from '@/lib/native';
 import { useIpaDownload } from '@/lib/native/useIpaDownload';
@@ -511,7 +512,12 @@ function AppCard({
 
   const primaryButtonLabel = isDirectPackage ? t('card.download') : t('card.open');
 
-  const activeSigner = getSignerById(getLastUsedSigner(prefs), prefs.customSigner, locale);
+  const isTrollStoreAutoRouted = isIosIpa && installHints.includes('trollstore');
+  const activeSigner = getSignerById(
+    resolvePrimarySignerId(getLastUsedSigner(prefs), installHints),
+    prefs.customSigner,
+    locale
+  );
   const ipaFileName = isIosIpa && mirroredAction
     ? extractFileNameFromUrl(mirroredAction.originalUrl, app.name, '.ipa')
     : '';
@@ -528,11 +534,18 @@ function AppCard({
     pressStartRef.current = null;
   };
 
-  const launchSigner = (signerId: IosSignerId, customIpaUrl?: string, customFileName?: string) => {
+  const launchSigner = (
+    signerId: IosSignerId,
+    customIpaUrl?: string,
+    customFileName?: string,
+    options?: { skipRemember?: boolean }
+  ) => {
     const targetUrl = customIpaUrl || mirroredAction?.url;
     if (!targetUrl || (!customIpaUrl && !isIosIpa)) return;
     const targetName = customFileName || ipaFileName;
-    setLastUsedSigner(signerId);
+    if (!options?.skipRemember) {
+      setLastUsedSigner(signerId);
+    }
     triggerHaptic('medium');
     void openInSignerWithFallback({
       signerId,
@@ -1170,13 +1183,21 @@ function AppCard({
                           longPressTriggeredRef.current = false;
                           return;
                         }
-                        launchSigner(activeSigner.id);
+                        launchSigner(activeSigner.id, undefined, undefined, {
+                          skipRemember: isTrollStoreAutoRouted
+                        });
                       }}
                       className={`inline-flex items-center py-1 text-[11px] font-semibold whitespace-nowrap touch-manipulation transition-opacity hover:opacity-90 ${
                         nested || locale === 'en' ? 'pl-2 pr-1.5' : 'pl-2 pr-1.5 sm:pl-2.5'
                       }`}
                     >
-                      <span>{hasUpdate ? t('card.update') : activeSigner.shortLabel}</span>
+                      <span>
+                        {isTrollStoreAutoRouted
+                          ? 'TrollStore'
+                          : hasUpdate
+                            ? t('card.update')
+                            : activeSigner.shortLabel}
+                      </span>
                     </a>
                     <button
                       type="button"

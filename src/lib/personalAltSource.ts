@@ -1030,7 +1030,13 @@ export async function maybeAutoSyncPersonalAltSource(
   }
 }
 
-export function buildSourceSchemeUrl(target: 'sidestore' | 'altstore', sourceUrl: string): string {
+export type AltSourceImportTarget = 'sidestore' | 'altstore' | 'feather';
+
+export function buildSourceSchemeUrl(target: AltSourceImportTarget, sourceUrl: string): string {
+  if (target === 'feather') {
+    // FeatherApp.swift -> validatedScheme(after: "/source/") expects raw unencoded https:// URL
+    return `feather://source/${sourceUrl}`;
+  }
   const encoded = encodeURIComponent(sourceUrl);
   return target === 'sidestore'
     ? `sidestore://source?url=${encoded}`
