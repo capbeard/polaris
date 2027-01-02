@@ -1675,8 +1675,8 @@ export default function SettingsPanel() {
             const wasCustom = prefs.defaultSigner === 'custom';
             const next = savePrefs({ customSigner: config });
             setPrefs(next);
-            triggerHaptic('selection');
             if (config) {
+              triggerHaptic('selection');
               showToast(
                 t('settings.customSignerSaved', {
                   name: next.customSigner?.name || t('signer.customDefaultName')

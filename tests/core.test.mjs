@@ -99,6 +99,7 @@ const {
   compareVersions,
   ensureAutoMirrorSpeedtest,
   formatVersionBadge,
+  formatVersionUpgradeText,
   getCachedMirrorBenchmark,
   isMirrorRuntimeFallbackDirect,
   isPrereleaseVersion,
@@ -2269,6 +2270,15 @@ describe('17. 同步令牌自动复用与自定义 URL Scheme 安装器安全校
     assert.equal(getPrefs().customSigner, undefined);
     assert.equal(getPrefs().defaultSigner, 'lcsign');
     assert.equal(getLastUsedSigner(), 'lcsign');
+    assert.equal(getAvailableSigners(getPrefs().customSigner).length, IOS_SIGNERS.length);
+  });
+
+  it('formatVersionUpgradeText 紧凑呈现元数据行版本升级变化并正确处理边界值', () => {
+    assert.equal(formatVersionUpgradeText('0.4.22', '0.4.27'), 'v0.4.22 → v0.4.27');
+    assert.equal(formatVersionUpgradeText('ipa-v0.8.1', 'ipa-v0.8.2'), 'v0.8.1 → v0.8.2');
+    assert.equal(formatVersionUpgradeText('v1.2.0', '1.2.0'), 'v1.2.0');
+    assert.equal(formatVersionUpgradeText(undefined, '1.2.0'), 'v1.2.0');
+    assert.equal(formatVersionUpgradeText('1.2.0', undefined), '');
   });
 
   it('customSigner 在备份导入、sanitizeSyncPayload 与 mergeSyncPayloads 中强制安全校验与脏数据清洗', () => {

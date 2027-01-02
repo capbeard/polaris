@@ -434,23 +434,6 @@ html[data-theme="light"] .polaris-dock-fade {
   transform: scale(0.988);
 }
 
-.polaris-card-updatable {
-  position: relative;
-  overflow: hidden;
-  border-color: var(--polaris-gold-border);
-}
-
-.polaris-card-updatable::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 12px;
-  bottom: 12px;
-  width: 3px;
-  border-radius: 0 9999px 9999px 0;
-  background-color: var(--polaris-gold);
-}
-
 .polaris-collapse {
   display: grid;
   grid-template-rows: 0fr;

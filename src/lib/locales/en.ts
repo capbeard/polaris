@@ -214,6 +214,8 @@ export const en: Record<MessageKey, string> = {
   'signer.customPlaceholdersHint': 'Placeholders: {url} (encoded), {rawUrl} (raw), {name} (filename)',
   'signer.customValid': 'Valid ({scheme}) · Card button: "{label}"',
   'signer.customDefaultName': 'Custom',
+  'signer.removeCustomAria': 'Remove custom installer {name}',
+  'signer.removeCustomTitle': 'Remove custom installer',
   'signer.note.lcsign': 'Certificate signer (recommended)',
   'signer.note.feather': 'Open-source certificate signer',
   'signer.note.sidestore': 'Wireless signing with free Apple ID',

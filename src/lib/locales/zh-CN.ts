@@ -212,6 +212,8 @@ export const zhCN = {
   'signer.customPlaceholdersHint': '支持占位符：{url}（编码直链）、{rawUrl}（原始直链）、{name}（文件名）',
   'signer.customValid': '校验通过（{scheme}）· 卡片按钮显示「{label}」',
   'signer.customDefaultName': '自定义',
+  'signer.removeCustomAria': '移除自定义安装器 {name}',
+  'signer.removeCustomTitle': '移除自定义安装器',
   'signer.note.lcsign': '证书自签工具（默认推荐）',
   'signer.note.feather': '开源证书签名器',
   'signer.note.sidestore': '免费 Apple ID 无线自签',

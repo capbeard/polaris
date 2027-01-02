@@ -44,6 +44,7 @@ import {
   buildMirrorDownloadCandidates,
   compareVersions,
   formatVersionBadge,
+  formatVersionUpgradeText,
   isPrereleaseVersion,
   isVersionUpdatePending
 } from '@/lib/mirror';
@@ -568,9 +569,9 @@ function AppCard({
   const trackedVerText = formatVersionBadge(trackedVer);
 
   const versionText = formatVersionBadge(rawVersion);
-  const showUpdateBanner = Boolean(
-    showDownloadedBanner && favRecord && hasUpdate && trackedVerText && versionText
-  );
+  const versionUpgradeText =
+    favRecord && hasUpdate ? formatVersionUpgradeText(trackedVer, rawVersion) : '';
+  const hasVersionUpgrade = Boolean(versionUpgradeText && versionUpgradeText.includes('→'));
   const sizeText = formatCompactSize(primary?.sizeBytes);
 
   const releaseDateSource = app.versionDate || app.updatedAt || primary?.releasedAt;
@@ -714,7 +715,7 @@ function AppCard({
       }}
       className={`border cursor-pointer space-y-2.5 ${
         nested ? 'rounded-xl px-2.5 py-3' : 'polaris-card polaris-card-press p-4'
-      } ${showDownloadedBanner && hasUpdate ? 'polaris-card-updatable' : ''}`}
+      }`}
       style={
         nested
           ? { backgroundColor: 'var(--polaris-surface)', borderColor: 'var(--polaris-border)' }
@@ -872,75 +873,6 @@ function AppCard({
         </div>
       </div>
 
-      {/* 收藏页异常高亮条：仅「有新版本且未暂停追踪」时在主卡显示，常态收进展开区 */}
-      {showUpdateBanner && favRecord && (
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border text-[11px] polaris-num"
-          style={{
-            backgroundColor: 'var(--polaris-gold-soft)',
-            borderColor: 'var(--polaris-gold-border)',
-            color: 'var(--polaris-gold)'
-          }}
-        >
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setExpanded(true);
-              setHasOpened(true);
-            }}
-            className="min-w-0 truncate text-left underline decoration-dotted underline-offset-2 font-medium"
-            title={t('card.clickReleaseNotes')}
-          >
-            {t('card.newVersionBanner', { from: trackedVerText, to: versionText })}
-          </button>
-          {rawVersion && (
-            <div className="shrink-0 flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!markFavoriteInstalled(favRecord.canonicalId, rawVersion)) {
-                    onToast?.(t('common.storageWriteFailed'));
-                    return;
-                  }
-                  triggerHaptic('medium');
-                  onToast?.(t('card.markedLatestToast', { version: versionText }));
-                }}
-                className="px-2 py-0.5 rounded-full border text-[10px] font-medium whitespace-nowrap polaris-btn-press"
-                style={{
-                  backgroundColor: 'var(--polaris-card)',
-                  borderColor: 'var(--polaris-gold-border)',
-                  color: 'var(--polaris-gold)'
-                }}
-              >
-                {t('card.markUpdated')}
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!skipFavoriteVersion(favRecord.canonicalId, rawVersion)) {
-                    onToast?.(t('common.storageWriteFailed'));
-                    return;
-                  }
-                  triggerHaptic('light');
-                  onToast?.(t('card.skippedToast', { version: versionText }));
-                }}
-                className="px-2 py-0.5 rounded-full border text-[10px] font-medium whitespace-nowrap transition-opacity hover:opacity-85"
-                style={{
-                  backgroundColor: 'var(--polaris-surface)',
-                  borderColor: 'var(--polaris-border)',
-                  color: 'var(--polaris-muted)'
-                }}
-              >
-                {t('card.skip')}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
       {/* 极简纯文字元数据行（左对齐图标左边缘，消灭胶囊汤） */}
       {(() => {
         const isPrerelease = isPrereleaseVersion(rawVersion);
@@ -972,7 +904,34 @@ function AppCard({
             className="flex items-center justify-between gap-2 min-w-0 text-[12px] leading-snug polaris-num"
             style={{ color: 'var(--polaris-muted)' }}
           >
-            {isPrerelease && versionText ? (
+            {hasVersionUpgrade ? (
+              <span className="min-w-0 flex items-center gap-1 truncate">
+                {beforeVerParts.length > 0 && (
+                  <span className="truncate">{`${beforeVerParts.join(' · ')} · `}</span>
+                )}
+                <span
+                  className="shrink-0 whitespace-nowrap font-semibold"
+                  style={{ color: 'var(--polaris-gold)' }}
+                >
+                  {versionUpgradeText}
+                </span>
+                {isPrerelease && (
+                  <span
+                    className="shrink-0 px-1 py-[0.5px] rounded text-[10px] font-medium leading-tight border"
+                    style={{
+                      backgroundColor: 'var(--polaris-surface)',
+                      borderColor: 'var(--polaris-border)',
+                      color: 'var(--polaris-amber)'
+                    }}
+                  >
+                    {t('card.prerelease')}
+                  </span>
+                )}
+                {afterVerParts.length > 0 && (
+                  <span className="truncate">{`· ${afterVerParts.join(' · ')}`}</span>
+                )}
+              </span>
+            ) : isPrerelease && versionText ? (
               <span className="min-w-0 flex items-center gap-1 truncate">
                 {beforeVerParts.length > 0 && (
                   <span className="truncate">{`${beforeVerParts.join(' · ')} · `}</span>
@@ -1282,91 +1241,138 @@ function AppCard({
             >
               {favRecord && (
                 <div
-                  className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b text-[11px] polaris-num"
+                  className="flex items-center justify-between gap-2 pb-2 border-b text-[11px] polaris-num"
                   style={{ borderColor: 'var(--polaris-border)' }}
                 >
                   <span
                     className="min-w-0 truncate"
-                    style={{ color: hasUpdate ? 'var(--polaris-gold)' : 'var(--polaris-muted)' }}
+                    style={{ color: 'var(--polaris-muted)' }}
                   >
-                    {isTrackingPaused
-                      ? t('card.trackingPaused')
-                      : hasUpdate && versionText
-                        ? t('card.newVersionBanner', { from: trackedVerText, to: versionText })
+                    {hasUpdate && rawVersion
+                      ? trackedVerText
+                        ? t('card.trackedVersion', { version: trackedVerText })
+                        : t('card.tracking')
+                      : isTrackingPaused
+                        ? t('card.trackingPaused')
                         : isSkippedThisVersion && versionText
                           ? t('card.skippedStatus', { version: versionText })
                           : trackedVerText
                             ? t('card.trackedVersion', { version: trackedVerText })
                             : t('card.saved')}
                   </span>
-                  <div className="shrink-0 flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const pinned = toggleFavoritePin(favRecord.canonicalId);
-                        if (pinned === null) {
-                          onToast?.(t('common.storageWriteFailed'));
-                          return;
+                  {hasUpdate && rawVersion ? (
+                    <div className="shrink-0 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!markFavoriteInstalled(favRecord.canonicalId, rawVersion)) {
+                            onToast?.(t('common.storageWriteFailed'));
+                            return;
+                          }
+                          triggerHaptic('medium');
+                          onToast?.(t('card.markedLatestToast', { version: versionText }));
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap polaris-btn-press"
+                        style={{
+                          backgroundColor: 'var(--polaris-gold-soft)',
+                          borderColor: 'var(--polaris-gold-border)',
+                          color: 'var(--polaris-gold)'
+                        }}
+                      >
+                        <Check size={11} strokeWidth={1.75} />
+                        <span>{t('card.markUpdated')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (!skipFavoriteVersion(favRecord.canonicalId, rawVersion)) {
+                            onToast?.(t('common.storageWriteFailed'));
+                            return;
+                          }
+                          triggerHaptic('light');
+                          onToast?.(t('card.skippedToast', { version: versionText }));
+                        }}
+                        className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-btn-press"
+                        style={{
+                          backgroundColor: 'var(--polaris-action-bg)',
+                          color: 'var(--polaris-muted)'
+                        }}
+                      >
+                        <span>{t('card.skip')}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="shrink-0 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const pinned = toggleFavoritePin(favRecord.canonicalId);
+                          if (pinned === null) {
+                            onToast?.(t('common.storageWriteFailed'));
+                            return;
+                          }
+                          triggerHaptic('light');
+                          onToast?.(
+                            pinned
+                              ? t('card.pinnedToast', { name: app.name })
+                              : t('card.unpinnedToast', { name: app.name })
+                          );
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium whitespace-nowrap transition-colors"
+                        style={
+                          favRecord.pinned
+                            ? {
+                                backgroundColor: 'var(--polaris-gold-soft)',
+                                borderColor: 'var(--polaris-gold-border)',
+                                color: 'var(--polaris-gold)'
+                              }
+                            : {
+                                backgroundColor: nested ? 'var(--polaris-card)' : 'var(--polaris-surface)',
+                                borderColor: 'var(--polaris-border)',
+                                color: 'var(--polaris-muted)'
+                              }
                         }
-                        triggerHaptic('light');
-                        onToast?.(
-                          pinned
-                            ? t('card.pinnedToast', { name: app.name })
-                            : t('card.unpinnedToast', { name: app.name })
-                        );
-                      }}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium whitespace-nowrap transition-colors"
-                      style={
-                        favRecord.pinned
-                          ? {
-                              backgroundColor: 'var(--polaris-gold-soft)',
-                              borderColor: 'var(--polaris-gold-border)',
-                              color: 'var(--polaris-gold)'
-                            }
-                          : {
-                              backgroundColor: nested ? 'var(--polaris-card)' : 'var(--polaris-surface)',
-                              borderColor: 'var(--polaris-border)',
-                              color: 'var(--polaris-muted)'
-                            }
-                      }
-                    >
-                      <Pin size={10} fill={favRecord.pinned ? 'currentColor' : 'none'} />
-                      <span>{favRecord.pinned ? t('card.unpin') : t('card.pin')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const paused = toggleFavoriteTrackingPaused(favRecord.canonicalId);
-                        if (paused === null) {
-                          onToast?.(t('common.storageWriteFailed'));
-                          return;
+                      >
+                        <Pin size={10} fill={favRecord.pinned ? 'currentColor' : 'none'} />
+                        <span>{favRecord.pinned ? t('card.unpin') : t('card.pin')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const paused = toggleFavoriteTrackingPaused(favRecord.canonicalId);
+                          if (paused === null) {
+                            onToast?.(t('common.storageWriteFailed'));
+                            return;
+                          }
+                          triggerHaptic('light');
+                          onToast?.(paused ? t('card.pausedToast') : t('card.resumedToast'));
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium whitespace-nowrap transition-colors"
+                        style={
+                          isTrackingPaused
+                            ? {
+                                backgroundColor: 'var(--polaris-gold-soft)',
+                                borderColor: 'var(--polaris-gold-border)',
+                                color: 'var(--polaris-gold)'
+                              }
+                            : {
+                                backgroundColor: nested ? 'var(--polaris-card)' : 'var(--polaris-surface)',
+                                borderColor: 'var(--polaris-border)',
+                                color: 'var(--polaris-muted)'
+                              }
                         }
-                        triggerHaptic('light');
-                        onToast?.(paused ? t('card.pausedToast') : t('card.resumedToast'));
-                      }}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium whitespace-nowrap transition-colors"
-                      style={
-                        isTrackingPaused
-                          ? {
-                              backgroundColor: 'var(--polaris-gold-soft)',
-                              borderColor: 'var(--polaris-gold-border)',
-                              color: 'var(--polaris-gold)'
-                            }
-                          : {
-                              backgroundColor: nested ? 'var(--polaris-card)' : 'var(--polaris-surface)',
-                              borderColor: 'var(--polaris-border)',
-                              color: 'var(--polaris-muted)'
-                            }
-                      }
-                    >
-                      {isTrackingPaused ? <Bell size={10} /> : <BellOff size={10} />}
-                      <span>
-                        {isTrackingPaused ? t('card.resumeTracking') : t('card.pauseTracking')}
-                      </span>
-                    </button>
-                  </div>
+                      >
+                        {isTrackingPaused ? <Bell size={10} /> : <BellOff size={10} />}
+                        <span>
+                          {isTrackingPaused ? t('card.resumeTracking') : t('card.pauseTracking')}
+                        </span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
               {notesStatus === 'loading' ? (

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Wrench } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Wrench, X } from 'lucide-react';
 import PolarisSheet from '@/components/PolarisSheet';
 import { useLocale } from '@/lib/i18n';
 import {
@@ -7,6 +7,7 @@ import {
   detectInstalledSigners,
   formatCustomSignerShortLabel,
   getAvailableSigners,
+  triggerHaptic,
   validateCustomSignerTemplate
 } from '@/lib/native';
 import type { CustomSignerConfig, IosSignerId } from '@/types/contract';
@@ -87,6 +88,8 @@ export default function SignerPickerModal({
           <div className="space-y-2">
             {signers.map((signer) => {
               const active = signer.id === activeSignerId;
+              const canRemoveCustom =
+                mode === 'settings' && signer.id === 'custom' && Boolean(onSaveCustomSigner);
               return (
                 <div
                   key={signer.id}
@@ -134,37 +137,61 @@ export default function SignerPickerModal({
                       {signer.note}
                     </div>
                   </button>
-                  {active ? (
-                    <span
-                      className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
-                      style={{
-                        backgroundColor: 'var(--polaris-primary-bg)',
-                        color: 'var(--polaris-primary-fg)'
-                      }}
-                    >
-                      <Check size={11} />
-                      <span>{t('signer.badgeDefault')}</span>
-                    </span>
-                  ) : (
-                    onSetDefault &&
-                    mode === 'launch' && (
+                  <div className="shrink-0 flex items-center gap-1.5">
+                    {active ? (
+                      <span
+                        className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                        style={{
+                          backgroundColor: 'var(--polaris-primary-bg)',
+                          color: 'var(--polaris-primary-fg)'
+                        }}
+                      >
+                        <Check size={11} />
+                        <span>{t('signer.badgeDefault')}</span>
+                      </span>
+                    ) : (
+                      onSetDefault &&
+                      mode === 'launch' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSetDefault(signer.id);
+                          }}
+                          className="shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-medium"
+                          style={{
+                            backgroundColor: 'var(--polaris-card)',
+                            borderColor: 'var(--polaris-border)',
+                            color: 'var(--polaris-muted)'
+                          }}
+                        >
+                          {t('signer.setDefault')}
+                        </button>
+                      )
+                    )}
+                    {canRemoveCustom && (
                       <button
                         type="button"
+                        aria-label={t('signer.removeCustomAria', { name: signer.name })}
+                        title={t('signer.removeCustomTitle')}
                         onClick={(e) => {
                           e.stopPropagation();
-                          onSetDefault(signer.id);
+                          triggerHaptic('light');
+                          onSaveCustomSigner?.(null);
+                          setCustomNameInput('');
+                          setCustomTemplateInput('');
+                          setCustomOpen(false);
                         }}
-                        className="shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-medium"
+                        className="w-7 h-7 rounded-full inline-flex items-center justify-center transition-colors polaris-btn-press"
                         style={{
-                          backgroundColor: 'var(--polaris-card)',
-                          borderColor: 'var(--polaris-border)',
+                          backgroundColor: 'var(--polaris-action-bg)',
                           color: 'var(--polaris-muted)'
                         }}
                       >
-                        {t('signer.setDefault')}
+                        <X size={13} strokeWidth={1.75} />
                       </button>
-                    )
-                  )}
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -319,6 +346,7 @@ export default function SignerPickerModal({
                       <button
                         type="button"
                         onClick={() => {
+                          triggerHaptic('light');
                           onSaveCustomSigner(null);
                           setCustomNameInput('');
                           setCustomTemplateInput('');

@@ -608,3 +608,17 @@ export function isVersionUpdatePending(
   }
   return true;
 }
+
+/**
+ * Format compact inline version upgrade text (e.g. "v0.4.22 → v0.4.27")
+ * when both tracked and latest versions are non-empty and distinct.
+ */
+export function formatVersionUpgradeText(
+  trackedVersion?: string,
+  latestVersion?: string
+): string {
+  const from = formatVersionBadge(trackedVersion);
+  const to = formatVersionBadge(latestVersion);
+  if (!from || !to || from === to) return to;
+  return `${from} → ${to}`;
+}
