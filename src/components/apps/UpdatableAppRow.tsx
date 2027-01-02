@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   ChevronDown,
   ChevronUp,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import ModalPortal from '@/components/ModalPortal';
 import { deriveGitHubRepoUrl, fetchReleaseNotesWithStatus } from '@/lib/data';
+import { getAppInstallHints } from '@/lib/altsource';
 import {
   cleanReleaseNotesText,
   extractGitHubReleaseTag,
@@ -321,6 +323,16 @@ export default function UpdatableAppRow({
     primary?.action !== 'page' &&
     Boolean(rawPrimaryUrl && /\.t?ipa(?:$|\?|#)/i.test(rawPrimaryUrl));
   const isDirectPackage = isIosIpa;
+
+  const installHints = getAppInstallHints(app, isIosIpa ? rawPrimaryUrl : undefined);
+  const installHintText =
+    installHints.includes('trollstore') && installHints.includes('jit')
+      ? t('card.installHintBoth')
+      : installHints.includes('trollstore')
+        ? t('card.installHintTrollStore')
+        : installHints.includes('jit')
+          ? t('card.installHintJit')
+          : '';
 
   const fallbackPageUrl = rawReleaseUrl || rawPrimaryUrl || resolvedRepoUrl || '';
   const actionBaseUrl = isDirectPackage ? rawPrimaryUrl : fallbackPageUrl;
@@ -707,6 +719,21 @@ export default function UpdatableAppRow({
                   >
                     {t('card.noDirectPackageHint')}
                   </p>
+                )}
+
+                {installHintText && (
+                  <div
+                    role="note"
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] leading-snug"
+                    style={{
+                      backgroundColor: 'var(--polaris-gold-soft)',
+                      borderColor: 'var(--polaris-gold-border)',
+                      color: 'var(--polaris-gold)'
+                    }}
+                  >
+                    <AlertTriangle size={13} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+                    <span className="min-w-0">{installHintText}</span>
+                  </div>
                 )}
 
                 {(locale === 'en' ? app.summaryEn || app.summary : app.summary) && (

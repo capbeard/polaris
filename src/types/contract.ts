@@ -9,6 +9,7 @@ export const SUPPORTED_PLATFORM_LABELS: Record<SupportedPlatform, string> = {
 };
 export type AppCategory = 'media' | 'tool' | 'proxy' | 'game' | 'other';
 export type RadarBadge = 'rising';
+export type InstallHint = 'trollstore' | 'jit';
 export type EnhancementKind = 'checkin' | 'adblock' | 'network';
 
 export interface MirrorSource {
@@ -109,6 +110,7 @@ export interface AppEntry {
   updatedAt?: string;
   latestVersion?: string;
   minOsVersion?: string;
+  installHints?: InstallHint[];
   requiresComputer?: boolean;
   guideSlug?: string;
   supportedPlatforms?: SupportedPlatform[];

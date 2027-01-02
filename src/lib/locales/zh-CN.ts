@@ -190,6 +190,9 @@ export const zhCN = {
   'card.chooseSignerHeading': '选择安装器打开新版',
   'card.needReleasePage': '· 需前往发布页',
   'card.noDirectPackageHint': '未检测到当前平台安装包直链，主动作已回退至官方发布页，避免误装旧版安装包。',
+  'card.installHintTrollStore': '仅支持巨魔商店（TrollStore）安装',
+  'card.installHintJit': '需开启 JIT 运行 · 普通证书签名可能无法启动',
+  'card.installHintBoth': '需巨魔商店（TrollStore）安装并开启 JIT 运行',
   'card.fallbackFavSummary': '来自软件源或 GitHub 搜索的收藏应用。',
   'card.favDirectLabel': '收藏直链',
 

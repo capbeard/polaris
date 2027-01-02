@@ -166,7 +166,7 @@ const navItems = [
       ></div>
 
       <!-- 主内容区域（直达内容，保留顶部安全区与底部导航间距） -->
-      <main class="flex-1 px-4 pt-[calc(env(safe-area-inset-top))] pb-[calc(7rem+env(safe-area-inset-bottom))]">
+      <main class="flex-1 px-4 pt-[calc(env(safe-area-inset-top))] pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
         <!-- 旧域名迁移提醒条（仅非原生壳访问 polaris.finn199502.workers.dev 时展示，新域名与原生 iOS App 内完全不渲染） -->
         <div
           id="polaris-legacy-domain-banner"
@@ -244,7 +244,7 @@ const navItems = [
         id="polaris-app-reload-banner"
         role="status"
         aria-live="polite"
-        class="hidden fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inset-x-0 mx-auto z-40 w-[calc(100%-1.5rem)] max-w-[456px] rounded-full border px-4 py-2.5 shadow-lg polaris-tabbar items-center justify-between gap-2.5"
+        class="hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] inset-x-0 mx-auto z-40 w-[calc(100%-1.5rem)] max-w-[456px] rounded-full border px-4 py-2.5 shadow-lg polaris-tabbar items-center justify-between gap-2.5"
         style="border-color: var(--polaris-gold-border);"
       >
         <div class="min-w-0 flex items-center gap-2 text-xs">
@@ -275,15 +275,15 @@ const navItems = [
       <!-- 底栏底部柔雾托底（仅深色显现，浅色模式隐藏以恢复玻璃透光） -->
       <div
         aria-hidden="true"
-        class="polaris-dock-fade pointer-events-none fixed bottom-0 left-1/2 -translate-x-1/2 z-20 w-full max-w-[480px] lg:max-w-[880px] h-[calc(4.9rem+env(safe-area-inset-bottom))]"
+        class="polaris-dock-fade pointer-events-none fixed bottom-0 left-1/2 -translate-x-1/2 z-20 w-full max-w-[480px] lg:max-w-[880px] h-[calc(4.65rem+env(safe-area-inset-bottom))]"
       ></div>
 
-      <!-- 底部左右分体液态玻璃 Dock（左 3 栏胶囊 + 右正圆形搜索按钮，21–22px Apple Hierarchical 双层透叠图标） -->
+      <!-- 底部左右分体液态玻璃 Dock（左 3 栏胶囊 + 右正圆形搜索按钮，56px 紧凑高度） -->
       <div class="fixed bottom-[calc(0.5rem+env(safe-area-inset-bottom))] inset-x-0 mx-auto z-30 w-[calc(100%-1.25rem)] max-w-[420px] flex items-center justify-center gap-2.5">
         <nav
           id="polaris-main-nav"
           aria-label="主导航"
-          class="flex-1 min-w-0 h-[60px] rounded-[30px] border px-1.5 py-1.5 polaris-tabbar grid grid-cols-3 gap-1 items-center"
+          class="flex-1 min-w-0 h-[56px] rounded-[28px] border px-1.5 py-1 polaris-tabbar grid grid-cols-3 gap-1 items-center"
           style="border-color: var(--polaris-glass-border);"
         >
           {
@@ -296,7 +296,7 @@ const navItems = [
                   data-active={isActive ? 'true' : 'false'}
                   href={item.href}
                   aria-current={isActive ? 'page' : undefined}
-                  class="relative h-full flex flex-col items-center justify-center gap-[3px] rounded-[24px] text-[10px] font-medium leading-none whitespace-nowrap polaris-btn-press"
+                  class="relative h-full flex flex-col items-center justify-center gap-[2px] rounded-[23px] text-[10px] font-medium leading-none whitespace-nowrap polaris-btn-press"
                   style={{
                     color: isActive ? 'var(--polaris-nav-active-fg)' : 'var(--polaris-muted)',
                     background: isActive ? 'var(--polaris-nav-active-bg)' : 'transparent',
@@ -304,7 +304,7 @@ const navItems = [
                   }}
                 >
                   {item.id === 'apps' && (
-                    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
                       <path
                         d="M11.1 2.9a2.1 2.1 0 0 1 1.8 0l7.35 3.42c.92.43.92 1.73 0 2.16L12.9 11.9a2.1 2.1 0 0 1-1.8 0L3.75 8.48c-.92-.43-.92-1.73 0-2.16L11.1 2.9Z"
                         fill="currentColor"
@@ -323,24 +323,24 @@ const navItems = [
                   )}
                   {item.id === 'favorites' && (
                     <>
-                      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
                         <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M6.32 2.577a49.255 49.255 0 0 1 11.36 0c1.497.174 2.57 1.46 2.57 2.93V21a.75.75 0 0 1-1.085.67L12 18.089l-7.165 3.583A.75.75 0 0 1 3.75 21V5.507c0-1.47 1.073-2.756 2.57-2.93Z" />
                       </svg>
                       <span
                         id="polaris-fav-badge"
-                        class="hidden absolute top-1.5 right-[calc(50%-16px)] w-2 h-2 rounded-full bg-red-500 ring-2 ring-[var(--polaris-bg)]"
+                        class="hidden absolute top-1 right-[calc(50%-15px)] w-2 h-2 rounded-full bg-red-500 ring-2 ring-[var(--polaris-bg)]"
                         aria-label="有可更新应用"
                       ></span>
                     </>
                   )}
                   {item.id === 'settings' && (
                     <>
-                      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
                         <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 0 0-.986.57c-.166.115-.334.126-.45.083L6.3 5.508a1.875 1.875 0 0 0-2.282.819l-.922 1.597a1.875 1.875 0 0 0 .432 2.385l.84.692c.095.078.17.229.154.43a7.598 7.598 0 0 0 0 1.139c.015.2-.059.352-.153.43l-.841.692a1.875 1.875 0 0 0-.432 2.385l.922 1.597a1.875 1.875 0 0 0 2.282.818l1.019-.382c.115-.043.283-.031.45.082.312.214.641.405.985.57.182.088.277.228.297.35l.178 1.071c.151.904.933 1.567 1.85 1.567h1.844c.916 0 1.699-.663 1.85-1.567l.178-1.072c.02-.12.114-.26.297-.349.344-.165.673-.356.985-.57.167-.114.335-.125.45-.082l1.02.382a1.875 1.875 0 0 0 2.28-.819l.923-1.597a1.875 1.875 0 0 0-.432-2.385l-.84-.692c-.095-.078-.17-.229-.154-.43a7.614 7.614 0 0 0 0-1.139c-.016-.2.059-.352.153-.43l.84-.692c.708-.582.891-1.59.433-2.385l-.922-1.597a1.875 1.875 0 0 0-2.282-.818l1.02.382c-.114.043-.282.031-.449-.083a7.49 7.49 0 0 0-.985-.57c-.183-.087-.277-.227-.297-.348l-.179-1.072a1.875 1.875 0 0 0-1.85-1.567h-1.843ZM12 15.75a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5Z" />
                       </svg>
                     <span
                       id="polaris-settings-badge"
-                      class="hidden absolute top-1.5 right-[calc(50%-16px)] w-2 h-2 rounded-full ring-2 ring-[var(--polaris-bg)]"
+                      class="hidden absolute top-1 right-[calc(50%-15px)] w-2 h-2 rounded-full ring-2 ring-[var(--polaris-bg)]"
                       style="background-color: var(--polaris-amber);"
                       aria-label="发现应用新版本"
                     ></span>
@@ -358,10 +358,10 @@ const navItems = [
           type="button"
           aria-label="全站搜索"
           title="全站搜索 (/ 或 ⌘K)"
-          class="shrink-0 w-[60px] h-[60px] rounded-full border polaris-tabbar inline-flex items-center justify-center polaris-btn-press"
+          class="shrink-0 w-[56px] h-[56px] rounded-full border polaris-tabbar inline-flex items-center justify-center polaris-btn-press"
           style="border-color: var(--polaris-glass-border); color: var(--polaris-text);"
         >
-          <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="10.8" cy="10.8" r="6.4" fill="currentColor" opacity="0.14" />
             <path d="M7.3 9.4a3.9 3.9 0 0 1 2.6-2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.45" />
             <circle cx="10.8" cy="10.8" r="6.4" fill="none" stroke="currentColor" stroke-width="2.1" />

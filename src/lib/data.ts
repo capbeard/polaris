@@ -355,7 +355,7 @@ function inferChannelAction(
   }
   if (kind === 'post') return 'page';
   if (kind === 'altsource') return 'repo';
-  if (/\.ipa($|\?)/i.test(url) || /\.tipa($|\?)/i.test(url)) return 'ipa';
+  if (/\.t?ipa(?:$|\?|#)/i.test(url)) return 'ipa';
   if (/\.apk($|\?)/i.test(url)) return 'apk';
   return 'page';
 }
@@ -594,6 +594,21 @@ export async function fetchIosApps(bypassCache = false): Promise<AppsResponse> {
             : typeof item.minIosVersion === 'string'
               ? item.minIosVersion
               : undefined,
+        ...(() => {
+          const hintSet = new Set<'trollstore' | 'jit'>();
+          if (Array.isArray(item.installHints)) {
+            for (const h of item.installHints) {
+              if (h === 'trollstore' || h === 'jit') hintSet.add(h);
+            }
+          }
+          if (channels.some((c) => c.action !== 'page' && /\.tipa(?:$|\?|#)/i.test(c.url))) {
+            hintSet.add('trollstore');
+          }
+          const ordered: Array<'trollstore' | 'jit'> = [];
+          if (hintSet.has('trollstore')) ordered.push('trollstore');
+          if (hintSet.has('jit')) ordered.push('jit');
+          return ordered.length > 0 ? { installHints: ordered } : {};
+        })(),
         requiresComputer:
           typeof item.requiresComputer === 'boolean' ? item.requiresComputer : undefined,
         guideSlug:

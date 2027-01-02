@@ -181,7 +181,9 @@ const {
 } = await import('@/lib/githubSearch');
 const {
   cleanSourceSummary,
+  deriveInstallHints,
   fetchAndParseAltSource,
+  getAppInstallHints,
   parseCustomSourcePayload
 } = await import('@/lib/altsource');
 const { classifyAppCategory } = await import('@/lib/classify');
@@ -5759,6 +5761,164 @@ describe('Personal AltSource JSON & Secret Gist isolation', () => {
     unbindPersonalAltSource();
     assert.equal(getPersonalAltSourceState().gistId, undefined);
     assert.equal(getGistSyncMeta()?.gistId, 'sync_backup_gist_001');
+  });
+});
+
+describe('转签前避坑信息自动推导（minOSVersion / entitlements / .tipa）', () => {
+  it('AltSource 优先从最新有效 versions[].minOSVersion 提取并回退顶层 minOSVersion', () => {
+    const payload = {
+      name: 'Hint Test Source',
+      apps: [
+        {
+          name: 'VersionedApp',
+          bundleIdentifier: 'com.test.versioned',
+          minOSVersion: '14.0',
+          versions: [
+            {
+              version: '1.0.0',
+              date: '2025-01-01T00:00:00Z',
+              downloadURL: 'https://example.com/app-1.0.ipa',
+              minOSVersion: '15.0'
+            },
+            {
+              version: '2.0.0',
+              date: '2026-06-01T00:00:00Z',
+              downloadURL: 'https://example.com/app-2.0.ipa',
+              minOSVersion: '16.4'
+            }
+          ]
+        },
+        {
+          name: 'FallbackTopMinOsApp',
+          bundleIdentifier: 'com.test.fallback',
+          minOSVersion: '15.2',
+          versions: [
+            {
+              version: '1.0.0',
+              date: '2026-01-01T00:00:00Z',
+              downloadURL: 'https://example.com/fallback.ipa',
+              minOSVersion: '0.0'
+            }
+          ]
+        }
+      ]
+    };
+
+    const res = parseCustomSourcePayload(payload, 'https://example.com/source.json', 'ios');
+    assert.equal(res.ok, true);
+    if (!res.ok) return;
+    assert.equal(res.apps[0].minOsVersion, '16.4');
+    assert.equal(res.apps[0].installHints, undefined);
+    assert.equal(res.apps[1].minOsVersion, '15.2');
+    assert.equal(res.apps[1].installHints, undefined);
+  });
+
+  it('从 appPermissions.entitlements（数组与对象键）准确推导 jit 与 trollstore，且忽略 false 值', () => {
+    const payload = {
+      name: 'Entitlements Source',
+      apps: [
+        {
+          name: 'DolphiniOS',
+          bundleIdentifier: 'me.oatmealdome.dolphinios',
+          downloadURL: 'https://example.com/dolphin.ipa',
+          appPermissions: {
+            entitlements: ['com.apple.security.cs.allow-jit', 'com.apple.developer.networking.wifi-info']
+          }
+        },
+        {
+          name: 'FilzaTS',
+          bundleIdentifier: 'com.tigisoftware.Filza',
+          downloadURL: 'https://example.com/filza.ipa',
+          appPermissions: {
+            entitlements: {
+              'com.apple.private.security.no-sandbox': true,
+              'dynamic-codesigning': false
+            }
+          }
+        },
+        {
+          name: 'DualHintApp',
+          bundleIdentifier: 'com.test.dual',
+          downloadURL: 'https://example.com/dual.ipa',
+          appPermissions: {
+            entitlements: ['dynamic-codesigning', 'platform-application']
+          }
+        },
+        {
+          name: 'NormalApp',
+          bundleIdentifier: 'com.test.normal',
+          downloadURL: 'https://example.com/normal.ipa',
+          appPermissions: {
+            entitlements: ['get-task-allow', 'aps-environment']
+          }
+        }
+      ]
+    };
+
+    const res = parseCustomSourcePayload(payload, 'https://example.com/ent.json', 'ios');
+    assert.equal(res.ok, true);
+    if (!res.ok) return;
+    assert.deepEqual(res.apps[0].installHints, ['jit']);
+    assert.deepEqual(res.apps[1].installHints, ['trollstore']);
+    assert.deepEqual(res.apps[2].installHints, ['trollstore', 'jit']);
+    assert.equal(res.apps[3].installHints, undefined);
+  });
+
+  it('.tipa 链接自动识别为直装包并推导 trollstore 提示，普通 .ipa 不生成多余提示', () => {
+    const payload = {
+      name: 'Tipa Source',
+      apps: [
+        {
+          name: 'TrollFools',
+          bundleIdentifier: 'wiki.qaq.TrollFools',
+          downloadURL: 'https://github.com/Lessica/TrollFools/releases/download/v2.0/TrollFools.tipa?ref=1'
+        },
+        {
+          name: 'PlainApp',
+          bundleIdentifier: 'com.test.plain',
+          downloadURL: 'https://example.com/plain.ipa#v1'
+        }
+      ]
+    };
+
+    const res = parseCustomSourcePayload(payload, 'https://example.com/tipa.json', 'ios');
+    assert.equal(res.ok, true);
+    if (!res.ok) return;
+
+    assert.equal(res.apps[0].channels[0].action, 'ipa');
+    assert.deepEqual(res.apps[0].installHints, ['trollstore']);
+    assert.equal(res.apps[1].channels[0].action, 'ipa');
+    assert.equal(res.apps[1].installHints, undefined);
+
+    // Direct helper check for catalog/GitHub .tipa apps without pre-populated installHints
+    assert.deepEqual(
+      getAppInstallHints(
+        {
+          channels: [
+            {
+              kind: 'official',
+              action: 'ipa',
+              label: 'GitHub',
+              url: 'https://github.com/foo/bar/releases/download/v1.0/Bar.tipa',
+              lastCheckedAt: '2026-01-01T00:00:00Z',
+              status: 'ok'
+            }
+          ]
+        }
+      ),
+      ['trollstore']
+    );
+    assert.deepEqual(
+      deriveInstallHints({
+        downloadUrl: 'https://example.com/app.ipa',
+        entitlements: ['com.apple.private.skip-library-validation']
+      }),
+      ['trollstore']
+    );
+    assert.equal(
+      deriveInstallHints({ downloadUrl: 'https://example.com/app.ipa' }),
+      undefined
+    );
   });
 });
 

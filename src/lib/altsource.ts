@@ -1,5 +1,5 @@
 import { CapacitorHttp } from '@capacitor/core';
-import type { AppEntry, Channel, CustomSourceKind } from '@/types/contract';
+import type { AppEntry, Channel, CustomSourceKind, InstallHint } from '@/types/contract';
 import { classifyAppCategory } from './classify';
 import { enforceChannelVersionSafety } from './githubReleases';
 import { t } from './i18n';
@@ -138,6 +138,141 @@ export interface ParsedSourceError {
   message: string;
 }
 
+export const IPA_OR_TIPA_URL_RE = /\.t?ipa(?:$|\?|#)/i;
+export const TIPA_URL_RE = /\.tipa(?:$|\?|#)/i;
+
+const JIT_ENTITLEMENTS = new Set([
+  'dynamic-codesigning',
+  'com.apple.security.cs.allow-jit'
+]);
+
+const TROLLSTORE_ENTITLEMENTS = new Set([
+  'com.apple.private.security.no-sandbox',
+  'platform-application',
+  'com.apple.private.skip-library-validation'
+]);
+
+function normalizeMinOsCandidate(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return undefined;
+  const trimmed = String(raw).trim();
+  if (!trimmed || trimmed === '0' || trimmed === '0.0') return undefined;
+  return trimmed.slice(0, 24);
+}
+
+function extractAltSourceMinOsVersion(
+  obj: Record<string, unknown>,
+  versions: Record<string, unknown>[]
+): string | undefined {
+  if (versions.length > 0) {
+    const ordered = versions
+      .map((ver, idx) => ({
+        ver,
+        idx,
+        ts: typeof ver.date === 'string' ? Date.parse(ver.date.trim()) : Number.NaN
+      }))
+      .sort((a, b) => {
+        const aValid = Number.isFinite(a.ts);
+        const bValid = Number.isFinite(b.ts);
+        if (aValid && bValid && a.ts !== b.ts) return b.ts - a.ts;
+        return a.idx - b.idx;
+      });
+    for (const entry of ordered) {
+      const candidate =
+        normalizeMinOsCandidate(entry.ver.minOSVersion) ??
+        normalizeMinOsCandidate(entry.ver.minOsVersion);
+      if (candidate) return candidate;
+    }
+  }
+  return (
+    normalizeMinOsCandidate(obj.minOSVersion) ??
+    normalizeMinOsCandidate(obj.minOsVersion)
+  );
+}
+
+function collectEntitlementKeys(raw: unknown, out: string[]): void {
+  if (!raw) return;
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (typeof item === 'string' && item.trim()) {
+        out.push(item.trim().toLowerCase());
+      }
+    }
+    return;
+  }
+  if (typeof raw === 'object') {
+    for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+      if (!key.trim()) continue;
+      if (val === false || val === null || val === undefined || val === 0 || val === '') continue;
+      out.push(key.trim().toLowerCase());
+    }
+  }
+}
+
+export function deriveInstallHints(options: {
+  downloadUrl?: string;
+  appPermissions?: unknown;
+  entitlements?: unknown;
+  existingHints?: unknown;
+}): InstallHint[] | undefined {
+  const hints = new Set<InstallHint>();
+
+  if (Array.isArray(options.existingHints)) {
+    for (const item of options.existingHints) {
+      if (item === 'trollstore' || item === 'jit') hints.add(item);
+    }
+  }
+
+  if (typeof options.downloadUrl === 'string' && TIPA_URL_RE.test(options.downloadUrl)) {
+    hints.add('trollstore');
+  }
+
+  const keys: string[] = [];
+  if (options.appPermissions && typeof options.appPermissions === 'object') {
+    collectEntitlementKeys((options.appPermissions as Record<string, unknown>).entitlements, keys);
+  }
+  collectEntitlementKeys(options.entitlements, keys);
+
+  for (const key of keys) {
+    if (JIT_ENTITLEMENTS.has(key) || key.endsWith('.dynamic-codesigning')) {
+      hints.add('jit');
+    }
+    if (TROLLSTORE_ENTITLEMENTS.has(key)) {
+      hints.add('trollstore');
+    }
+  }
+
+  const ordered: InstallHint[] = [];
+  if (hints.has('trollstore')) ordered.push('trollstore');
+  if (hints.has('jit')) ordered.push('jit');
+  return ordered.length > 0 ? ordered : undefined;
+}
+
+export function getAppInstallHints(
+  app: Pick<AppEntry, 'installHints' | 'channels'>,
+  primaryUrl?: string
+): InstallHint[] {
+  const hints = new Set<InstallHint>();
+  if (Array.isArray(app.installHints)) {
+    for (const item of app.installHints) {
+      if (item === 'trollstore' || item === 'jit') hints.add(item);
+    }
+  }
+  if (typeof primaryUrl === 'string' && TIPA_URL_RE.test(primaryUrl)) {
+    hints.add('trollstore');
+  } else if (Array.isArray(app.channels)) {
+    for (const ch of app.channels) {
+      if (ch.action !== 'page' && typeof ch.url === 'string' && TIPA_URL_RE.test(ch.url)) {
+        hints.add('trollstore');
+        break;
+      }
+    }
+  }
+  const ordered: InstallHint[] = [];
+  if (hints.has('trollstore')) ordered.push('trollstore');
+  if (hints.has('jit')) ordered.push('jit');
+  return ordered;
+}
+
 function parseAltStoreApps(
   raw: Record<string, unknown>,
   sourceLabel: string
@@ -175,7 +310,7 @@ function parseAltStoreApps(
 
     if (!downloadUrl) continue;
 
-    const isIpaUrl = /\.t?ipa(?:$|\?|#)/i.test(downloadUrl);
+    const isIpaUrl = IPA_OR_TIPA_URL_RE.test(downloadUrl);
     const detectedPlatform = 'ios' as const;
 
     const bundleId =
@@ -287,14 +422,12 @@ function parseAltStoreApps(
         ? '/icons/icon-192.png?v=22'
         : rawIconUrl;
 
-    const rawMinOs =
-      (latestVerObj && typeof latestVerObj.minOSVersion === 'string' && latestVerObj.minOSVersion.trim()) ||
-      (latestVerObj && typeof latestVerObj.minOsVersion === 'string' && latestVerObj.minOsVersion.trim()) ||
-      (typeof obj.minOSVersion === 'string' && obj.minOSVersion.trim()) ||
-      (typeof obj.minOsVersion === 'string' && obj.minOsVersion.trim()) ||
-      '';
-    const minOsVersion =
-      rawMinOs && rawMinOs !== '0' && rawMinOs !== '0.0' ? rawMinOs.slice(0, 24) : undefined;
+    const minOsVersion = extractAltSourceMinOsVersion(obj, versions);
+    const installHints = deriveInstallHints({
+      downloadUrl,
+      appPermissions: obj.appPermissions ?? latestVerObj?.appPermissions,
+      entitlements: obj.entitlements ?? latestVerObj?.entitlements
+    });
 
     parsed.push({
       canonicalId,
@@ -304,6 +437,7 @@ function parseAltStoreApps(
       repoUrl,
       ...(telegramUrl ? { telegramUrl } : {}),
       ...(minOsVersion ? { minOsVersion } : {}),
+      ...(installHints ? { installHints } : {}),
       bundleId,
       iconUrl: resolvedIconUrl,
       summary: summary.slice(0, 120),
@@ -343,7 +477,7 @@ function parseNewWorldApps(
       if (!url) continue;
       channels.push({
         kind: 'altsource',
-        action: /\.t?ipa(?:$|\?|#)/i.test(url) ? 'ipa' : 'page',
+        action: IPA_OR_TIPA_URL_RE.test(url) ? 'ipa' : 'page',
         label: typeof c.label === 'string' && c.label ? c.label : sourceLabel,
         url,
         version:
@@ -400,6 +534,12 @@ function parseNewWorldApps(
     const itemLatestVersion =
       (typeof obj.latestVersion === 'string' && obj.latestVersion.trim()) ||
       channels[0]?.version;
+    const itemInstallHints = deriveInstallHints({
+      downloadUrl: channels.find((c) => c.action !== 'page')?.url,
+      appPermissions: obj.appPermissions,
+      entitlements: obj.entitlements,
+      existingHints: obj.installHints
+    });
 
     parsed.push(
       enforceChannelVersionSafety({
@@ -409,6 +549,7 @@ function parseNewWorldApps(
         author,
         repoUrl: resolvedRepoUrl,
         ...(telegramUrl ? { telegramUrl } : {}),
+        ...(itemInstallHints ? { installHints: itemInstallHints } : {}),
         bundleId,
         iconUrl: resolvedIconUrl,
         summary,

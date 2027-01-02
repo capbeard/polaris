@@ -857,7 +857,9 @@ export default function AppsHub() {
                 type="button"
                 data-active-pill={active ? 'true' : undefined}
                 onClick={() => setSelectedCategory(cat)}
-                className={`min-h-[34px] py-1.5 px-1 lg:px-3 lg:shrink-0 rounded-full border inline-flex items-center justify-center whitespace-nowrap transition-colors ${
+                className={`h-8 px-1 lg:px-3 lg:shrink-0 rounded-full inline-flex items-center justify-center whitespace-nowrap transition-colors polaris-btn-press ${
+                  active ? 'border' : 'polaris-optical-btn'
+                } ${
                   locale === 'en' ? 'text-[11.5px] lg:text-xs' : 'text-[13px] lg:text-xs'
                 }`}
                 style={
@@ -869,8 +871,6 @@ export default function AppsHub() {
                         fontWeight: 600
                       }
                     : {
-                        backgroundColor: 'var(--polaris-card)',
-                        borderColor: 'var(--polaris-border)',
                         color: 'var(--polaris-muted)'
                       }
                 }

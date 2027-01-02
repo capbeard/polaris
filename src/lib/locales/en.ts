@@ -192,6 +192,9 @@ export const en: Record<MessageKey, string> = {
   'card.chooseSignerHeading': 'Open update with',
   'card.needReleasePage': '· Releases page',
   'card.noDirectPackageHint': 'No direct package for this platform was found. Action opens the releases page instead.',
+  'card.installHintTrollStore': 'Requires TrollStore — standard signing not supported',
+  'card.installHintJit': 'Requires JIT — standard certificate signing may not launch',
+  'card.installHintBoth': 'Requires TrollStore and JIT to run',
   'card.fallbackFavSummary': 'Saved from a custom source or GitHub search.',
   'card.favDirectLabel': 'Saved link',
 
