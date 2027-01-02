@@ -1,8 +1,8 @@
 # 新世界 IPA MVP 规格交接稿
 
 日期：2026-12-23
-状态：站长已拍板开干，技术路线选 Capacitor 9。本稿为实施唯一规格；与旧 HANDOFF 冲突处以本稿 + DECISIONS 最新条目为准。
-执行：Antigravity 实施，Muse 验收，站长拍板。
+状态：站长已拍板开干，技术路线选 Capacitor 9。本稿为实施唯一规格；与旧交接文档 冲突处以本稿 + DECISIONS 最新条目为准。
+执行：开发端 实施，维护者 验收，站长拍板。
 
 ## 0. 现状基线（开工前已核，勿重做）
 
@@ -80,7 +80,7 @@
 
 ## 6. 分支与目录
 
-- 分支：`feat/ipa-mvp`，从 main 拉；PWA 线上发布不受影响，合并前 Muse 验收
+- 分支：`feat/ipa-mvp`，从 main 拉；PWA 线上发布不受影响，合并前 维护者 验收
 - 目录（新增，不动现有结构）：
   - `capacitor.config.ts`（仓库根）
   - `ios/`（Capacitor 生成的 iOS 工程，SPM 依赖）
@@ -98,7 +98,7 @@
 - 同步把新世界自身条目更新进站长 LCSign 源（ipa-source）吃自己的狗粮，版本与 Release 对齐
 - 构建失败不影响数据管线与 PWA 部署，三个 workflow 互不阻塞
 
-## 8. 验收清单（Muse 逐项核，Antigravity 自测后报）
+## 8. 验收清单（维护者 逐项核，开发端 自测后报）
 
 构建与安装：
 - [ ] Actions 成功产出未签名 IPA，Release 可下载，版本号与 tag 一致
