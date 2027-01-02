@@ -1,7 +1,7 @@
 # STATE — Polaris 当前状态
 
 ## 当前版本
-- 最新正式版：`ipa-v0.8.0`（2027-01-01 发布，IPA 2,097,589 字节，buildVersion 32，SHA-256 8dd1d1591205c747720b842a6514224d23efc2f2d1bcc573bd8aaecaffa703c0）
+- 最新正式版：`ipa-v0.8.1`（2027-01-02 发布，IPA 2,113,996 字节，buildVersion 33，SHA-256 a56a4af2ac27318c0a88792d1e64c9bad5f42a48ccb2e656ddab28d5cecd3236）
 - 生产域名：https://polarishub.app （旧域名保留迁移提示 2–4 周）
 - 仓库门面：2027-01-02 旗舰级升级（中文主版保留、极简首屏、工作流 SVG、Social Preview 图已备）
 - iOS 收录：176 款
