@@ -440,7 +440,6 @@ export const en: Record<MessageKey, string> = {
   'settings.updateLatestToast': 'Up to date (v{version})',
   'settings.updateFailedToast': 'Update check failed. Please retry.',
   'settings.shareTitle': 'Share Polaris',
-  'settings.shareSubtitle': 'Share polarishub.app & GitHub repo',
   'settings.shareText': 'Polaris — Open-source iOS sideload & app update radar',
   'settings.shareCopiedToast': 'Share link copied',
   'settings.aboutTitle': 'About Polaris',

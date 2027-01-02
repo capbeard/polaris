@@ -438,7 +438,6 @@ export const zhCN = {
   'settings.updateLatestToast': '当前已是最新版本 v{version}',
   'settings.updateFailedToast': '检查更新失败，请稍后重试',
   'settings.shareTitle': '分享 Polaris',
-  'settings.shareSubtitle': '分享 polarishub.app 与开源地址',
   'settings.shareText': 'Polaris — 开源 iOS 侧载与应用更新雷达',
   'settings.shareCopiedToast': '已复制分享链接',
   'settings.aboutTitle': '关于 Polaris',

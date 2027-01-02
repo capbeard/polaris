@@ -1040,17 +1040,12 @@ export default function SettingsPanel() {
         <button
           type="button"
           onClick={() => void handleSharePolaris()}
-          className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left"
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left"
           style={{ borderColor: 'var(--polaris-border)' }}
         >
           <span className="inline-flex items-center gap-2.5 min-w-0">
             <Share size={15} strokeWidth={1.75} style={{ color: 'var(--polaris-muted)' }} className="shrink-0" />
-            <span className="min-w-0">
-              <span className="block font-medium text-sm truncate">{t('settings.shareTitle')}</span>
-              <span className="block text-[11px] truncate mt-0.5" style={{ color: 'var(--polaris-muted)' }}>
-                {t('settings.shareSubtitle')}
-              </span>
-            </span>
+            <span className="font-medium text-sm truncate">{t('settings.shareTitle')}</span>
           </span>
           <ChevronRight size={14} className="shrink-0" style={{ color: 'var(--polaris-muted)' }} />
         </button>
