@@ -13,7 +13,7 @@
   <!-- center: polaris -->
   <rect x="320" y="30" width="280" height="130" rx="16" fill="#0d2137" stroke="#2f6fb2" stroke-width="1.5"/>
   <text x="460" y="82" text-anchor="middle" font-size="24" font-weight="700" fill="#ffffff">Polaris</text>
-  <text x="460" y="112" text-anchor="middle" font-size="16" fill="#a8c7e8">Above your signer</text>
+  <text x="460" y="112" text-anchor="middle" font-size="16" fill="#a8c7e8">Discover · Track · Handoff</text>
   <text x="460" y="136" text-anchor="middle" font-size="13" fill="#6e8cae">Above your signer</text>
   <!-- arrow -->
   <line x1="612" y1="95" x2="668" y2="95" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
