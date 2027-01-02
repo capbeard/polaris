@@ -63,7 +63,7 @@ import {
   type SiteConfig,
   type UserPrefs
 } from '@/types/contract';
-import ModalPortal from './ModalPortal';
+import PolarisSheet from './PolarisSheet';
 import AppCard from './apps/AppCard';
 import CollectionGrid from './apps/CollectionGrid';
 
@@ -749,7 +749,7 @@ export default function AppsHub() {
                       href={ghState.fallbackUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border font-medium"
+                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full border font-medium polaris-btn-press"
                       style={{
                         backgroundColor: 'var(--polaris-card)',
                         borderColor: 'var(--polaris-border)',
@@ -1008,7 +1008,7 @@ export default function AppsHub() {
                             triggerHaptic('selection');
                             setCatalogSort(opt.id);
                           }}
-                          className="w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-left transition-colors"
+                          className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-left transition-colors"
                           style={
                             active
                               ? {
@@ -1188,86 +1188,45 @@ export default function AppsHub() {
       )}
 
       {collectionSheetOpen && (
-        <ModalPortal>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('apps.collections.title')}
-            className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/55"
-            onClick={() => setCollectionSheetOpen(false)}
-          >
-            <div
-              className="w-full max-w-[480px] rounded-t-[26px] sm:rounded-[26px] border-t sm:border p-4 space-y-3.5 max-h-[82vh] overflow-y-auto overscroll-contain polaris-sheet"
-              style={{
-                borderColor: 'var(--polaris-glass-border)',
-                paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))'
+        <PolarisSheet
+          title={t('apps.collections.title')}
+          subtitle={t('apps.collections.subtitle', { platform: 'iOS' })}
+          ariaLabel={t('apps.collections.title')}
+          closeAriaLabel={t('apps.collections.closeAria')}
+          onClose={() => setCollectionSheetOpen(false)}
+          zIndexClass="z-[95]"
+          maxHeightClass="max-h-[82vh]"
+        >
+          <CollectionGrid
+            collections={platformCollections}
+            apps={apps}
+            activeCollectionId={selectedCollectionId}
+            onSelect={(col) => {
+              setSelectedCollectionId((prev) => (prev === col.id ? null : col.id));
+              setSelectedCategory('all');
+              setCollectionSheetOpen(false);
+            }}
+          />
+
+          {activeCollection && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('selection');
+                setSelectedCollectionId(null);
+                setCollectionSheetOpen(false);
               }}
-              onClick={(e) => e.stopPropagation()}
+              className="w-full h-11 px-4 rounded-full border text-xs font-medium polaris-btn-press"
+              style={{
+                backgroundColor: 'var(--polaris-card)',
+                borderColor: 'var(--polaris-border)',
+                color: 'var(--polaris-muted)'
+              }}
             >
-              {/* iOS 顶部拖拽指示条 */}
-              <div className="flex justify-center -mt-1 pb-0.5 sm:hidden" aria-hidden="true">
-                <span
-                  className="w-9 h-1 rounded-full opacity-40"
-                  style={{ backgroundColor: 'var(--polaris-muted)' }}
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <h2 className="text-[15px] font-bold leading-snug" style={{ color: 'var(--polaris-text)' }}>
-                    {t('apps.collections.title')}
-                  </h2>
-                  <p className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                    {t('apps.collections.subtitle', { platform: 'iOS' })}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  aria-label={t('apps.collections.closeAria')}
-                  onClick={() => setCollectionSheetOpen(false)}
-                  className="w-7 h-7 rounded-full border inline-flex items-center justify-center shrink-0 polaris-btn-press"
-                  style={{
-                    backgroundColor: 'var(--polaris-surface)',
-                    borderColor: 'var(--polaris-border)',
-                    color: 'var(--polaris-muted)'
-                  }}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-
-              <CollectionGrid
-                collections={platformCollections}
-                apps={apps}
-                activeCollectionId={selectedCollectionId}
-                onSelect={(col) => {
-                  setSelectedCollectionId((prev) => (prev === col.id ? null : col.id));
-                  setSelectedCategory('all');
-                  setCollectionSheetOpen(false);
-                }}
-              />
-
-              {activeCollection && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('selection');
-                    setSelectedCollectionId(null);
-                    setCollectionSheetOpen(false);
-                  }}
-                  className="w-full py-2.5 rounded-2xl border text-xs font-medium polaris-btn-press"
-                  style={{
-                    backgroundColor: 'var(--polaris-card)',
-                    borderColor: 'var(--polaris-border)',
-                    color: 'var(--polaris-muted)'
-                  }}
-                >
-                  {t('apps.collections.clearAll')}
-                </button>
-              )}
-            </div>
-          </div>
-        </ModalPortal>
+              {t('apps.collections.clearAll')}
+            </button>
+          )}
+        </PolarisSheet>
       )}
 
       {toastMsg && (

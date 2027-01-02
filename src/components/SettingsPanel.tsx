@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import ModalPortal from '@/components/ModalPortal';
+import PolarisSheet from '@/components/PolarisSheet';
 import {
   Bell,
   Check,
@@ -23,8 +23,7 @@ import {
   Share,
   Unlink,
   Upload,
-  Wrench,
-  X
+  Wrench
 } from 'lucide-react';
 import siteConfigJson from '../../public/data/config/site.json';
 import { fetchJsonWithTimeout, fetchSiteConfig } from '@/lib/data';
@@ -1099,53 +1098,19 @@ export default function SettingsPanel() {
 
       {/* 二级设置抽屉 */}
       {activeSubmenu && (
-        <ModalPortal>
-        <div
-          className="fixed inset-0 z-[100] bg-black/60 flex items-end justify-center lg:items-center"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            setActiveSubmenu(null);
-          }}
+        <PolarisSheet
+          title={
+            activeSubmenu === 'notifications'
+              ? t('settings.notifications')
+              : activeSubmenu === 'gistSync'
+                ? t('settings.cloudSync')
+                : t('settings.backupRestore')
+          }
+          ariaLabel={t('settings.detailDialogAria')}
+          closeAriaLabel={t('common.close')}
+          onClose={() => setActiveSubmenu(null)}
+          bodyClassName="space-y-4"
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('settings.detailDialogAria')}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[480px] max-h-[84dvh] polaris-sheet lg:rounded-3xl border-t lg:border p-4 pt-3 overflow-y-auto space-y-4"
-            style={{
-              color: 'var(--polaris-text)',
-              paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))'
-            }}
-          >
-            <div className="polaris-sheet-handle lg:hidden" />
-            <div
-              className="flex items-center justify-between gap-2 pb-2.5 border-b"
-              style={{ borderColor: 'var(--polaris-border)' }}
-            >
-              <h3 className="text-sm font-semibold">
-                {activeSubmenu === 'notifications'
-                  ? t('settings.notifications')
-                  : activeSubmenu === 'gistSync'
-                    ? t('settings.cloudSync')
-                    : t('settings.backupRestore')}
-              </h3>
-              <button
-                type="button"
-                aria-label={t('common.close')}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveSubmenu(null);
-                }}
-                className="p-1 rounded-lg border"
-                style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
-              >
-                <X size={15} />
-              </button>
-            </div>
 
             {activeSubmenu === 'notifications' && (
               <div
@@ -1237,7 +1202,7 @@ export default function SettingsPanel() {
                         href={GIST_SYNC_TOKEN_URL}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-opacity hover:opacity-90 polaris-btn-press"
+                        className="w-full h-11 inline-flex items-center justify-center gap-1.5 px-4 rounded-full border text-xs font-semibold transition-opacity hover:opacity-90 polaris-btn-press"
                         style={{
                           backgroundColor: 'var(--polaris-gold-soft)',
                           borderColor: 'var(--polaris-gold-border)',
@@ -1247,7 +1212,7 @@ export default function SettingsPanel() {
                         <span>{t('settings.gistGenerateBtn')}</span>
                         <ExternalLink size={12} />
                       </a>
-                      <p className="text-[11px] leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
+                      <p className="text-xs leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
                         {t('settings.gistGenerateDesc')}
                       </p>
                     </div>
@@ -1255,7 +1220,7 @@ export default function SettingsPanel() {
                     <div className="space-y-2">
                       <label
                         htmlFor="polaris-gist-token-input"
-                        className="block text-[11px] font-medium"
+                        className="block text-xs font-medium"
                         style={{ color: 'var(--polaris-muted)' }}
                       >
                         {t('settings.gistInputLabel')}
@@ -1271,7 +1236,7 @@ export default function SettingsPanel() {
                           if (gistFeedback?.kind === 'error') setGistFeedback(null);
                         }}
                         placeholder={t('settings.tokenPlaceholder')}
-                        className="w-full px-3 py-2 rounded-xl border font-mono text-[16px] lg:text-xs outline-none"
+                        className="w-full px-3.5 py-2.5 rounded-2xl border font-mono text-[16px] lg:text-xs outline-none"
                         style={{
                           backgroundColor: 'var(--polaris-bg)',
                           borderColor:
@@ -1285,11 +1250,7 @@ export default function SettingsPanel() {
                         type="button"
                         disabled={gistBusyAction !== null || !gistTokenInput.trim()}
                         onClick={() => void handleConnectGistSync()}
-                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold disabled:opacity-60 polaris-btn-press"
-                        style={{
-                          backgroundColor: 'var(--polaris-primary-bg)',
-                          color: 'var(--polaris-primary-fg)'
-                        }}
+                        className="w-full h-11 px-4 inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-semibold disabled:opacity-45 polaris-sheet-cta polaris-btn-press"
                       >
                         <RefreshCw
                           size={13}
@@ -1364,11 +1325,7 @@ export default function SettingsPanel() {
                       type="button"
                       disabled={gistBusyAction !== null}
                       onClick={() => void handleRunGistAction('sync')}
-                      className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-semibold disabled:opacity-60 polaris-btn-press"
-                      style={{
-                        backgroundColor: 'var(--polaris-primary-bg)',
-                        color: 'var(--polaris-primary-fg)'
-                      }}
+                      className="w-full h-11 px-4 inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-semibold disabled:opacity-45 polaris-sheet-cta polaris-btn-press"
                     >
                       <RefreshCw
                         size={13}
@@ -1408,14 +1365,14 @@ export default function SettingsPanel() {
                             type="button"
                             disabled={gistBusyAction !== null}
                             onClick={() => void handleRunGistAction('restore')}
-                            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-[11px] font-medium disabled:opacity-60 polaris-btn-press"
+                            className="w-full h-11 inline-flex items-center justify-center gap-1.5 px-4 rounded-full border text-xs font-medium disabled:opacity-60 polaris-btn-press"
                             style={{
                               backgroundColor: 'var(--polaris-card)',
                               borderColor: 'var(--polaris-border)',
                               color: 'var(--polaris-text)'
                             }}
                           >
-                            <CloudDownload size={12} />
+                            <CloudDownload size={13} />
                             <span>
                               {gistBusyAction === 'restore'
                                 ? t('settings.gistRestoring')
@@ -1426,14 +1383,14 @@ export default function SettingsPanel() {
                             type="button"
                             disabled={gistBusyAction !== null}
                             onClick={() => void handleRunGistAction('overwrite')}
-                            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-[11px] font-medium disabled:opacity-60 polaris-btn-press"
+                            className="w-full h-11 inline-flex items-center justify-center gap-1.5 px-4 rounded-full border text-xs font-medium disabled:opacity-60 polaris-btn-press"
                             style={{
                               backgroundColor: 'var(--polaris-card)',
                               borderColor: 'var(--polaris-border)',
                               color: 'var(--polaris-text)'
                             }}
                           >
-                            <CloudUpload size={12} />
+                            <CloudUpload size={13} />
                             <span>
                               {gistBusyAction === 'overwrite'
                                 ? t('settings.gistOverwriting')
@@ -1444,14 +1401,14 @@ export default function SettingsPanel() {
                             type="button"
                             disabled={gistBusyAction !== null}
                             onClick={handleDisconnectGistSync}
-                            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-[11px] font-medium disabled:opacity-60"
+                            className="w-full h-11 inline-flex items-center justify-center gap-1.5 px-4 rounded-full border text-xs font-medium disabled:opacity-60 polaris-btn-press"
                             style={{
                               backgroundColor: 'var(--polaris-card)',
                               borderColor: 'var(--polaris-border)',
                               color: 'var(--polaris-health-err)'
                             }}
                           >
-                            <Unlink size={12} />
+                            <Unlink size={13} />
                             <span>{t('settings.gistDisconnect')}</span>
                           </button>
                         </div>
@@ -1574,7 +1531,7 @@ export default function SettingsPanel() {
                             if (tokenFeedback?.kind === 'error') setTokenFeedback(null);
                           }}
                           placeholder={t('settings.tokenPlaceholder')}
-                          className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border font-mono text-[16px] lg:text-xs outline-none"
+                          className="flex-1 min-w-0 px-3.5 py-2 rounded-2xl border font-mono text-[16px] lg:text-xs outline-none"
                           style={{
                             backgroundColor: 'var(--polaris-bg)',
                             borderColor:
@@ -1588,11 +1545,7 @@ export default function SettingsPanel() {
                           type="button"
                           disabled={tokenCheckState === 'checking' || !ghTokenInput.trim()}
                           onClick={() => void checkTokenQuota(ghTokenInput, 'save')}
-                          className="shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-semibold disabled:opacity-60 polaris-btn-press"
-                          style={{
-                            backgroundColor: 'var(--polaris-primary-bg)',
-                            color: 'var(--polaris-primary-fg)'
-                          }}
+                          className="shrink-0 h-9 px-3.5 rounded-full text-xs font-semibold disabled:opacity-45 polaris-sheet-cta polaris-btn-press"
                         >
                           {tokenCheckState === 'checking'
                             ? t('settings.tokenVerifying')
@@ -1603,7 +1556,7 @@ export default function SettingsPanel() {
                             type="button"
                             disabled={tokenCheckState === 'checking'}
                             onClick={() => void checkTokenQuota(getEffectiveGitHubToken(), 'test')}
-                            className="shrink-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium disabled:opacity-60 polaris-btn-press"
+                            className="shrink-0 h-9 px-3 rounded-full border text-xs font-medium disabled:opacity-60 polaris-btn-press"
                             style={{
                               backgroundColor: 'var(--polaris-card)',
                               borderColor: 'var(--polaris-border)',
@@ -1632,7 +1585,7 @@ export default function SettingsPanel() {
                                   : t('settings.tokenClearedToast')
                               );
                             }}
-                            className="shrink-0 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium disabled:opacity-60"
+                            className="shrink-0 h-9 px-3 rounded-full border text-xs font-medium disabled:opacity-60 polaris-btn-press"
                             style={{
                               backgroundColor: 'var(--polaris-card)',
                               borderColor: 'var(--polaris-border)',
@@ -1665,15 +1618,15 @@ export default function SettingsPanel() {
             )}
 
             {activeSubmenu === 'backup' && (
-              <div className="space-y-3 text-xs">
-                <p style={{ color: 'var(--polaris-muted)' }}>
+              <div className="space-y-3.5 text-xs">
+                <p className="leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
                   {t('settings.backupDesc')}
                 </p>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={handleOpenExport}
-                    className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border font-medium"
+                    className="h-11 px-4 inline-flex items-center justify-center gap-1.5 rounded-full border font-medium polaris-btn-press"
                     style={{
                       backgroundColor: 'var(--polaris-surface)',
                       borderColor: 'var(--polaris-border)',
@@ -1690,12 +1643,7 @@ export default function SettingsPanel() {
                       setImportFeedback(null);
                       setImportModalOpen(true);
                     }}
-                    className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border font-medium"
-                    style={{
-                      backgroundColor: 'var(--polaris-surface)',
-                      borderColor: 'var(--polaris-border)',
-                      color: 'var(--polaris-text)'
-                    }}
+                    className="h-11 px-4 inline-flex items-center justify-center gap-1.5 rounded-full font-semibold polaris-sheet-cta polaris-btn-press"
                   >
                     <Upload size={13} />
                     <span>{t('settings.importBtn')}</span>
@@ -1703,9 +1651,7 @@ export default function SettingsPanel() {
                 </div>
               </div>
             )}
-          </div>
-        </div>
-        </ModalPortal>
+        </PolarisSheet>
       )}
 
       {showSignerPicker && (

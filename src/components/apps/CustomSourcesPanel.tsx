@@ -1,5 +1,5 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ModalPortal from '@/components/ModalPortal';
+import PolarisSheet from '@/components/PolarisSheet';
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -1859,7 +1859,7 @@ export default function CustomSourcesPanel({
                   {altSourceSearch.items.map((repo) => (
                     <div
                       key={repo.id}
-                      className="p-2 rounded-lg border flex items-start justify-between gap-2"
+                      className="p-2.5 rounded-2xl border flex items-start justify-between gap-2"
                       style={{
                         backgroundColor: 'var(--polaris-card)',
                         borderColor: 'var(--polaris-border)'
@@ -2075,163 +2075,24 @@ export default function CustomSourcesPanel({
       </p>
 
       {importPreview && (
-        <ModalPortal>
-        <div
-          className="fixed inset-0 z-[100] bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            closeImportPreview();
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('sources.previewTitle')}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[480px] max-h-[84dvh] polaris-sheet sm:rounded-[24px] border p-4 pt-3 flex flex-col gap-3 overflow-hidden"
-            style={{
-              color: 'var(--polaris-text)',
-              paddingBottom: 'calc(1.1rem + env(safe-area-inset-bottom))'
-            }}
-          >
-            <div className="polaris-sheet-handle sm:hidden" />
-            <div
-              className="flex items-center justify-between gap-2 pb-2 border-b"
-              style={{ borderColor: 'var(--polaris-border)' }}
-            >
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold truncate">{t('sources.previewTitle')}</h3>
-                {importPreview.url && (
-                  <p className="text-[11px] truncate" style={{ color: 'var(--polaris-muted)' }}>
-                    {importPreview.url}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                aria-label={t('sources.previewCloseAria')}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  closeImportPreview();
-                }}
-                className="shrink-0 p-1.5 rounded-full"
-                style={{ backgroundColor: 'var(--polaris-pill)', color: 'var(--polaris-muted)' }}
-              >
-                <X size={14} />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-2.5 text-xs">
-              {importPreview.loading && (
-                <div className="py-6 text-center space-y-2" style={{ color: 'var(--polaris-muted)' }}>
-                  <p>{t('sources.previewLoading')}</p>
-                </div>
-              )}
-
-              {!importPreview.loading && importPreview.errorMsg && (
-                <div
-                  className="p-3 rounded-xl border flex items-start gap-2"
-                  style={{
-                    backgroundColor: 'var(--polaris-surface)',
-                    borderColor: 'var(--polaris-border)',
-                    color: 'var(--polaris-muted)'
-                  }}
-                >
-                  <AlertTriangle
-                    size={14}
-                    className="shrink-0 mt-0.5"
-                    style={{ color: 'var(--polaris-health-err)' }}
-                  />
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
-                      {t('sources.previewFailedTitle')}
-                    </div>
-                    <p className="leading-relaxed break-words">{importPreview.errorMsg}</p>
-                    <p className="text-[11px]">{t('sources.previewFailedHint')}</p>
-                  </div>
-                </div>
-              )}
-
-              {!importPreview.loading && !importPreview.errorMsg && importPreview.apps && (
-                <>
-                  <div
-                    className="px-3 py-2 rounded-xl border flex items-center justify-between gap-2"
-                    style={{
-                      backgroundColor: 'var(--polaris-surface)',
-                      borderColor: 'var(--polaris-border)'
-                    }}
-                  >
-                    <span className="font-semibold truncate">
-                      {importPreview.sourceName || t('sources.unnamedSource')}
-                    </span>
-                    <span className="shrink-0 polaris-num" style={{ color: 'var(--polaris-gold)' }}>
-                      {t('apps.statsCount', { count: importPreview.apps.length })}
-                    </span>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    {importPreview.apps.slice(0, 6).map((previewApp) => {
-                      const ver = previewApp.latestVersion || previewApp.channels[0]?.version;
-                      const previewIcon =
-                        isPolarisSelfApp(previewApp) && isGitHubAvatarUrl(previewApp.iconUrl)
-                          ? typeof document !== 'undefined' &&
-                            document.documentElement.getAttribute('data-theme') === 'light'
-                            ? '/icons/icon-light-192.png?v=22'
-                            : '/icons/icon-192.png?v=22'
-                          : previewApp.iconUrl;
-                      return (
-                        <div
-                          key={previewApp.canonicalId}
-                          className="p-2.5 rounded-xl border flex items-center gap-2.5"
-                          style={{
-                            backgroundColor: 'var(--polaris-surface)',
-                            borderColor: 'var(--polaris-border)'
-                          }}
-                        >
-                          <SourceIconBadge
-                            name={previewApp.name}
-                            iconUrl={previewIcon}
-                            sizeClass="w-8 h-8 rounded-lg text-xs"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-medium truncate">{previewApp.name}</span>
-                              {ver && (
-                                <span className="shrink-0 text-[10px] polaris-num" style={{ color: 'var(--polaris-muted)' }}>
-                                  {formatVersionBadge(ver)}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[11px] truncate" style={{ color: 'var(--polaris-muted)' }}>
-                              {locale === 'en'
-                                ? previewApp.summaryEn || previewApp.summary
-                                : previewApp.summary}
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {importPreview.apps.length > 6 && (
-                      <p className="text-center text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
-                        {t('sources.previewMoreHint', { count: importPreview.apps.length })}
-                      </p>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-
-            <div
-              className="pt-2 border-t flex items-center justify-end gap-2 text-xs"
-              style={{ borderColor: 'var(--polaris-border)' }}
-            >
+        <PolarisSheet
+          title={t('sources.previewTitle')}
+          subtitle={
+            importPreview.url ? (
+              <span className="block truncate">{importPreview.url}</span>
+            ) : undefined
+          }
+          ariaLabel={t('sources.previewTitle')}
+          closeAriaLabel={t('sources.previewCloseAria')}
+          onClose={closeImportPreview}
+          layout="flex"
+          bodyClassName="space-y-2.5 text-xs"
+          footer={
+            <div className="flex items-center gap-2.5 text-xs">
               <button
                 type="button"
                 onClick={closeImportPreview}
-                className="px-3.5 py-2 rounded-xl border font-medium"
+                className="flex-1 h-11 px-4 rounded-full border font-medium polaris-btn-press"
                 style={{
                   backgroundColor: 'var(--polaris-surface)',
                   borderColor: 'var(--polaris-border)',
@@ -2245,134 +2106,202 @@ export default function CustomSourcesPanel({
                   type="button"
                   disabled={importPreview.duplicate}
                   onClick={handleConfirmImportSource}
-                  className="px-4 py-2 rounded-xl font-semibold disabled:opacity-50 polaris-btn-press"
-                  style={{
-                    backgroundColor: 'var(--polaris-primary-bg)',
-                    color: 'var(--polaris-primary-fg)'
-                  }}
+                  className="flex-1 h-11 px-4 rounded-full font-semibold disabled:opacity-45 polaris-sheet-cta polaris-btn-press"
                 >
                   {importPreview.duplicate ? t('sources.added') : t('sources.previewConfirm')}
                 </button>
               )}
             </div>
-          </div>
-        </div>
-        </ModalPortal>
-      )}
+          }
+        >
+          {importPreview.loading && (
+            <div className="py-6 text-center space-y-2" style={{ color: 'var(--polaris-muted)' }}>
+              <p>{t('sources.previewLoading')}</p>
+            </div>
+          )}
 
-      {reorderOpen && (
-        <ModalPortal>
-          <div
-            className="fixed inset-0 z-[100] bg-black/60 flex items-end justify-center lg:items-center"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              closeReorderDrawer();
-            }}
-          >
+          {!importPreview.loading && importPreview.errorMsg && (
             <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={t('sources.reorderTitle')}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[480px] max-h-[75dvh] polaris-sheet lg:rounded-3xl border-t lg:border p-4 pt-3 overflow-y-auto space-y-3.5"
+              className="p-3.5 rounded-2xl border flex items-start gap-2"
               style={{
-                color: 'var(--polaris-text)',
-                paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))'
+                backgroundColor: 'var(--polaris-surface)',
+                borderColor: 'var(--polaris-border)',
+                color: 'var(--polaris-muted)'
               }}
             >
-              <div className="polaris-sheet-handle lg:hidden" />
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">{t('sources.reorderTitle')}</h3>
-                <button
-                  type="button"
-                  onClick={closeReorderDrawer}
-                  className="px-3.5 py-1 rounded-full text-xs font-semibold polaris-btn-press"
-                  style={{
-                    backgroundColor: 'var(--polaris-primary-bg)',
-                    color: 'var(--polaris-primary-fg)'
-                  }}
-                >
-                  {t('common.done')}
-                </button>
+              <AlertTriangle
+                size={14}
+                className="shrink-0 mt-0.5"
+                style={{ color: 'var(--polaris-health-err)' }}
+              />
+              <div className="space-y-1.5 min-w-0">
+                <div className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                  {t('sources.previewFailedTitle')}
+                </div>
+                <p className="leading-relaxed break-words">{importPreview.errorMsg}</p>
+                <p className="text-xs">{t('sources.previewFailedHint')}</p>
               </div>
+            </div>
+          )}
 
+          {!importPreview.loading && !importPreview.errorMsg && importPreview.apps && (
+            <>
               <div
-                className="rounded-2xl border divide-y overflow-hidden"
+                className="px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-2"
                 style={{
                   backgroundColor: 'var(--polaris-surface)',
                   borderColor: 'var(--polaris-border)'
                 }}
               >
-                {reorderDraftIds.map((id) => {
-                  const src = customSources.find((s) => s.id === id);
-                  if (!src) return null;
-                  const st = sourceStates[src.id];
-                  const displayName = st?.sourceName || src.name;
-                  const appCount = st?.apps?.length;
-                  const isDragging = draggingSourceId === src.id;
+                <span className="font-semibold truncate">
+                  {importPreview.sourceName || t('sources.unnamedSource')}
+                </span>
+                <span className="shrink-0 polaris-num" style={{ color: 'var(--polaris-gold)' }}>
+                  {t('apps.statsCount', { count: importPreview.apps.length })}
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                {importPreview.apps.slice(0, 6).map((previewApp) => {
+                  const ver = previewApp.latestVersion || previewApp.channels[0]?.version;
+                  const previewIcon =
+                    isPolarisSelfApp(previewApp) && isGitHubAvatarUrl(previewApp.iconUrl)
+                      ? typeof document !== 'undefined' &&
+                        document.documentElement.getAttribute('data-theme') === 'light'
+                        ? '/icons/icon-light-192.png?v=22'
+                        : '/icons/icon-192.png?v=22'
+                      : previewApp.iconUrl;
                   return (
                     <div
-                      key={src.id}
-                      ref={(el) => {
-                        reorderRowRefs.current[src.id] = el;
-                      }}
-                      className="px-3.5 py-2.5 flex items-center justify-between gap-3 select-none"
+                      key={previewApp.canonicalId}
+                      className="p-2.5 rounded-2xl border flex items-center gap-2.5"
                       style={{
-                        borderColor: 'var(--polaris-border)',
-                        position: 'relative',
-                        zIndex: isDragging ? 20 : undefined,
-                        backgroundColor: isDragging ? 'var(--polaris-card)' : undefined,
-                        borderRadius: isDragging ? '12px' : undefined,
-                        boxShadow: isDragging ? '0 10px 28px rgba(0, 0, 0, 0.22)' : undefined,
-                        transform: isDragging
-                          ? `translate3d(0, ${dragOffsetY}px, 0) scale(1.015)`
-                          : undefined,
-                        transition: isDragging ? 'none' : 'transform 160ms ease'
+                        backgroundColor: 'var(--polaris-surface)',
+                        borderColor: 'var(--polaris-border)'
                       }}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <SourceIconBadge
-                          name={displayName}
-                          iconUrl={st?.sourceIconUrl || src.iconUrl}
-                          tintColor={st?.tintColor || src.tintColor}
-                          sizeClass="w-8 h-8 rounded-xl text-xs"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold truncate">{displayName}</div>
-                          <div
-                            className="text-[11px] polaris-num truncate"
-                            style={{ color: 'var(--polaris-muted)' }}
-                          >
-                            {typeof appCount === 'number'
-                              ? t('sources.statusAppCount', { count: appCount })
-                              : t('sources.reorderUnparsed')}
-                          </div>
+                      <SourceIconBadge
+                        name={previewApp.name}
+                        iconUrl={previewIcon}
+                        sizeClass="w-8 h-8 rounded-xl text-xs"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-medium truncate">{previewApp.name}</span>
+                          {ver && (
+                            <span className="shrink-0 text-[10px] polaris-num" style={{ color: 'var(--polaris-muted)' }}>
+                              {formatVersionBadge(ver)}
+                            </span>
+                          )}
                         </div>
+                        <p className="text-xs truncate" style={{ color: 'var(--polaris-muted)' }}>
+                          {locale === 'en'
+                            ? previewApp.summaryEn || previewApp.summary
+                            : previewApp.summary}
+                        </p>
                       </div>
-                      <button
-                        type="button"
-                        aria-label={t('sources.reorderDragAria', { name: displayName })}
-                        onPointerDown={(e) => handleReorderPointerDown(e, src.id)}
-                        onPointerMove={handleReorderPointerMove}
-                        onPointerUp={handleReorderPointerEnd}
-                        onPointerCancel={handleReorderPointerEnd}
-                        className="shrink-0 p-2 -mr-1.5 cursor-grab active:cursor-grabbing"
-                        style={{
-                          color: 'var(--polaris-muted)',
-                          touchAction: 'none'
-                        }}
-                      >
-                        <Menu size={16} strokeWidth={1.75} />
-                      </button>
                     </div>
                   );
                 })}
+                {importPreview.apps.length > 6 && (
+                  <p className="text-center text-xs" style={{ color: 'var(--polaris-muted)' }}>
+                    {t('sources.previewMoreHint', { count: importPreview.apps.length })}
+                  </p>
+                )}
               </div>
-            </div>
+            </>
+          )}
+        </PolarisSheet>
+      )}
+
+      {reorderOpen && (
+        <PolarisSheet
+          title={t('sources.reorderTitle')}
+          ariaLabel={t('sources.reorderTitle')}
+          closeAriaLabel={t('common.done')}
+          onClose={closeReorderDrawer}
+          maxHeightClass="max-h-[75dvh]"
+        >
+          <div
+            className="rounded-2xl border divide-y overflow-hidden"
+            style={{
+              backgroundColor: 'var(--polaris-surface)',
+              borderColor: 'var(--polaris-border)'
+            }}
+          >
+            {reorderDraftIds.map((id) => {
+              const src = customSources.find((s) => s.id === id);
+              if (!src) return null;
+              const st = sourceStates[src.id];
+              const displayName = st?.sourceName || src.name;
+              const appCount = st?.apps?.length;
+              const isDragging = draggingSourceId === src.id;
+              return (
+                <div
+                  key={src.id}
+                  ref={(el) => {
+                    reorderRowRefs.current[src.id] = el;
+                  }}
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-3 select-none"
+                  style={{
+                    borderColor: 'var(--polaris-border)',
+                    position: 'relative',
+                    zIndex: isDragging ? 20 : undefined,
+                    backgroundColor: isDragging ? 'var(--polaris-card)' : undefined,
+                    borderRadius: isDragging ? '12px' : undefined,
+                    boxShadow: isDragging ? '0 10px 28px rgba(0, 0, 0, 0.22)' : undefined,
+                    transform: isDragging
+                      ? `translate3d(0, ${dragOffsetY}px, 0) scale(1.015)`
+                      : undefined,
+                    transition: isDragging ? 'none' : 'transform 160ms ease'
+                  }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <SourceIconBadge
+                      name={displayName}
+                      iconUrl={st?.sourceIconUrl || src.iconUrl}
+                      tintColor={st?.tintColor || src.tintColor}
+                      sizeClass="w-8 h-8 rounded-xl text-xs"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold truncate">{displayName}</div>
+                      <div
+                        className="text-xs polaris-num truncate"
+                        style={{ color: 'var(--polaris-muted)' }}
+                      >
+                        {typeof appCount === 'number'
+                          ? t('sources.statusAppCount', { count: appCount })
+                          : t('sources.reorderUnparsed')}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={t('sources.reorderDragAria', { name: displayName })}
+                    onPointerDown={(e) => handleReorderPointerDown(e, src.id)}
+                    onPointerMove={handleReorderPointerMove}
+                    onPointerUp={handleReorderPointerEnd}
+                    onPointerCancel={handleReorderPointerEnd}
+                    className="shrink-0 p-2 -mr-1.5 cursor-grab active:cursor-grabbing"
+                    style={{
+                      color: 'var(--polaris-muted)',
+                      touchAction: 'none'
+                    }}
+                  >
+                    <Menu size={16} strokeWidth={1.75} />
+                  </button>
+                </div>
+              );
+            })}
           </div>
-        </ModalPortal>
+          <button
+            type="button"
+            onClick={closeReorderDrawer}
+            className="w-full h-11 px-4 rounded-full text-xs font-semibold polaris-sheet-cta polaris-btn-press"
+          >
+            {t('common.done')}
+          </button>
+        </PolarisSheet>
       )}
     </div>
   );

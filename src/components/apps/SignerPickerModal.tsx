@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Wrench, X } from 'lucide-react';
-import ModalPortal from '@/components/ModalPortal';
+import { Check, ChevronDown, ChevronUp, Wrench } from 'lucide-react';
+import PolarisSheet from '@/components/PolarisSheet';
 import { useLocale } from '@/lib/i18n';
 import {
   CUSTOM_SIGNER_PRESETS,
@@ -65,68 +65,24 @@ export default function SignerPickerModal({
     setCustomTemplateInput(customSigner?.template || '');
   }, [customSigner?.name, customSigner?.template]);
 
-  useEffect(() => {
-    const onEsc = () => onClose();
-    window.addEventListener('polaris:escape', onEsc);
-    return () => window.removeEventListener('polaris:escape', onEsc);
-  }, [onClose]);
-
   const signers = getAvailableSigners(customSigner, locale);
   const trimmedTemplate = customTemplateInput.trim();
   const validation = trimmedTemplate ? validateCustomSignerTemplate(trimmedTemplate, locale) : null;
   const previewShortLabel = formatCustomSignerShortLabel(customNameInput, locale);
 
   return (
-    <ModalPortal>
-      <div
-        className="fixed inset-0 z-[100] bg-black/60 flex items-end justify-center lg:items-center"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClose();
-        }}
-      >
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('signer.dialogAria')}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-[480px] max-h-[82dvh] polaris-sheet lg:rounded-3xl border-t lg:border p-4 pt-3 overflow-y-auto space-y-3"
-          style={{
-            color: 'var(--polaris-text)',
-            paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))'
-          }}
-        >
-          <div className="polaris-sheet-handle lg:hidden" />
-          <div
-            className="flex items-start justify-between gap-2 pb-2 border-b"
-            style={{ borderColor: 'var(--polaris-border)' }}
-          >
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold">
-                {mode === 'settings' ? t('signer.titleSettings') : t('signer.titleLaunch')}
-              </h3>
-              <p className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--polaris-muted)' }}>
-                {mode === 'settings'
-                  ? t('signer.subtitleSettings')
-                  : t('signer.subtitleLaunch', { name: appName || 'IPA' })}
-              </p>
-            </div>
-            <button
-              type="button"
-              aria-label={t('signer.closeAria')}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onClose();
-              }}
-              className="shrink-0 p-1 rounded-lg border"
-              style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
-            >
-              <X size={15} />
-            </button>
-          </div>
+    <PolarisSheet
+      title={mode === 'settings' ? t('signer.titleSettings') : t('signer.titleLaunch')}
+      subtitle={
+        mode === 'settings'
+          ? t('signer.subtitleSettings')
+          : t('signer.subtitleLaunch', { name: appName || 'IPA' })
+      }
+      ariaLabel={t('signer.dialogAria')}
+      closeAriaLabel={t('signer.closeAria')}
+      onClose={onClose}
+      maxHeightClass="max-h-[82dvh]"
+    >
 
           <div className="space-y-2">
             {signers.map((signer) => {
@@ -285,14 +241,14 @@ export default function SignerPickerModal({
                     })}
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <input
                       type="text"
                       maxLength={24}
                       value={customNameInput}
                       onChange={(e) => setCustomNameInput(e.target.value)}
                       placeholder={t('signer.customNamePlaceholder')}
-                      className="w-full px-3 py-1.5 rounded-xl border text-[16px] lg:text-xs outline-none"
+                      className="w-full px-3.5 py-2 rounded-2xl border text-[16px] lg:text-xs outline-none"
                       style={{
                         backgroundColor: 'var(--polaris-bg)',
                         borderColor: 'var(--polaris-border)',
@@ -307,7 +263,7 @@ export default function SignerPickerModal({
                       value={customTemplateInput}
                       onChange={(e) => setCustomTemplateInput(e.target.value)}
                       placeholder={t('signer.customTemplatePlaceholder')}
-                      className="w-full px-3 py-1.5 rounded-xl border font-mono text-[16px] lg:text-xs outline-none"
+                      className="w-full px-3.5 py-2 rounded-2xl border font-mono text-[16px] lg:text-xs outline-none"
                       style={{
                         backgroundColor: 'var(--polaris-bg)',
                         borderColor:
@@ -318,7 +274,7 @@ export default function SignerPickerModal({
                       }}
                     />
                     <p
-                      className="text-[10.5px] leading-relaxed"
+                      className="text-xs leading-relaxed"
                       style={{ color: 'var(--polaris-muted)' }}
                     >
                       {t('signer.customPlaceholdersHint')}
@@ -327,7 +283,7 @@ export default function SignerPickerModal({
 
                   {validation && (
                     <p
-                      className="text-[11px] leading-relaxed"
+                      className="text-xs leading-relaxed"
                       style={{
                         color: validation.valid
                           ? 'var(--polaris-gold)'
@@ -343,7 +299,7 @@ export default function SignerPickerModal({
                     </p>
                   )}
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 pt-0.5">
                     <button
                       type="button"
                       disabled={!validation?.valid}
@@ -355,11 +311,7 @@ export default function SignerPickerModal({
                         });
                         setCustomOpen(false);
                       }}
-                      className="flex-1 py-1.5 px-3 rounded-xl text-[11px] font-semibold disabled:opacity-50 polaris-btn-press"
-                      style={{
-                        backgroundColor: 'var(--polaris-primary-bg)',
-                        color: 'var(--polaris-primary-fg)'
-                      }}
+                      className="flex-1 h-11 px-4 rounded-full text-xs font-semibold disabled:opacity-45 polaris-sheet-cta polaris-btn-press"
                     >
                       {t('common.save')}
                     </button>
@@ -372,7 +324,7 @@ export default function SignerPickerModal({
                           setCustomTemplateInput('');
                           setCustomOpen(false);
                         }}
-                        className="shrink-0 py-1.5 px-3 rounded-xl border text-[11px] font-medium"
+                        className="shrink-0 h-11 px-4 rounded-full border text-xs font-medium polaris-btn-press"
                         style={{
                           backgroundColor: 'var(--polaris-card)',
                           borderColor: 'var(--polaris-border)',
@@ -387,8 +339,6 @@ export default function SignerPickerModal({
               )}
             </div>
           )}
-        </div>
-      </div>
-    </ModalPortal>
+    </PolarisSheet>
   );
 }

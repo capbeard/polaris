@@ -137,7 +137,7 @@ export function validateCustomSignerTemplate(
 }
 
 /**
- * 卡片主按钮防折行短名截断：中文/宽字符最多 4 字，英文/ASCII 最多 8 字符，缺省为「自定义」。
+ * 卡片主按钮防折行短名截断：中文/宽字符最多 6 字，英文/ASCII 最多 13 字符（完整兼容 zContainer / LiveContainer），缺省为「自定义」。
  */
 export function formatCustomSignerShortLabel(
   name?: string | null,
@@ -152,7 +152,7 @@ export function formatCustomSignerShortLabel(
   for (const ch of Array.from(cleaned)) {
     const cp = ch.codePointAt(0) ?? 0;
     const width = cp > 0x2e7f ? 2 : 1;
-    if (units + width > 8) break;
+    if (units + width > 13) break;
     out += ch;
     units += width;
   }

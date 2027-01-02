@@ -1033,10 +1033,15 @@ function AppCard({
       >
         {(() => {
           const hasSplitSigner = Boolean(signerHref && mirroredAction);
-          const pillPad = locale === 'en' && hasSplitSigner ? 'px-1.5 py-1' : 'px-2.5 py-1';
-          const leftGap = nested || (locale === 'en' && hasSplitSigner) ? 'gap-1' : 'gap-1.5';
+          const pillPad = hasSplitSigner
+            ? locale === 'en'
+              ? 'px-1.5 py-1 sm:px-2'
+              : 'px-2 py-1 sm:px-2.5'
+            : 'px-2.5 py-1';
+          const pillIconGap = hasSplitSigner ? 'gap-0.5 sm:gap-1' : 'gap-1';
+          const leftGap = nested || hasSplitSigner ? 'gap-1 sm:gap-1.5' : 'gap-1.5';
           return (
-            <div className="flex items-center justify-between gap-1.5 flex-nowrap">
+            <div className="flex items-center justify-between gap-1 sm:gap-1.5 flex-nowrap">
               <div className={`flex items-center shrink-0 flex-nowrap ${leftGap}`}>
                 <button
                   type="button"
@@ -1047,7 +1052,7 @@ function AppCard({
                   }
                   title={isFav ? t('card.saved') : t('card.save')}
                   onClick={(e) => onToggleFavorite(e, app)}
-                  className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press ${pillPad} ${isPopping ? 'polaris-pop' : ''}`}
+                  className={`inline-flex items-center justify-center ${pillIconGap} rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press ${pillPad} ${isPopping ? 'polaris-pop' : ''}`}
                 >
                   <Bookmark
                     size={11}
@@ -1082,7 +1087,7 @@ function AppCard({
                         copyTimerRef.current = null;
                       }, 1500);
                     }}
-                    className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-colors duration-200 polaris-optical-btn polaris-btn-press ${pillPad}`}
+                    className={`inline-flex items-center justify-center ${pillIconGap} rounded-full text-[11px] font-medium whitespace-nowrap transition-colors duration-200 polaris-optical-btn polaris-btn-press ${pillPad}`}
                     style={
                       copiedFeedback
                         ? {
@@ -1109,7 +1114,7 @@ function AppCard({
                     rel="noopener noreferrer"
                     data-polaris-download={isDirectPackage ? '' : undefined}
                     onClick={handleDirectDownloadClick}
-                    className={`inline-flex items-center justify-center gap-1 rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press ${pillPad}`}
+                    className={`inline-flex items-center justify-center ${pillIconGap} rounded-full text-[11px] font-medium whitespace-nowrap polaris-optical-btn polaris-btn-press ${pillPad}`}
                   >
                     {downloadProgressLabel ? <X size={11} strokeWidth={1.75} /> : isDirectPackage ? <Download size={11} strokeWidth={1.75} /> : <ExternalLink size={11} strokeWidth={1.75} />}
                     <span>{downloadProgressLabel ?? primaryButtonLabel}</span>
@@ -1172,7 +1177,7 @@ function AppCard({
                         launchSigner(activeSigner.id);
                       }}
                       className={`inline-flex items-center py-1 text-[11px] font-semibold whitespace-nowrap touch-manipulation transition-opacity hover:opacity-90 ${
-                        nested || locale === 'en' ? 'pl-2 pr-1.5' : 'pl-2.5 pr-1.5'
+                        nested || locale === 'en' ? 'pl-2 pr-1.5' : 'pl-2 pr-1.5 sm:pl-2.5'
                       }`}
                     >
                       <span>{hasUpdate ? t('card.update') : activeSigner.shortLabel}</span>

@@ -359,6 +359,8 @@ export const en: Record<MessageKey, string> = {
   'favorites.batchRateLimitHint': 'Anonymous GitHub API limit (60/hr) reached. Add a local token in Settings → Advanced.',
   'favorites.batchGoSettings': 'Open Settings',
   'favorites.batchStartBtn': 'Start Import ({count})',
+  'favorites.batchStartBtnEmpty': 'Start Import',
+  'favorites.batchClearBtn': 'Clear',
   'favorites.batchImportingBtn': 'Importing…',
   'favorites.batchDone': 'Done',
   'favorites.batchToastImported': 'Imported {count} GitHub repositories',

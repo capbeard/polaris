@@ -2242,19 +2242,21 @@ describe('17. 同步令牌自动复用与自定义 URL Scheme 安装器安全校
       `rawsign://open/${ipaUrl}?file=${encodeURIComponent(fileName)}`
     );
 
-    // shortLabel 防折行截断：中文最多 4 字、英文最多 8 字符、缺省为「自定义」
+    // shortLabel 防折行截断：中文最多 6 字、英文最多 13 字符（完整兼容 zContainer / LiveContainer）、缺省为「自定义」
     assert.equal(formatCustomSignerShortLabel(''), '自定义');
     assert.equal(formatCustomSignerShortLabel('   '), '自定义');
     assert.equal(formatCustomSignerShortLabel('自签神器'), '自签神器');
-    assert.equal(formatCustomSignerShortLabel('超级无敌自定义安装器'), '超级无敌');
+    assert.equal(formatCustomSignerShortLabel('超级无敌自定义安装器'), '超级无敌自定');
     assert.equal(formatCustomSignerShortLabel('GoniXApp'), 'GoniXApp');
-    assert.equal(formatCustomSignerShortLabel('SuperCustomInstaller'), 'SuperCus');
+    assert.equal(formatCustomSignerShortLabel('zContainer'), 'zContainer');
+    assert.equal(formatCustomSignerShortLabel('LiveContainer'), 'LiveContainer');
+    assert.equal(formatCustomSignerShortLabel('SuperCustomInstaller'), 'SuperCustomIn');
 
     const longCustom = { name: '超级无敌自定义安装器', template: 'gonix://install?url={url}' };
     assert.equal(getAvailableSigners(longCustom).length, IOS_SIGNERS.length + 1);
     const customDef = getSignerById('custom', longCustom);
     assert.equal(customDef.id, 'custom');
-    assert.equal(customDef.shortLabel, '超级无敌');
+    assert.equal(customDef.shortLabel, '超级无敌自定');
     assert.equal(customDef.scheme, 'gonix://');
 
     // 保存并设为默认后，清除自定义安装器时自动回退为 lcsign

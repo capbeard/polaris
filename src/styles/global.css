@@ -11,7 +11,10 @@ html[data-theme="dark"] {
   --polaris-pill: rgba(255, 255, 255, 0.06);
   --polaris-border: rgba(255, 255, 255, 0.075);
   --polaris-card-border: rgba(255, 255, 255, 0.055);
-  --polaris-glass-border: rgba(255, 255, 255, 0.11);
+  --polaris-glass-border: rgba(255, 255, 255, 0.14);
+  --polaris-sheet-close-bg: rgba(255, 255, 255, 0.10);
+  --polaris-sheet-close-fg: rgba(245, 245, 247, 0.82);
+  --polaris-sheet-close-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
   --polaris-action-bg: rgba(255, 255, 255, 0.055);
   --polaris-icon-ring: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
   --polaris-star-fg: #b8b2a6;
@@ -98,7 +101,10 @@ html[data-theme="light"] {
   --polaris-pill: rgba(17, 19, 24, 0.055);
   --polaris-border: rgba(17, 19, 24, 0.075);
   --polaris-card-border: rgba(17, 19, 24, 0.06);
-  --polaris-glass-border: rgba(255, 255, 255, 0.72);
+  --polaris-glass-border: rgba(255, 255, 255, 0.78);
+  --polaris-sheet-close-bg: rgba(17, 19, 24, 0.075);
+  --polaris-sheet-close-fg: rgba(17, 24, 39, 0.68);
+  --polaris-sheet-close-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.88);
   --polaris-action-bg: rgba(17, 19, 24, 0.06);
   --polaris-icon-ring: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
   --polaris-star-fg: #6b7280;
@@ -202,8 +208,8 @@ body {
 
 .polaris-status-backdrop {
   background-color: var(--polaris-nav-bg);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(190%);
 }
 
 .polaris-mask-fade-r {
@@ -238,8 +244,8 @@ html {
   background-color: var(--polaris-glass-bg);
   background-image: var(--polaris-glass-sheen);
   border-color: var(--polaris-glass-border);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(190%);
   box-shadow: var(--polaris-glass-shadow);
 }
 
@@ -247,8 +253,8 @@ html {
   background-color: var(--polaris-nav-bg);
   background-image: var(--polaris-glass-sheen);
   border-color: var(--polaris-glass-border);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(190%);
   box-shadow: var(--polaris-glass-shadow);
 }
 
@@ -258,8 +264,8 @@ html {
   background-image: var(--polaris-wallet-glass-sheen);
   border: 1px solid var(--polaris-wallet-glass-border);
   color: var(--polaris-text);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(190%);
   box-shadow: var(--polaris-wallet-glass-shadow);
 }
 
@@ -479,14 +485,30 @@ html[data-theme="light"] .polaris-dock-fade {
 }
 
 .polaris-sheet {
-  border-top-left-radius: 24px;
-  border-top-right-radius: 24px;
+  border-top-left-radius: 28px;
+  border-top-right-radius: 28px;
   background-color: var(--polaris-sheet-bg);
   background-image: var(--polaris-glass-sheen);
   border-color: var(--polaris-glass-border);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  backdrop-filter: blur(24px) saturate(190%);
   box-shadow: var(--polaris-glass-shadow);
+}
+
+/* iOS 26 圆形微光玻璃关闭钮视觉球（外层由 44×44pt 按钮扩充热区） */
+.polaris-sheet-close-orb {
+  background-color: var(--polaris-sheet-close-bg);
+  color: var(--polaris-sheet-close-fg);
+  box-shadow: var(--polaris-sheet-close-shadow);
+  transition: opacity 150ms ease, background-color 150ms ease;
+}
+
+/* 弹窗主 CTA 光学镜面胶囊（浅色曜石黑镜面 / 深色液态鎏金） */
+.polaris-sheet-cta {
+  background: var(--polaris-update-cta-bg);
+  color: var(--polaris-update-cta-fg);
+  border: 1px solid var(--polaris-update-cta-border);
+  box-shadow: var(--polaris-update-cta-shadow);
 }
 
 .polaris-sheet-handle {

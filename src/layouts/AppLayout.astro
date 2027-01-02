@@ -172,8 +172,8 @@ const navItems = [
           id="polaris-legacy-domain-banner"
           role="region"
           aria-label="域名迁移提醒"
-          class="hidden mt-2 mb-2 rounded-xl border px-3 py-2.5 text-[11px] flex-col gap-2"
-          style="background-color: var(--polaris-gold-soft); border-color: var(--polaris-gold-border); color: var(--polaris-text);"
+          class="hidden mt-2 mb-2 rounded-2xl border px-3.5 py-2.5 text-xs polaris-glass flex-col gap-2"
+          style="border-color: var(--polaris-gold-border); color: var(--polaris-text);"
         >
           <div class="flex items-start justify-between gap-2">
             <span id="polaris-legacy-domain-text" class="leading-relaxed">
@@ -183,8 +183,7 @@ const navItems = [
               id="polaris-legacy-domain-close"
               type="button"
               aria-label="关闭"
-              class="shrink-0 w-5 h-5 rounded-full inline-flex items-center justify-center text-xs leading-none"
-              style="color: var(--polaris-muted);"
+              class="shrink-0 w-6 h-6 rounded-full polaris-sheet-close-orb inline-flex items-center justify-center text-xs leading-none polaris-btn-press"
             >
               ×
             </button>
@@ -193,8 +192,8 @@ const navItems = [
             <a
               id="polaris-legacy-domain-backup"
               href="/settings"
-              class="px-2.5 py-1 rounded-full border font-medium"
-              style="background-color: var(--polaris-card); border-color: var(--polaris-gold-border); color: var(--polaris-gold);"
+              class="px-3 py-1 rounded-full border text-xs font-medium polaris-btn-press"
+              style="background-color: var(--polaris-surface); border-color: var(--polaris-gold-border); color: var(--polaris-gold);"
             >
               去备份
             </a>
@@ -203,8 +202,7 @@ const navItems = [
               href="https://polarishub.app"
               target="_blank"
               rel="noopener noreferrer"
-              class="px-2.5 py-1 rounded-full font-semibold"
-              style="background-color: var(--polaris-primary-bg); color: var(--polaris-primary-fg);"
+              class="px-3 py-1 rounded-full text-xs font-semibold polaris-sheet-cta polaris-btn-press"
             >
               前往新域名
             </a>
@@ -215,15 +213,15 @@ const navItems = [
           id="polaris-offline-banner"
           role="status"
           aria-live="polite"
-          class="hidden mt-2 mb-2 rounded-xl border px-3 py-2 text-[11px] items-center justify-between gap-2"
-          style="background-color: var(--polaris-gold-soft); border-color: var(--polaris-gold-border); color: var(--polaris-gold);"
+          class="hidden mt-2 mb-2 rounded-full border px-3.5 py-2 text-xs polaris-glass items-center justify-between gap-2"
+          style="border-color: var(--polaris-gold-border); color: var(--polaris-gold);"
         >
           <span id="polaris-offline-banner-text" class="min-w-0 truncate">当前离线 · 展示缓存数据</span>
           <button
             id="polaris-offline-banner-refresh"
             type="button"
-            class="shrink-0 px-2 py-0.5 rounded-full border font-medium"
-            style="background-color: var(--polaris-card); border-color: var(--polaris-gold-border); color: var(--polaris-gold);"
+            class="shrink-0 px-2.5 py-0.5 rounded-full border text-xs font-medium polaris-btn-press"
+            style="background-color: var(--polaris-surface); border-color: var(--polaris-gold-border); color: var(--polaris-gold);"
           >
             刷新
           </button>
@@ -233,8 +231,8 @@ const navItems = [
           id="polaris-schema-banner"
           role="status"
           aria-live="polite"
-          class="hidden mt-2 mb-2 rounded-xl border px-3 py-2 text-[11px] items-center justify-between gap-2"
-          style="background-color: var(--polaris-surface); border-color: var(--polaris-border); color: var(--polaris-muted);"
+          class="hidden mt-2 mb-2 rounded-full border px-3.5 py-2 text-xs polaris-glass items-center justify-between gap-2"
+          style="color: var(--polaris-muted);"
         >
           <span id="polaris-schema-banner-text" class="min-w-0 truncate">数据格式已升级，建议更新 Polaris 客户端</span>
         </div>
@@ -246,7 +244,7 @@ const navItems = [
         id="polaris-app-reload-banner"
         role="status"
         aria-live="polite"
-        class="hidden fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inset-x-0 mx-auto z-40 w-[calc(100%-1.5rem)] max-w-[456px] rounded-2xl border px-3.5 py-2.5 shadow-lg polaris-tabbar items-center justify-between gap-2.5"
+        class="hidden fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inset-x-0 mx-auto z-40 w-[calc(100%-1.5rem)] max-w-[456px] rounded-full border px-4 py-2.5 shadow-lg polaris-tabbar items-center justify-between gap-2.5"
         style="border-color: var(--polaris-gold-border);"
       >
         <div class="min-w-0 flex items-center gap-2 text-xs">
@@ -259,15 +257,14 @@ const navItems = [
           <button
             id="polaris-app-reload-btn"
             type="button"
-            class="px-2.5 py-1 rounded-full text-[11px] font-semibold"
-            style="background-color: var(--polaris-primary-bg); color: var(--polaris-primary-fg);"
+            class="px-3 py-1 rounded-full text-xs font-semibold polaris-sheet-cta polaris-btn-press"
           >
             刷新
           </button>
           <button
             id="polaris-app-reload-close"
             type="button"
-            class="px-2 py-1 rounded-full border text-[11px]"
+            class="px-2.5 py-1 rounded-full border text-xs polaris-btn-press"
             style="background-color: var(--polaris-surface); border-color: var(--polaris-border); color: var(--polaris-muted);"
           >
             稍后

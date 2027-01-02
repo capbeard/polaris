@@ -607,8 +607,8 @@ export default function FavoritesPanel() {
                 showToast(t('common.storageWriteFailed'));
               }
             }}
-            className="shrink-0 p-1.5 rounded-lg border"
-            style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
+            className="shrink-0 w-8 h-8 rounded-full inline-flex items-center justify-center polaris-optical-btn polaris-btn-press"
+            style={{ color: 'var(--polaris-muted)' }}
           >
             <Trash2 size={13} />
           </button>

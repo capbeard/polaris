@@ -357,6 +357,8 @@ export const zhCN = {
   'favorites.batchRateLimitHint': '匿名访问受限（60 次/时），可在设置→进阶配置本地 GitHub Token 提升配额。',
   'favorites.batchGoSettings': '前往设置',
   'favorites.batchStartBtn': '开始导入 ({count})',
+  'favorites.batchStartBtnEmpty': '开始导入',
+  'favorites.batchClearBtn': '清空',
   'favorites.batchImportingBtn': '导入中…',
   'favorites.batchDone': '完成',
   'favorites.batchToastImported': '已批量导入 {count} 个 GitHub 仓库',

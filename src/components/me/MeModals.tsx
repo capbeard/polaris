@@ -6,10 +6,9 @@ import {
   MessageSquare,
   Send,
   Share,
-  Shield,
-  X
+  Shield
 } from 'lucide-react';
-import ModalPortal from '@/components/ModalPortal';
+import PolarisSheet from '@/components/PolarisSheet';
 import { useLocale } from '@/lib/i18n';
 import { isNativeIos } from '@/lib/native';
 import { sanitizeHttpsUrl } from '@/lib/url';
@@ -43,129 +42,88 @@ export function ReviewFavoriteModal({ fav, latestHref, onClose }: ReviewModalPro
   };
 
   return (
-    <ModalPortal>
-    <div
-      className="fixed inset-0 z-[100] bg-black/60 flex items-end justify-center"
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClose();
-      }}
+    <PolarisSheet
+      title={fav.snapshot.title}
+      ariaLabel={fav.snapshot.title}
+      closeAriaLabel={t('favorites.reviewCloseAria')}
+      onClose={onClose}
+      maxHeightClass="max-h-[82dvh]"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={fav.snapshot.title}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[480px] max-h-[82dvh] polaris-sheet border-t p-4 pt-3 overflow-y-auto space-y-3"
-        style={{
-          color: 'var(--polaris-text)',
-          paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))'
-        }}
-      >
-        <div className="polaris-sheet-handle" />
-        <div
-          className="flex items-start justify-between gap-2 pb-2 border-b"
-          style={{ borderColor: 'var(--polaris-border)' }}
-        >
-          <h3 className="text-sm font-semibold leading-snug">{fav.snapshot.title}</h3>
-          <button
-            type="button"
-            aria-label={t('favorites.reviewCloseAria')}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-            }}
-            className="shrink-0 p-1 rounded-lg border"
-            style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
-          >
-            <X size={15} />
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--polaris-muted)' }}>
-          <span>{typeLabelMap[fav.type] || t('favorites.typeSaved')}</span>
-          {(fav.snapshot.sourceName) && (
-            <span>{t('favorites.reviewSource', { name: fav.snapshot.sourceName })}</span>
-          )}
-          {(fav.snapshot.publishedAt) && (
-            <span>· {formatShortDate(fav.snapshot.publishedAt)}</span>
-          )}
-        </div>
-
-        {(fav.snapshot.summary) && (
-          <p className="text-xs leading-relaxed">
-            {fav.snapshot.summary}
-          </p>
+      <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--polaris-muted)' }}>
+        <span>{typeLabelMap[fav.type] || t('favorites.typeSaved')}</span>
+        {(fav.snapshot.sourceName) && (
+          <span>{t('favorites.reviewSource', { name: fav.snapshot.sourceName })}</span>
         )}
+        {(fav.snapshot.publishedAt) && (
+          <span>· {formatShortDate(fav.snapshot.publishedAt)}</span>
+        )}
+      </div>
 
-        {resolvedKeyPoints.length > 0 && (
-          <div
-            className="p-3 rounded-xl border space-y-1.5 text-xs"
+      {(fav.snapshot.summary) && (
+        <p className="text-xs leading-relaxed">
+          {fav.snapshot.summary}
+        </p>
+      )}
+
+      {resolvedKeyPoints.length > 0 && (
+        <div
+          className="p-3.5 rounded-2xl border space-y-1.5 text-xs"
+          style={{
+            backgroundColor: 'var(--polaris-surface)',
+            borderColor: 'var(--polaris-border)'
+          }}
+        >
+          <div className="font-semibold">{t('favorites.reviewKeyPoints')}</div>
+          <ul className="list-disc pl-4 space-y-1" style={{ color: 'var(--polaris-muted)' }}>
+            {resolvedKeyPoints.map((pt, i) => (
+              <li key={i} className="leading-relaxed">
+                {pt}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {resolvedBackground && (
+        <div
+          className="p-3.5 rounded-2xl border space-y-1 text-xs leading-relaxed"
+          style={{
+            backgroundColor: 'var(--polaris-bg)',
+            borderColor: 'var(--polaris-border)'
+          }}
+        >
+          <div className="font-semibold">{t('favorites.reviewBackground')}</div>
+          <p style={{ color: 'var(--polaris-muted)' }}>{resolvedBackground}</p>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2 pt-1 text-xs">
+        {latestHref && (
+          <a
+            href={latestHref}
+            className="flex-1 h-11 px-4 rounded-full inline-flex items-center justify-center text-center font-semibold polaris-sheet-cta polaris-btn-press"
+          >
+            {t('favorites.reviewOpenPage')}
+          </a>
+        )}
+        {safeExternalUrl && (
+          <a
+            href={safeExternalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex-1 h-11 px-4 inline-flex items-center justify-center gap-1 rounded-full border font-medium polaris-btn-press"
             style={{
               backgroundColor: 'var(--polaris-surface)',
-              borderColor: 'var(--polaris-border)'
+              borderColor: 'var(--polaris-border)',
+              color: 'var(--polaris-text)'
             }}
           >
-            <div className="font-semibold">{t('favorites.reviewKeyPoints')}</div>
-            <ul className="list-disc pl-4 space-y-1" style={{ color: 'var(--polaris-muted)' }}>
-              {resolvedKeyPoints.map((pt, i) => (
-                <li key={i} className="leading-relaxed">
-                  {pt}
-                </li>
-              ))}
-            </ul>
-          </div>
+            <span>{t('favorites.reviewOpenOriginal')}</span>
+            <ExternalLink size={12} />
+          </a>
         )}
-
-        {resolvedBackground && (
-          <div
-            className="p-3 rounded-xl border space-y-1 text-xs leading-relaxed"
-            style={{
-              backgroundColor: 'var(--polaris-bg)',
-              borderColor: 'var(--polaris-border)'
-            }}
-          >
-            <div className="font-semibold">{t('favorites.reviewBackground')}</div>
-            <p style={{ color: 'var(--polaris-muted)' }}>{resolvedBackground}</p>
-          </div>
-        )}
-
-        <div className="flex flex-wrap gap-2 pt-1 text-xs">
-          {latestHref && (
-            <a
-              href={latestHref}
-              className="flex-1 py-2.5 rounded-xl text-center font-semibold"
-              style={{
-                backgroundColor: 'var(--polaris-primary-bg)',
-                color: 'var(--polaris-primary-fg)'
-              }}
-            >
-              {t('favorites.reviewOpenPage')}
-            </a>
-          )}
-          {safeExternalUrl && (
-            <a
-              href={safeExternalUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex-1 inline-flex items-center justify-center gap-1 py-2.5 rounded-xl border font-medium"
-              style={{
-                backgroundColor: 'var(--polaris-surface)',
-                borderColor: 'var(--polaris-border)',
-                color: 'var(--polaris-text)'
-              }}
-            >
-              <span>{t('favorites.reviewOpenOriginal')}</span>
-              <ExternalLink size={12} />
-            </a>
-          )}
-        </div>
       </div>
-    </div>
-    </ModalPortal>
+    </PolarisSheet>
   );
 }
 
@@ -180,82 +138,46 @@ export function ExportBackupModal({ exportJson, onClose, onCopy, onDownload }: E
   const { t } = useLocale();
   const nativeIos = isNativeIos();
   return (
-    <ModalPortal>
-    <div
-      className="fixed inset-0 z-[100] bg-black/60 flex items-end justify-center"
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClose();
-      }}
+    <PolarisSheet
+      title={t('settings.exportModalTitle')}
+      ariaLabel={t('settings.exportBtn')}
+      closeAriaLabel={t('common.close')}
+      onClose={onClose}
+      maxHeightClass="max-h-[82dvh]"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('settings.exportBtn')}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[480px] max-h-[82dvh] polaris-sheet border-t p-4 pt-3 overflow-y-auto space-y-3"
+      <pre
+        className="p-3.5 rounded-2xl border font-mono text-xs overflow-x-auto max-h-60"
         style={{
-          paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))'
+          backgroundColor: 'var(--polaris-bg)',
+          borderColor: 'var(--polaris-border)',
+          color: 'var(--polaris-muted)'
         }}
       >
-        <div className="polaris-sheet-handle" />
-        <div
-          className="flex items-center justify-between pb-2 border-b"
-          style={{ borderColor: 'var(--polaris-border)' }}
-        >
-          <h3 className="text-sm font-semibold">{t('settings.exportModalTitle')}</h3>
-          <button
-            type="button"
-            aria-label={t('common.close')}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-            }}
-            className="p-1 rounded-lg border"
-            style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
-          >
-            <X size={15} />
-          </button>
-        </div>
-        <pre
-          className="p-3 rounded-xl border font-mono text-xs overflow-x-auto max-h-60"
+        {exportJson}
+      </pre>
+      <div className="grid grid-cols-2 gap-2.5 pt-1">
+        <button
+          type="button"
+          onClick={() => onCopy(exportJson, t('settings.exportCopiedToast'))}
+          className="h-11 px-4 rounded-full border text-xs font-medium polaris-btn-press"
           style={{
-            backgroundColor: 'var(--polaris-bg)',
+            backgroundColor: 'var(--polaris-surface)',
             borderColor: 'var(--polaris-border)',
-            color: 'var(--polaris-muted)'
+            color: 'var(--polaris-text)'
           }}
         >
-          {exportJson}
-        </pre>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => onCopy(exportJson, t('settings.exportCopiedToast'))}
-            className="py-2 rounded-xl border text-xs font-medium"
-            style={{
-              backgroundColor: 'var(--polaris-surface)',
-              borderColor: 'var(--polaris-border)',
-              color: 'var(--polaris-text)'
-            }}
-          >
-            {t('settings.exportCopyAll')}
-          </button>
-          <button
-            type="button"
-            onClick={onDownload}
-            className="inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold"
-            style={{ backgroundColor: 'var(--polaris-primary-bg)', color: 'var(--polaris-primary-fg)' }}
-          >
-            {nativeIos && <Share size={13} />}
-            <span>{nativeIos ? t('settings.exportShareFile') : t('settings.exportDownload')}</span>
-          </button>
-        </div>
+          {t('settings.exportCopyAll')}
+        </button>
+        <button
+          type="button"
+          onClick={onDownload}
+          className="h-11 px-4 inline-flex items-center justify-center gap-1.5 rounded-full text-xs font-semibold polaris-sheet-cta polaris-btn-press"
+        >
+          {nativeIos && <Share size={13} />}
+          <span>{nativeIos ? t('settings.exportShareFile') : t('settings.exportDownload')}</span>
+        </button>
       </div>
-    </div>
-    </ModalPortal>
+    </PolarisSheet>
   );
 }
 
@@ -278,112 +200,74 @@ export function ImportBackupModal({
 }: ImportModalProps) {
   const { t } = useLocale();
   return (
-    <ModalPortal>
-    <div
-      className="fixed inset-0 z-[100] bg-black/60 flex items-end justify-center"
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClose();
-      }}
+    <PolarisSheet
+      title={t('settings.importModalTitle')}
+      subtitle={t('settings.importModalHint')}
+      ariaLabel={t('settings.importBtn')}
+      closeAriaLabel={t('common.close')}
+      onClose={onClose}
+      maxHeightClass="max-h-[82dvh]"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('settings.importBtn')}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[480px] max-h-[82dvh] polaris-sheet border-t p-4 pt-3 overflow-y-auto space-y-3"
+      <label
+        className="w-full h-11 px-4 rounded-full border text-xs font-medium inline-flex items-center justify-center text-center cursor-pointer polaris-btn-press"
         style={{
-          paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))'
+          backgroundColor: 'var(--polaris-surface)',
+          borderColor: 'var(--polaris-border)',
+          color: 'var(--polaris-text)'
         }}
       >
-        <div className="polaris-sheet-handle" />
+        {t('settings.importSelectFile')}
+        <input
+          type="file"
+          accept="application/json,.json"
+          onChange={onFileChange}
+          className="hidden"
+        />
+      </label>
+      <textarea
+        rows={5}
+        value={importText}
+        onChange={(e) => onChangeText(e.target.value)}
+        placeholder={t('settings.importPlaceholder')}
+        className="w-full p-3 rounded-2xl border font-mono text-[16px] lg:text-xs outline-none resize-none"
+        style={{
+          backgroundColor: 'var(--polaris-bg)',
+          borderColor: 'var(--polaris-border)',
+          color: 'var(--polaris-text)'
+        }}
+      />
+      {importFeedback && (
         <div
-          className="flex items-center justify-between pb-2 border-b"
-          style={{ borderColor: 'var(--polaris-border)' }}
-        >
-          <h3 className="text-sm font-semibold">{t('settings.importModalTitle')}</h3>
-          <button
-            type="button"
-            aria-label={t('common.close')}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-            }}
-            className="p-1 rounded-lg border"
-            style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
-          >
-            <X size={15} />
-          </button>
-        </div>
-        <p className="text-xs" style={{ color: 'var(--polaris-muted)' }}>
-          {t('settings.importModalHint')}
-        </p>
-        <label
-          className="block w-full py-2 px-3 rounded-xl border text-xs text-center cursor-pointer"
+          className="p-3 rounded-2xl border text-xs space-y-1"
           style={{
             backgroundColor: 'var(--polaris-surface)',
-            borderColor: 'var(--polaris-border)',
-            color: 'var(--polaris-text)'
+            borderColor: 'var(--polaris-border)'
           }}
         >
-          {t('settings.importSelectFile')}
-          <input
-            type="file"
-            accept="application/json,.json"
-            onChange={onFileChange}
-            className="hidden"
-          />
-        </label>
-        <textarea
-          rows={5}
-          value={importText}
-          onChange={(e) => onChangeText(e.target.value)}
-          placeholder={t('settings.importPlaceholder')}
-          className="w-full p-2.5 rounded-xl border font-mono text-[16px] lg:text-xs outline-none"
-          style={{
-            backgroundColor: 'var(--polaris-bg)',
-            borderColor: 'var(--polaris-border)',
-            color: 'var(--polaris-text)'
-          }}
-        />
-        {importFeedback && (
           <div
-            className="p-2.5 rounded-xl border text-xs space-y-1"
             style={{
-              backgroundColor: 'var(--polaris-surface)',
-              borderColor: 'var(--polaris-border)'
+              color: importFeedback.ok
+                ? 'var(--polaris-health-ok)'
+                : 'var(--polaris-health-err)'
             }}
           >
-            <div
-              style={{
-                color: importFeedback.ok
-                  ? 'var(--polaris-health-ok)'
-                  : 'var(--polaris-health-err)'
-              }}
-            >
-              {importFeedback.message}
-            </div>
-            {importFeedback.warnings.map((w, i) => (
-              <div key={i} style={{ color: 'var(--polaris-muted)' }}>
-                {w}
-              </div>
-            ))}
+            {importFeedback.message}
           </div>
-        )}
-        <button
-          type="button"
-          onClick={onConfirm}
-          className="w-full py-2.5 rounded-xl text-xs font-semibold"
-          style={{ backgroundColor: 'var(--polaris-primary-bg)', color: 'var(--polaris-primary-fg)' }}
-        >
-          {t('settings.importConfirm')}
-        </button>
-      </div>
-    </div>
-    </ModalPortal>
+          {importFeedback.warnings.map((w, i) => (
+            <div key={i} style={{ color: 'var(--polaris-muted)' }}>
+              {w}
+            </div>
+          ))}
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={onConfirm}
+        className="w-full h-11 px-4 rounded-full text-xs font-semibold polaris-sheet-cta polaris-btn-press"
+      >
+        {t('settings.importConfirm')}
+      </button>
+    </PolarisSheet>
   );
 }
 
@@ -405,68 +289,32 @@ export function InfoLegalModal({ mode = 'about', appVersion, siteConfig, onClose
   const isEn = locale === 'en';
 
   return (
-    <ModalPortal>
-    <div
-      className="fixed inset-0 z-[100] bg-black/60 flex items-end justify-center lg:items-center"
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClose();
-      }}
+    <PolarisSheet
+      title={t('settings.aboutTitle')}
+      ariaLabel={t('settings.aboutTitle')}
+      closeAriaLabel={t('settings.aboutCloseAria')}
+      onClose={onClose}
+      maxHeightClass="max-h-[82dvh]"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('settings.aboutTitle')}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[480px] max-h-[82dvh] polaris-sheet lg:rounded-3xl border-t lg:border p-4 pt-3 overflow-y-auto space-y-3.5"
-        style={{
-          paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))'
-        }}
-      >
-        <div className="polaris-sheet-handle lg:hidden" />
-        <div
-          className="flex items-center justify-between pb-2 border-b"
-          style={{ borderColor: 'var(--polaris-border)' }}
-        >
-          <h3 className="text-sm font-semibold" style={{ color: 'var(--polaris-text)' }}>
-            {t('settings.aboutTitle')}
-          </h3>
-          <button
-            type="button"
-            aria-label={t('settings.aboutCloseAria')}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-            }}
-            className="p-1 rounded-lg border"
-            style={{ borderColor: 'var(--polaris-border)', color: 'var(--polaris-muted)' }}
-          >
-            <X size={15} />
-          </button>
-        </div>
-
-        <div className="space-y-1.5 text-xs leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
-          <div>
-            <p style={{ color: 'var(--polaris-text)' }} className="font-semibold text-sm">
-              Polaris v{appVersion} — {isEn ? t('settings.aboutSlogan') : (siteConfig?.slogan || t('settings.aboutSlogan'))}
-            </p>
-            {!isEn && (
-              <p className="text-[11px] mt-0.5 opacity-80">
-                Open-source app &amp; sideload radar.
-              </p>
-            )}
-          </div>
-          <p>{isEn ? t('settings.aboutText') : (siteConfig?.aboutText || t('settings.aboutText'))}</p>
-          <p
-            className="text-[11px] font-medium pt-0.5"
-            style={{ color: 'var(--polaris-text)' }}
-          >
-            {t('settings.aboutBadges')}
+      <div className="space-y-1.5 text-xs leading-relaxed" style={{ color: 'var(--polaris-muted)' }}>
+        <div>
+          <p style={{ color: 'var(--polaris-text)' }} className="font-semibold text-sm">
+            Polaris v{appVersion} — {isEn ? t('settings.aboutSlogan') : (siteConfig?.slogan || t('settings.aboutSlogan'))}
           </p>
+          {!isEn && (
+            <p className="text-xs mt-0.5 opacity-80">
+              Open-source app &amp; sideload radar.
+            </p>
+          )}
         </div>
+        <p>{isEn ? t('settings.aboutText') : (siteConfig?.aboutText || t('settings.aboutText'))}</p>
+        <p
+          className="text-xs font-medium pt-0.5"
+          style={{ color: 'var(--polaris-text)' }}
+        >
+          {t('settings.aboutBadges')}
+        </p>
+      </div>
 
         <div
           className="rounded-2xl border divide-y text-xs overflow-hidden"
@@ -591,8 +439,6 @@ export function InfoLegalModal({ mode = 'about', appVersion, siteConfig, onClose
             )}
           </div>
         </div>
-      </div>
-    </div>
-    </ModalPortal>
+    </PolarisSheet>
   );
 }
