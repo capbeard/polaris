@@ -37,7 +37,8 @@ export const STORAGE_KEYS = {
   gistSyncToken: 'polaris:gist-sync-token:v1',
   gistSyncMeta: 'polaris:gist-sync-meta:v1',
   appsTab: 'polaris:apps-tab:v1',
-  lastUsedSigner: 'polaris:last-signer:v1'
+  lastUsedSigner: 'polaris:last-signer:v1',
+  searchHistory: 'polaris:search-history:v1'
 } as const;
 
 const ORPHANED_STORAGE_KEYS = [
@@ -343,6 +344,67 @@ export function setLastUsedSigner(signerId: IosSignerId): void {
     if (prev === signerId) return;
     window.localStorage.setItem(STORAGE_KEYS.lastUsedSigner, signerId);
     emitStorageChange();
+  } catch {
+    // ignore
+  }
+}
+
+export const SEARCH_HISTORY_MAX_ITEMS = 6;
+
+function normalizeSearchHistoryList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(trimmed);
+    if (result.length >= SEARCH_HISTORY_MAX_ITEMS) break;
+  }
+  return result;
+}
+
+/** Read device-local recent search queries (never exported in JSON backups or Gist sync). */
+export function getSearchHistory(): string[] {
+  if (!isBrowser()) return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.searchHistory);
+    if (!raw) return [];
+    return normalizeSearchHistoryList(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+/** Record a non-empty search query at the top of device-local history (case-insensitive dedup, max 6). */
+export function addSearchHistory(rawQuery: string): string[] {
+  const trimmed = typeof rawQuery === 'string' ? rawQuery.trim() : '';
+  const current = getSearchHistory();
+  if (!trimmed) return current;
+  const lower = trimmed.toLowerCase();
+  const next = [trimmed, ...current.filter((item) => item.toLowerCase() !== lower)].slice(
+    0,
+    SEARCH_HISTORY_MAX_ITEMS
+  );
+  if (isBrowser()) {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.searchHistory, JSON.stringify(next));
+    } catch {
+      // Silent fallback in Safari/WKWebView private mode or full quota
+    }
+  }
+  return next;
+}
+
+/** Clear all device-local recent search queries. */
+export function clearSearchHistory(): void {
+  if (!isBrowser()) return;
+  try {
+    window.localStorage.removeItem(STORAGE_KEYS.searchHistory);
   } catch {
     // ignore
   }

@@ -25,6 +25,7 @@ import { isBlankIcon } from '@/lib/iconProbe';
 import { useLocale } from '@/lib/i18n';
 import {
   applyMirrorUrl,
+  buildMirrorDownloadCandidates,
   formatVersionBadge,
   isPrereleaseVersion
 } from '@/lib/mirror';
@@ -367,11 +368,12 @@ export default function UpdatableAppRow({
   );
 
   const ipaDl = useIpaDownload(
-    () => onToast?.(t('card.downloadFailed')),
+    ({ usedMirror }) =>
+      onToast?.(t(usedMirror ? 'card.downloadFailedMirror' : 'card.downloadFailed')),
     () => handleRecordDownload(true)
   );
   const downloadProgressLabel =
-    ipaDl.percent === null ? null : ipaDl.percent >= 0 ? `%` : '...';
+    ipaDl.percent === null ? null : ipaDl.percent >= 0 ? `${ipaDl.percent}%` : '...';
 
   const launchSigner = (signerId: IosSignerId, customIpaUrl?: string, customFileName?: string) => {
     const targetUrl = customIpaUrl || mirroredAction?.url;
@@ -1062,7 +1064,12 @@ export default function UpdatableAppRow({
                       ipaDl.cancel();
                       return;
                     }
-                    if (ipaDl.start(mirroredAction.url, ipaFileName)) {
+                    const candidates = buildMirrorDownloadCandidates(
+                      mirroredAction.originalUrl,
+                      prefs,
+                      siteConfig
+                    );
+                    if (ipaDl.start(candidates, ipaFileName)) {
                       e.preventDefault();
                       triggerHaptic('medium');
                       return;

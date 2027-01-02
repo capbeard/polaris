@@ -39,11 +39,14 @@ import { toNativeRouteUrl, triggerHaptic } from '@/lib/native';
 import { expandQuerySynonyms, scoreLocalAppMatch } from '@/lib/searchSynonyms';
 import {
   STORAGE_CHANGE_EVENT,
+  addSearchHistory,
   buildAppFavoriteSnapshot,
+  clearSearchHistory,
   getCustomSources,
   getDefaultPrefs,
   getFavorites,
   getPrefs,
+  getSearchHistory,
   toggleFavorite
 } from '@/lib/storage';
 import { sanitizeAvatarSrc, sanitizeHttpsUrl, sanitizeSourceUrl } from '@/lib/url';
@@ -143,6 +146,7 @@ export default function GlobalSearchModal() {
   tRef.current = t;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [searchHistory, setSearchHistory] = useState<string[]>([]);
   const [searchScope, setSearchScope] = useState<SearchScope>('local');
   const [expandedGroups, setExpandedGroups] = useState<{
     fav: boolean;
@@ -182,6 +186,7 @@ export default function GlobalSearchModal() {
     setCustomSources(getCustomSources().filter((s) => (s.platform || 'ios') === 'ios'));
     setSourceCache(readCustomSourceCache());
     setLiveReleases(getCachedLiveReleases());
+    setSearchHistory(getSearchHistory());
   }, []);
 
   const ensureCatalogsLoaded = useCallback(async () => {
@@ -350,10 +355,23 @@ export default function GlobalSearchModal() {
     setToastMsg(saved ? tRef.current('apps.toast.favAdded') : tRef.current('apps.toast.favRemoved'));
   }, []);
 
+  const recordSearchHistory = useCallback((raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    setSearchHistory(addSearchHistory(trimmed));
+  }, []);
+
+  const handleClearSearchHistory = useCallback(() => {
+    triggerHaptic('selection');
+    clearSearchHistory();
+    setSearchHistory([]);
+  }, []);
+
   const handleGitHubSearch = useCallback(
     async (overrideQuery?: string) => {
       const q = (overrideQuery ?? query).trim();
       if (!q) return;
+      recordSearchHistory(q);
       const reqId = ++ghReqIdRef.current;
       inspectingGhIdsRef.current.clear();
       setSearchScope((prev) => {
@@ -381,7 +399,20 @@ export default function GlobalSearchModal() {
         fallbackUrl: res.fallbackUrl
       });
     },
-    [query]
+    [query, recordSearchHistory]
+  );
+
+  const handleSelectHistoryTerm = useCallback(
+    (term: string) => {
+      triggerHaptic('selection');
+      setQuery(term);
+      resetLocalExpansion();
+      recordSearchHistory(term);
+      if (searchScope === 'github') {
+        void handleGitHubSearch(term);
+      }
+    },
+    [handleGitHubSearch, recordSearchHistory, resetLocalExpansion, searchScope]
   );
 
   const handleInspectGhHit = useCallback(
@@ -866,6 +897,40 @@ export default function GlobalSearchModal() {
               );
               return (
                 <div className="space-y-4">
+                  {searchHistory.length > 0 && (
+                    <section className="space-y-2">
+                      <div className="flex items-center justify-between px-0.5 text-xs">
+                        <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                          {t('search.recentTitle')}
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={handleClearSearchHistory}
+                          className="text-[11px] font-medium transition-opacity hover:opacity-80 polaris-btn-press"
+                          style={{ color: 'var(--polaris-muted)' }}
+                        >
+                          {t('search.recentClear')}
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {searchHistory.map((term) => (
+                          <button
+                            key={term.toLowerCase()}
+                            type="button"
+                            onClick={() => handleSelectHistoryTerm(term)}
+                            className="max-w-full truncate px-3 py-1.5 rounded-xl border text-xs font-medium polaris-btn-press"
+                            style={{
+                              backgroundColor: 'var(--polaris-card)',
+                              borderColor: 'var(--polaris-border)',
+                              color: 'var(--polaris-text)'
+                            }}
+                          >
+                            {term}
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )}
                   {activePlatformCollections.length > 0 && (
                     <section className="space-y-2.5">
                       <div className="flex items-center justify-between px-0.5 text-xs">
@@ -897,7 +962,15 @@ export default function GlobalSearchModal() {
 
             {/* 本地作用域视图 */}
             {searchScope === 'local' && trimmedQuery && (
-              <>
+              <div
+                className="space-y-5"
+                onClickCapture={(e) => {
+                  const target = e.target as HTMLElement | null;
+                  if (target?.closest('article, [data-nested-app-card]')) {
+                    recordSearchHistory(query);
+                  }
+                }}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px]" style={{ color: 'var(--polaris-muted)' }}>
                     {catalogLoading && !hasLocalResults
@@ -1110,19 +1183,55 @@ export default function GlobalSearchModal() {
                     </button>
                   </div>
                 )}
-              </>
+              </div>
             )}
 
             {/* GitHub 作用域视图：首行直接展示加载态与仓库结果 */}
             {searchScope === 'github' && (
               <>
                 {!trimmedQuery ? (
-                  <p
-                    className="text-center text-xs py-12"
-                    style={{ color: 'var(--polaris-muted)' }}
-                  >
-                    {t('search.ghEmptyInputHint')}
-                  </p>
+                  <div className="space-y-4">
+                    {searchHistory.length > 0 && (
+                      <section className="space-y-2">
+                        <div className="flex items-center justify-between px-0.5 text-xs">
+                          <h2 className="font-semibold" style={{ color: 'var(--polaris-text)' }}>
+                            {t('search.recentTitle')}
+                          </h2>
+                          <button
+                            type="button"
+                            onClick={handleClearSearchHistory}
+                            className="text-[11px] font-medium transition-opacity hover:opacity-80 polaris-btn-press"
+                            style={{ color: 'var(--polaris-muted)' }}
+                          >
+                            {t('search.recentClear')}
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {searchHistory.map((term) => (
+                            <button
+                              key={term.toLowerCase()}
+                              type="button"
+                              onClick={() => handleSelectHistoryTerm(term)}
+                              className="max-w-full truncate px-3 py-1.5 rounded-xl border text-xs font-medium polaris-btn-press"
+                              style={{
+                                backgroundColor: 'var(--polaris-card)',
+                                borderColor: 'var(--polaris-border)',
+                                color: 'var(--polaris-text)'
+                              }}
+                            >
+                              {term}
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+                    )}
+                    <p
+                      className={`text-center text-xs ${searchHistory.length > 0 ? 'pt-2 pb-4' : 'py-12'}`}
+                      style={{ color: 'var(--polaris-muted)' }}
+                    >
+                      {t('search.ghEmptyInputHint')}
+                    </p>
+                  </div>
                 ) : !ghState || ghState.query !== query.trim() ? (
                   <div
                     className="polaris-card border p-6 text-center space-y-3 text-xs"

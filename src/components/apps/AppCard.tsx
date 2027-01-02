@@ -41,6 +41,7 @@ import {
 import { useIpaDownload } from '@/lib/native/useIpaDownload';
 import {
   applyMirrorUrl,
+  buildMirrorDownloadCandidates,
   compareVersions,
   formatVersionBadge,
   isPrereleaseVersion,
@@ -604,8 +605,10 @@ function AppCard({
       .finally(() => setHistoryLoading(false));
   };
 
-  const ipaDl = useIpaDownload(() => onToast?.(t('card.downloadFailed')), () =>
-    handleRecordDownload(true)
+  const ipaDl = useIpaDownload(
+    ({ usedMirror }) =>
+      onToast?.(t(usedMirror ? 'card.downloadFailedMirror' : 'card.downloadFailed')),
+    () => handleRecordDownload(true)
   );
   const handleDirectDownloadClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -615,7 +618,12 @@ function AppCard({
       ipaDl.cancel();
       return;
     }
-    if (ipaDl.start(mirroredAction.url, ipaFileName)) {
+    const candidates = buildMirrorDownloadCandidates(
+      mirroredAction.originalUrl,
+      prefs,
+      siteConfig
+    );
+    if (ipaDl.start(candidates, ipaFileName)) {
       e.preventDefault();
       triggerHaptic('medium');
       return;

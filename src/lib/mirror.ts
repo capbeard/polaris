@@ -346,6 +346,54 @@ export function applyMirrorUrl(
   };
 }
 
+/**
+ * Build an ordered, deduplicated failover URL list for native .ipa downloads:
+ * - Non-GitHub binary URL or mirror disabled -> [rawUrl]
+ * - Mirror enabled with valid custom prefix -> [customMirroredUrl, rawUrl]
+ * - Mirror enabled with built-in mirrors -> [activeMirrorUrl, ...otherValidMirrorUrls, rawUrl]
+ */
+export function buildMirrorDownloadCandidates(
+  rawUrl: string,
+  prefs: UserPrefs,
+  config: SiteConfig | null
+): string[] {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!trimmed) return [];
+  if (!prefs.mirror.enabled || !isGitHubDownloadUrl(trimmed)) {
+    return [trimmed];
+  }
+
+  const seen = new Set<string>();
+  const candidates: string[] = [];
+  const pushUnique = (url: string) => {
+    if (!url || seen.has(url)) return;
+    seen.add(url);
+    candidates.push(url);
+  };
+
+  const custom = prefs.mirror.customPrefix.trim();
+  if (custom && isSafeHttpsUrl(custom)) {
+    const prefix = custom.endsWith('/') ? custom : `${custom}/`;
+    pushUnique(`${prefix}${trimmed}`);
+    pushUnique(trimmed);
+    return candidates;
+  }
+
+  const validMirrors = (config?.mirrors || []).filter((m) => m && isSafeHttpsUrl(m.prefix));
+  const activeId = prefs.mirror.activeMirrorId;
+  const activeMirror = activeId ? validMirrors.find((m) => m.id === activeId) : undefined;
+  const orderedMirrors = activeMirror
+    ? [activeMirror, ...validMirrors.filter((m) => m.id !== activeMirror.id)]
+    : validMirrors;
+
+  for (const mirror of orderedMirrors) {
+    const prefix = mirror.prefix.endsWith('/') ? mirror.prefix : `${mirror.prefix}/`;
+    pushUnique(`${prefix}${trimmed}`);
+  }
+  pushUnique(trimmed);
+  return candidates;
+}
+
 const PREFIXED_SEMVER_RE =
   /^(?:[A-Za-z][A-Za-z0-9._/-]*?[-_/])?v*(\d+(?:\.\d+)+(?:[-+_][0-9A-Za-z._+-]+)?)$/i;
 const SIMPLE_V_VERSION_RE = /^v+(\d+(?:\.\d+)*(?:[-+_][0-9A-Za-z._+-]+)?)$/i;

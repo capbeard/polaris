@@ -4813,4 +4813,148 @@ describe('收藏页批量粘贴 GitHub 仓库解析（parseBatchGitHubRepos）',
   });
 });
 
+describe('v0.8.2 原生 IPA 下载多镜像故障转移候选链（buildMirrorDownloadCandidates）', () => {
+  const sampleIpaUrl = 'https://github.com/SideStore/SideStore/releases/download/0.5.8/SideStore.ipa';
+  const sampleConfig = {
+    appVersion: '0.8.1',
+    mirrors: [
+      { id: 'm1', name: '镜像 1', prefix: 'https://mirror1.example.com/' },
+      { id: 'm2', name: '镜像 2', prefix: 'https://mirror2.example.com' },
+      { id: 'm3', name: '镜像 3', prefix: 'https://mirror3.example.com/' },
+      { id: 'm-dup', name: '重复镜像', prefix: 'https://mirror2.example.com/' },
+      { id: 'm-bad', name: '非法镜像', prefix: 'http://insecure.example.com/' }
+    ]
+  };
+
+  it('未开启镜像加速时直接返回官方直连单元素数组', async () => {
+    const { buildMirrorDownloadCandidates } = await import('@/lib/mirror');
+    const { getDefaultPrefs } = await import('@/lib/storage');
+    const prefs = getDefaultPrefs();
+    prefs.mirror.enabled = false;
+    prefs.mirror.activeMirrorId = 'm2';
+
+    assert.deepEqual(
+      buildMirrorDownloadCandidates(sampleIpaUrl, prefs, sampleConfig),
+      [sampleIpaUrl]
+    );
+  });
+
+  it('非 GitHub 二进制直链（第三方源或发布页 HTML）不改写', async () => {
+    const { buildMirrorDownloadCandidates } = await import('@/lib/mirror');
+    const { getDefaultPrefs } = await import('@/lib/storage');
+    const prefs = getDefaultPrefs();
+    prefs.mirror.enabled = true;
+    prefs.mirror.activeMirrorId = 'm2';
+
+    const thirdPartyUrl = 'https://cdn.example.org/files/App.ipa';
+    const releasePageUrl = 'https://github.com/SideStore/SideStore/releases/tag/0.5.8';
+    assert.deepEqual(
+      buildMirrorDownloadCandidates(thirdPartyUrl, prefs, sampleConfig),
+      [thirdPartyUrl]
+    );
+    assert.deepEqual(
+      buildMirrorDownloadCandidates(releasePageUrl, prefs, sampleConfig),
+      [releasePageUrl]
+    );
+  });
+
+  it('开启镜像且填写合法自定义镜像时返回 [自定义镜像, 官方直连] 并自动补斜杠', async () => {
+    const { buildMirrorDownloadCandidates } = await import('@/lib/mirror');
+    const { getDefaultPrefs } = await import('@/lib/storage');
+    const prefs = getDefaultPrefs();
+    prefs.mirror.enabled = true;
+    prefs.mirror.customPrefix = 'https://my-proxy.example.com';
+
+    assert.deepEqual(buildMirrorDownloadCandidates(sampleIpaUrl, prefs, sampleConfig), [
+      `https://my-proxy.example.com/${sampleIpaUrl}`,
+      sampleIpaUrl
+    ]);
+  });
+
+  it('开启镜像且使用内置镜像时按「当前选中 → 其余有效镜像 → 官方直连」有序去重', async () => {
+    const { buildMirrorDownloadCandidates } = await import('@/lib/mirror');
+    const { getDefaultPrefs } = await import('@/lib/storage');
+    const prefs = getDefaultPrefs();
+    prefs.mirror.enabled = true;
+    prefs.mirror.customPrefix = '';
+    prefs.mirror.activeMirrorId = 'm2';
+
+    assert.deepEqual(buildMirrorDownloadCandidates(sampleIpaUrl, prefs, sampleConfig), [
+      `https://mirror2.example.com/${sampleIpaUrl}`,
+      `https://mirror1.example.com/${sampleIpaUrl}`,
+      `https://mirror3.example.com/${sampleIpaUrl}`,
+      sampleIpaUrl
+    ]);
+  });
+});
+
+describe('v0.8.2 全局搜索 6 条本地历史（getSearchHistory / addSearchHistory / clearSearchHistory）', () => {
+  beforeEach(() => {
+    globalThis.localStorage.clear();
+  });
+
+  it('支持大小写不敏感去重、置顶排序、上限 6 条截断与空串忽略', async () => {
+    const {
+      SEARCH_HISTORY_MAX_ITEMS,
+      addSearchHistory,
+      clearSearchHistory,
+      exportBackupJson,
+      getSearchHistory
+    } = await import('@/lib/storage');
+
+    assert.equal(SEARCH_HISTORY_MAX_ITEMS, 6);
+    assert.deepEqual(getSearchHistory(), []);
+
+    // 空串与纯空白忽略
+    assert.deepEqual(addSearchHistory(''), []);
+    assert.deepEqual(addSearchHistory('   '), []);
+
+    addSearchHistory('  SideStore  ');
+    addSearchHistory('Feather');
+    addSearchHistory('LiveContainer');
+    addSearchHistory('EeveeSpotify');
+    addSearchHistory('uYouEnhanced');
+    addSearchHistory('Delta');
+    assert.deepEqual(getSearchHistory(), [
+      'Delta',
+      'uYouEnhanced',
+      'EeveeSpotify',
+      'LiveContainer',
+      'Feather',
+      'SideStore'
+    ]);
+
+    // 插入第 7 条截断最旧的 SideStore
+    addSearchHistory('Apollo');
+    assert.deepEqual(getSearchHistory(), [
+      'Apollo',
+      'Delta',
+      'uYouEnhanced',
+      'EeveeSpotify',
+      'LiveContainer',
+      'Feather'
+    ]);
+
+    // 大小写不敏感去重并置顶
+    addSearchHistory('feather');
+    assert.deepEqual(getSearchHistory(), [
+      'feather',
+      'Apollo',
+      'Delta',
+      'uYouEnhanced',
+      'EeveeSpotify',
+      'LiveContainer'
+    ]);
+
+    // 严禁写入 JSON 备份
+    const backupText = JSON.stringify(exportBackupJson());
+    assert.equal(backupText.includes('uYouEnhanced'), false);
+    assert.equal(backupText.includes('searchHistory'), false);
+
+    // 清空
+    clearSearchHistory();
+    assert.deepEqual(getSearchHistory(), []);
+  });
+});
+
 
