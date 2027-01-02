@@ -1,6 +1,6 @@
 # DECISIONS — 新世界决定记录（唯一真相源）
 
-规则：只增不删；推翻的决定划掉并标注日期与替代项。任何人（站长/Muse/Antigravity）动手前先读本文件，不凭记忆改结构。
+规则：只增不删；推翻的决定划掉并标注日期与替代项。任何人（站长/维护者/开发端）动手前先读本文件，不凭记忆改结构。
 
 ## 2026-12-17 定版
 - 名称「新世界」，口号「推开门，就是新世界」；面向小白与爱好者
@@ -35,12 +35,12 @@
 - 安卓自填源格式：支持 F-Droid 兼容 JSON（`index-v2.json`/`index-v1.json`）、新世界通用 JSON 与 TG 频道源；下载镜像失败兜底采用下载弹窗内常驻一键切换提示条
 - 我的软件源展示：切换至「我的软件源」标签后直接展示已添加源，底部「添加自定义源（进阶）」表单默认折叠（无源时自动展开）
 - 路由升级：四 Tab 路由正式为 `/`、`/apps`、`/selfhost`、`/me`，保留 `/sideload` → `/apps`、`/build` → `/selfhost` 静态重定向
-- 协作推送：Windows 本机负责前端编码、构建、390px 验证与本地提交打包，远程仓库推送与线上 Workers 部署验证由 Muse 侧配合完成
+- 协作推送：Windows 本机负责前端编码、构建、390px 验证与本地提交打包，远程仓库推送与线上 Workers 部署验证由 维护者 侧配合完成
 
 ## 2026-12-18 验收定稿
 - 信息流内容形态（闭环段实现）：卡片展示标题 + 2~3 句大白话摘要 + 来源头像/频道 + 时间 + 原帖跳转链接；点击进入扩展详情视图展示 AI 改写要点、背景说明与关联应用/容器互动卡；**不展示原帖全文**，原帖仅作外链跳转并注明来源与日期
 - 配置占位规范：`site.json` 中未由站长确认的 Telegram 频道/反馈地址置空并标注「待站长确认」，禁止未确认 `t.me` 链接上线
-- 协同推送已打通：已配置单仓库 Deploy Key，由 Antigravity 直接 `git push origin main` 推送，不再传递压缩包
+- 协同推送已打通：已配置单仓库 Deploy Key，由 开发端 直接 `git push origin main` 推送，不再传递压缩包
 
 ## 2026-12-18 闭环段定稿（Stage B）
 - SSR 水合安全：`getDefaultPrefs()` 固定返回 `platform: 'ios'`，设备系统平台探测仅在客户端 `getPrefs()` 首次无缓存时执行，杜绝 React #418 水合不匹配
@@ -53,7 +53,7 @@
 - 开源双榜与安卓同步管线：`scripts/pipeline/` 零外部依赖 ESM 脚本直连 GitHub API 与 Docker Hub API，定时工作流 `.github/workflows/sync-data.yml` 默认通过 `vars.ENABLE_PIPELINE == 'true'` 开关受控启用
 - 频道与 Bot 占位严格保护：`sources.config.json` 中未确认句柄默认 `enabled: false`；`TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` 绝不入库，仅由 CI Secrets 注入 `notify-telegram.mjs`
 - 服务推荐位完全配置化：代理与 AI 中转推荐位通过 `site.json` 的 `curatedServices` 注入精选页底部，强制标明价格与风险提示，确认前 `url` 保持为空
-- 新手引导文案与 `docs/HANDOFF.md` 对齐：iOS 四步（认识签名 → 购买签名或自签 → 下载签名工具 → 添加源并使用）、安卓四步（认识 APK 安装 → 允许未知来源 → 下载应用 → 添加源并使用）、私服四步（认识私服与 Docker 容器 → 选服务器 → 连接服务器 → 部署第一个容器并使用）
+- 新手引导文案与 历史交接文档 对齐：iOS 四步（认识签名 → 购买签名或自签 → 下载签名工具 → 添加源并使用）、安卓四步（认识 APK 安装 → 允许未知来源 → 下载应用 → 添加源并使用）、私服四步（认识私服与 Docker 容器 → 选服务器 → 连接服务器 → 部署第一个容器并使用）
 - 仓库二进制过滤：`.gitignore` 新增 `*.apk` 与 `*.ipa`，避免测试安装包误提交入库
 - 频道与反馈双模式（2026-12-18 验收定稿）：`site.json` 中 `telegramChannelUrl` 与 `telegramFeedbackUrl` 作为官方默认（未确认前留空显示待确认），`UserPrefs.telegramOverride` 在「我的」页提供本地自定义频道/反馈覆盖（留空用官方，填写即覆盖）
 - 双榜指标补齐原则：所有容器卡片同时展示 GitHub 星标与 Docker Hub 拉取量两个指标位，公开 API 无数据时显式标注「暂无数据」不留空；官方镜像徽章仅 `isOfficialImage === true` 时显示
@@ -111,32 +111,32 @@
 - 体积透明度与增强分型：应用目录卡片展示安装包大小（KB/MB/GB），私服管线同步 Docker Hub Tag `imageSizeBytes` 并在容器卡片直接展示 `镜像体积`；功能增强区明确拆分并标注「脚本仓库」与「网络聚合脚本」（单文件脚本直链及文件名标识）。
 - 顶部去重与我的页二级菜单化：全站 `AppLayout.astro` 移除顶部页面大标题及深浅色按钮，四页顶部仅留品牌 Logo + 副标题；「我的」页保留顶部统计与默认折叠收藏，将「我的软件源」「偏好设置（含全站唯一外观模式切换）」「Telegram 提醒与频道」「备份与恢复」统一收入 `.nw-sheet` 二级菜单，`sw.js` 升级 `nw-cache-v18`。
 
-## 2026-12-18（Antigravity · v1.6.0 四页交互修正与提醒闭环）
+## 2026-12-18（开发端 · v1.6.0 四页交互修正与提醒闭环）
 - 发现页排序按钮与悬浮刷新：排序切换改为与 `/apps` 一致的单按钮样式放在三分类右侧同一行，取消第二行排序栏；刷新按钮改为右下角避开底部悬浮毛玻璃 TabBar 的圆形悬浮按钮（FAB）。
 - 发现页恢复 TG 双频道：在 `scripts/pipeline/sources.config.json` 重新启用 `tg-zaihua`（在花科技圈）与 `tg-xsbb`（小声逼逼），与 8 个软件热榜并存并保持同源打散连续不超 2 条。
 - 功能增强聚焦脚本仓库：取消「网络聚合脚本」分类与标签页，仅保留「脚本仓库」；新增 `author` 展示与按脚本名称/作者/代理工具搜索筛选。
 - 私服入门路线首次引导化：取消「入门路线」常驻 Tab 与「新手先看」横幅，改为首次访问弹出 5 步 `RoadmapGuideSheet` 引导，跳过不再弹，在「我的 → 偏好设置 → 新手引导」可重置重看。
 - 可更新红点提醒与 TG Bot 推送：`AppLayout.astro` 底栏「我的」Tab 新增 `#nw-me-badge` 红点徽章（可更新 `> 0` 时显示并指向 `/me?filter=updatable` 直达「我的收藏 → 待更新」）；`scripts/pipeline/notify-telegram.mjs` 支持按 `TELEGRAM_SUBSCRIBED_IDS` 过滤推送收藏应用新版并附带深链，`sw.js` 升级 `nw-cache-v19`。
 
-## 2026-12-18（Antigravity · v1.7.0 来源精简、信息密度提升、16 款脚本仓库与四页悬浮刷新统一）
+## 2026-12-18（开发端 · v1.7.0 来源精简、信息密度提升、16 款脚本仓库与四页悬浮刷新统一）
 - 科技新闻来源定版精简：删除 GitHub 趋势（`githubTrending`）、少数派热门（`sspaiHot`）、Hacker News（`hnConfig`）与 Product Hunt（`productHuntConfig`）及对应抓取代码，主信息流与归档仅保留「在花科技圈」「小声逼逼」「小众软件热榜」「小众软件推荐」「吾爱破解今日热榜」「V2EX 技术社区」。
 - 发现页二级筛选与收藏置顶：科技新闻新增横向来源筛选胶囊；应用/Docker 动态按已下载/已收藏优先置顶再排序，并放宽卡片摘要至 80–120 字统一行高、应用/Docker 卡片直显 2–3 条版本要点，原帖仅保留作溯源外链。
 - 软件源自动展开与脚本仓库扩容：`CustomSourcesPanel` 自动加载并默认展开已添加的 JSON 软件源，未添加时提供 `/me?submenu=sources` 快捷跳转与公开预设勾选；`enhancements.json` 扩容至 16 个开源合规脚本仓库。
 - 全站悬浮刷新统一与我的页精简：四页统一使用右下角圆形悬浮刷新按钮（FAB）；我的页移除「Telegram 官方频道」入口及自定义频道配置，「Telegram 提醒与频道」改名为「提醒更新」，`sw.js` 升级至 `nw-cache-v20`。
 
-## 2026-12-18（Antigravity · v1.8.0 资讯去热榜与去重、分享、图标及 iOS HIG 语义令牌收口）
+## 2026-12-18（开发端 · v1.8.0 资讯去热榜与去重、分享、图标及 iOS HIG 语义令牌收口）
 - 移除「小众软件热榜」：删除 `appinnHot` 配置与抓取，主列表与月度归档同步清零 `src-appinn-hot`，保留「小众软件推荐」并统一归档名称，科技新闻收敛为「在花科技圈 / 小声逼逼 / 小众软件推荐 / 吾爱破解今日热榜 / V2EX 技术社区」五源。
 - 频道摘要去重与容量提升：`sync-feed.mjs` 与 `DiscoverFeed.tsx` 剥离重复标题首句避免标题正文重合；`maxFeedItems` 提至 `200`（三类动态同步扩量至 141 条）。
 - 应用分享与软件源图标：`AppsHub.tsx` 新增 Web Share / 剪贴板降级分享按钮；`CustomSourcesPanel.tsx` 为解析后的软件源应用渲染 `iconUrl` 图标并保留首字母回退占位。
 - 我的页去刷新与 iOS HIG 过渡收口：移除「我的」页悬浮刷新按钮，仅发现/应用/私服三页保留并加宽 `<main>` `pb-36` 防遮挡；安装 `mobile-ios-design` 技能，并在 `global.css` 引入 SwiftUI 1:1 语义令牌（`--bg-primary`、`--label-primary`、`--separator` 等）与 `AppLayout.astro` 顶部安全区适配，`sw.js` 升级 `nw-cache-v21`。
 
-## 2026-12-18（Antigravity · v1.9.0 分享/操作位置/排序平台切换、应用动态去重与图标切换终版）
+## 2026-12-18（开发端 · v1.9.0 分享/操作位置/排序平台切换、应用动态去重与图标切换终版）
 - 应用卡片操作与微信分享优化：`handleShareApp` 仅向 `navigator.share` 传递 `{ title, url: 站内深链 }` 解决 iOS 微信分享扩展因安装包直链或重复 text 闪退问题，降级复制「应用名 + 版本 + 链接」；应用卡片右上角仅保留「获取」，「收藏」移至底部「分享」右侧并采用统一样式。
 - 应用页顶栏排序与平台快切：排序按钮（`按热度` / `按时间`）移至吸顶一级分类栏右侧不遮挡二级分类，「高星热门」数量行新增一键切换 `iOS / 安卓` 分段按钮。
 - 发现页应用动态去重：`sync-feed.mjs` 与 `DiscoverFeed.tsx` 移除 `应用名（iOS/安卓开源）同步新版本` 重复前缀，扩大展示应用说明并在简介较短时自动追加安装包体积。
 - 双主题应用图标切换：`UserPrefs` 新增 `appIcon`（`pro` 专业门光 / `piggy` 一家三口萌系小猪），`MePanel.tsx` 偏好设置增加可视化「修改图标」入口，`AppLayout.astro` 同步更新顶部品牌图标及 `<link rel="icon">` / `apple-touch-icon`，`sw.js` 升级至 `nw-cache-v22`。
 
-## 2026-12-18（Antigravity · v2.0.0 极简线条图标、桌面缓存刷新、全文展开、左右手势滑动与直链分享去重）
+## 2026-12-18（开发端 · v2.0.0 极简线条图标、桌面缓存刷新、全文展开、左右手势滑动与直链分享去重）
 - 发现页卡片降噪与正文展开：移除卡片顶部「科技新闻 / 应用动态 / Docker 动态」分类胶囊；管线补齐 TG/RSS/V2EX 全文 `detail`，新闻卡底部「原帖」前新增内联「展开 / 收起」按钮展示完整正文，同时统一简化「前往原帖」为「原帖」。
 - 三页左右手势切换：新增通用 `useSwipeTabs` 手势钩子并接入发现页（新闻/应用/Docker）、应用页（高星热门/我的软件源/功能增强）与私服页（双榜热门/按用途），自动避开横向滚动筛选条避免误触。
 - Apple Store 风格线条图标与桌面缓存破除：重绘极简等轴测圆角线条魔方 `icon.svg` 并渲染全尺寸 PNG；为小猪萌系主题同步生成 `piggy-180/192/512.png` 兼容 iOS `apple-touch-icon`；`manifest.webmanifest` 与 `AppLayout.astro` 统一带 `?v=20` 并新增 `apple-touch-icon-precomposed` 解决 iPhone 添加桌面旧图标缓存问题。
@@ -240,7 +240,7 @@
 
 - 触发隔离：`.github/workflows/build-ipa.yml` 改为 `workflow_dispatch`（可选 `version`）+ `push: tags: ['ipa-v*']`，移除分支 push 触发，确保常规提交与每小时 `sync-data.yml` 不触发 macOS 构建，三套 workflow 互不阻塞。
 - 版本与双留：由 tag 自动推导 `MARKETING_VERSION` 并通过 `PlistBuddy` 双重校验主包与 `ShareExtension.appex` 版本一致、断言无 `embedded.mobileprovision`；产物同时留存 Actions artifact（30 天）与 GitHub Release（`.ipa` + `.sha256` + 完整签名与移除扩展说明，支持幂等覆盖）。工程基准 `MARKETING_VERSION` 对齐 `0.1.0`。
-- `ipa-source` 同步契约：本地 Deploy Key 仅限 `capbeard/newworld` 写入，无法直推 `capbeard/ipa-source`。由 Muse/站长将 `capbeard/newworld` 的真实 Release 条目写入 `capbeard/ipa-source/apps.json`，并同步处理 star 保活与 `clean_version()` 对 `ipa-v` 前缀的剥离，确保每小时 `update-source.yml` 自动刷新 `lcsign.json` 不误删不误显。
+- `ipa-source` 同步契约：本地 Deploy Key 仅限 `capbeard/newworld` 写入，无法直推 `capbeard/ipa-source`。由 维护者/站长将 `capbeard/newworld` 的真实 Release 条目写入 `capbeard/ipa-source/apps.json`，并同步处理 star 保活与 `clean_version()` 对 `ipa-v` 前缀的剥离，确保每小时 `update-source.yml` 自动刷新 `lcsign.json` 不误删不误显。
 
 
 ## 2026-12-23 (feat/ipa-mvp · `ipa-v0.1.1`)：修复 iOS 原生壳无扩展名路由跳转（方案 A）
@@ -265,7 +265,7 @@
 - **分支合并策略**：`origin/main`（`d6fa975`）仅含每小时管线数据提交（22 个 `public/data/apps/**` 与 `public/data/feed/**` JSON），已合入 `feat/ipa-mvp`（合并提交 `611480d`），冲突的 6 个 `index`/`notes` 文件采用 `main` 最新数据并统一补齐 `schemaVersion: 1` 与 `generatedAt`，`public/data/config/site.json` 保留 Polaris 配置；`main` 保持不动以保障现有 PWA。
 - **新手引导迁出应用至 README**：删除 `src/components/OnboardingModal.tsx` 及无引用旧组件 `MePanel.tsx`、`RoadmapGuideSheet.tsx`；移除设置页「使用说明」三按钮卡片，改为唯一外链「新手指南（README）」直达仓库主页 `#快速上手`；`README.md` 完整重写为 Polaris 首页与四步快速上手指南（安装 IPA / 添加软件源 / 收藏与下载追踪 / 长按切换签名工具）。保留 `UserPrefs.onboarding` 可选字段以兼容旧 JSON 备份导入。
 - **去顶栏与顶部防透遮罩**：移除 `AppLayout.astro` 顶部品牌 `<header>`（图标 + Polaris + 口号），所有页面直达内容（品牌保留在设置页关于弹窗与 README）；新增固定 `.nw-status-backdrop`（`fixed top-0 inset-x-0 z-30 h-[env(safe-area-inset-top)]`）适配深浅双色毛玻璃/近不透明底，同步更新 `meta[name="theme-color"]`（深色 `#090b10` / 浅色 `#f2f2f7`）；`DiscoverFeed` / `AppsHub` / `SelfhostHub` 吸顶筛选栏改为 `sticky top-[env(safe-area-inset-top)]` 紧贴安全区下沿。
-- **保留与外部待办**：Bundle ID（`app.newworld.ios` / `.ShareExtension`）、`newworld://` Scheme、`nw:*` 存储键、四底栏、进阶私服、深浅双版图标、镜像加速默认开启与长按 5 款签名工具全部保持不变。仓外引用（`capbeard/ipa-source` 下载链接、Cloudflare Workers Git 连接与 `newworld.finn199502.workers.dev`、Telegram `@newworld_app*`、Deploy Key 标题）不在本仓修改范围，已列清单交站长/Muse 处理。
+- **保留与外部待办**：Bundle ID（`app.newworld.ios` / `.ShareExtension`）、`newworld://` Scheme、`nw:*` 存储键、四底栏、进阶私服、深浅双版图标、镜像加速默认开启与长按 5 款签名工具全部保持不变。仓外引用（`capbeard/ipa-source` 下载链接、Cloudflare Workers Git 连接与 `newworld.finn199502.workers.dev`、Telegram `@newworld_app*`、Deploy Key 标题）不在本仓修改范围，已列清单交站长/维护者 处理。
 
 
 ## 2026-12-24 (feat/ipa-mvp · `v0.3.0`)：架构收口、Bundle ID 改名 `app.polaris.ios`、体验精修与桌面端适配
