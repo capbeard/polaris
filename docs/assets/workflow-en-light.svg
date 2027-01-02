@@ -10,7 +10,7 @@
   <line x1="252" y1="95" x2="308" y2="95" stroke="#57606a" stroke-width="2" marker-end="url(#arr)"/>
   <rect x="320" y="30" width="280" height="130" rx="16" fill="#eaf2fb" stroke="#2f6fb2" stroke-width="1.5"/>
   <text x="460" y="82" text-anchor="middle" font-size="24" font-weight="700" fill="#0d2137">Polaris</text>
-  <text x="460" y="112" text-anchor="middle" font-size="16" fill="#2f6fb2">Above your signer</text>
+  <text x="460" y="112" text-anchor="middle" font-size="16" fill="#2f6fb2">Discover · Track · Handoff</text>
   <text x="460" y="136" text-anchor="middle" font-size="13" fill="#6e8cae">Above your signer</text>
   <line x1="612" y1="95" x2="668" y2="95" stroke="#57606a" stroke-width="2" marker-end="url(#arr)"/>
   <rect x="680" y="45" width="230" height="100" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
