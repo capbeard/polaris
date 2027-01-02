@@ -66,6 +66,18 @@ You already have LCSign, Feather, SideStore, AltStore, TrollStore, or LiveContai
 **Two steps**: ① Open [polarishub.app](https://polarishub.app/) to discover and track apps, or download the [unsigned IPA](https://github.com/capbeard/polaris/releases/latest) and install it with any signer (AltStore Classic can subscribe to the official source `https://raw.githubusercontent.com/capbeard/polaris/main/altstore-source.json`); ② pick your usual signer under Settings → Default Signing Tool, and enable preset sources or paste a third-party source URL under Apps → Sources. Favorites move between the two via JSON export or Gist sync.
 
 <details>
+<summary>Tips & Hidden Gems</summary>
+
+1. **Tap any card for full details**: Expand any app card to view full release notes, one-tap on-device translation, multi-platform tags, and the last 5 historical releases.
+2. **Track any public GitHub repo**: Even if an app isn't in the curated catalog, switch Global Search to `GitHub` to find `.ipa` releases and save them for automatic ETag update tracking.
+3. **Cross-source search & drag-to-reorder**: Add multiple AltStore / Polaris feeds to browse in a 3D carousel, drag to reorder, and search across all subscribed sources at once.
+4. **Custom signer URL schemes**: Configure custom URL scheme templates for any third-party signer or container under **Settings → Default Signer**.
+5. **Zero-backend private Gist sync**: Sync your Favorites, custom sources, and preferences via a private GitHub Gist (tokens stay strictly on-device and are never exported or uploaded).
+6. **One-handed iOS touches**: Tap the active bottom tab while scrolled to smoothly return to top and refresh; in-app `.ipa` downloads show live progress and open the native share sheet when ready.
+
+</details>
+
+<details>
 <summary>Local Development & Build</summary>
 
 Requirements: Node.js >= 24
