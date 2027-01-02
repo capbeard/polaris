@@ -466,8 +466,8 @@ const GITHUB_RESERVED_OWNERS = new Set([
 
 const GITHUB_OWNER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]{1,100}$/;
-const GITHUB_URL_EXTRACT_RE =
-  /(?:https?:\/\/)?(?:www\.)?github\.com\/([^/?#\s)\]>"']+)\/([^/?#\s)\]>"']+)/i;
+const GITHUB_URL_GLOBAL_RE =
+  /(?<![A-Za-z0-9._/-])(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/([A-Za-z0-9_.-]+)(?=$|[/?#\s)\]>"'<,;:!！。；：？（）【】《》，、]|[^\x00-\x7F])/gi;
 const BARE_OWNER_REPO_RE = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/([A-Za-z0-9_.-]+)$/;
 
 export interface BatchGitHubReposParseResult {
@@ -480,8 +480,9 @@ export interface BatchGitHubReposParseResult {
 }
 
 /**
- * Parse a freeform paste (newlines, spaces, commas, mixed GitHub URLs or bare `owner/repo`)
- * into normalized lowercase `owner/repo` identifiers, filtering reserved paths and capping count.
+ * Parse a freeform paste (newlines, spaces, commas, mixed chat logs, Markdown, HTML bookmarks,
+ * GitHub URLs or bare `owner/repo`) into normalized lowercase `owner/repo` identifiers,
+ * filtering reserved paths and non-repository URLs while preserving source order.
  */
 export function parseBatchGitHubRepos(
   rawText: string,
@@ -491,39 +492,53 @@ export function parseBatchGitHubRepos(
     return { repos: [], totalMatched: 0, truncated: false };
   }
   const limit = Math.max(1, Math.floor(maxCount));
+  const candidates: Array<{ index: number; key: string }> = [];
+
+  const normalizePair = (owner: string, rawRepo: string): string | null => {
+    const ownerLower = owner.toLowerCase();
+    if (!GITHUB_OWNER_RE.test(owner) || GITHUB_RESERVED_OWNERS.has(ownerLower)) return null;
+    const repo = rawRepo.replace(/\.git$/i, '').replace(/\.+$/, '');
+    if (!repo || repo === '.' || repo === '..' || !GITHUB_REPO_RE.test(repo)) return null;
+    return `${ownerLower}/${repo.toLowerCase()}`;
+  };
+
+  // Pass 1: Global scan for GitHub repository URLs inside HTML attributes, Markdown, or prose.
+  const blank = (m: string) => ' '.repeat(m.length);
+  const maskedAfterUrls = rawText.replace(GITHUB_URL_GLOBAL_RE, (full, owner: string, rawRepo: string, offset: number) => {
+    const key = normalizePair(owner, rawRepo);
+    if (key) {
+      candidates.push({ index: offset, key });
+    }
+    return blank(full);
+  });
+
+  // Mask remaining URLs and HTML tags/attributes so non-GitHub paths or MIME types cannot leak into bare parsing.
+  const maskedForBare = maskedAfterUrls
+    .replace(/https?:\/\/[^\s"'<>，、；。！？）)】》]+/gi, blank)
+    .replace(/<[^>]*>/g, blank);
+
+  // Pass 2: Scan remaining bare `owner/repo` tokens with original offsets intact.
+  const tokenRe = /[^\s,;，、。；：！？（）【】《》"'<>`]+/g;
+  let match: RegExpExecArray | null;
+  while ((match = tokenRe.exec(maskedForBare)) !== null) {
+    const rawToken = match[0];
+    const cleaned = rawToken.replace(/^[([{•*·]+|[)\]}.,:;!?]+$/g, '');
+    if (!cleaned || cleaned.includes('://')) continue;
+    const bareMatch = cleaned.match(BARE_OWNER_REPO_RE);
+    if (!bareMatch) continue;
+    const key = normalizePair(bareMatch[1], bareMatch[2]);
+    if (key) {
+      candidates.push({ index: match.index, key });
+    }
+  }
+
+  candidates.sort((a, b) => a.index - b.index);
   const seen = new Set<string>();
   const all: string[] = [];
-
-  const tokens = rawText.split(/[\s,;，、]+/);
-  for (const rawToken of tokens) {
-    if (!rawToken) continue;
-    let owner = '';
-    let rawRepo = '';
-
-    const urlMatch = rawToken.match(GITHUB_URL_EXTRACT_RE);
-    if (urlMatch) {
-      owner = urlMatch[1];
-      rawRepo = urlMatch[2];
-    } else {
-      // Strip common wrapping punctuation around bare owner/repo tokens
-      const cleaned = rawToken.replace(/^[<([{'"`•*·]+|[>\])}'"`.,:;!?。；！]+$/g, '');
-      if (!cleaned || cleaned.includes('://')) continue;
-      const bareMatch = cleaned.match(BARE_OWNER_REPO_RE);
-      if (!bareMatch) continue;
-      owner = bareMatch[1];
-      rawRepo = bareMatch[2];
-    }
-
-    const ownerLower = owner.toLowerCase();
-    if (!GITHUB_OWNER_RE.test(owner) || GITHUB_RESERVED_OWNERS.has(ownerLower)) continue;
-
-    const repo = rawRepo.replace(/\.git$/i, '');
-    if (!repo || repo === '.' || repo === '..' || !GITHUB_REPO_RE.test(repo)) continue;
-
-    const key = `${ownerLower}/${repo.toLowerCase()}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      all.push(key);
+  for (const item of candidates) {
+    if (!seen.has(item.key)) {
+      seen.add(item.key);
+      all.push(item.key);
     }
   }
 

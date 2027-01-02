@@ -4777,6 +4777,38 @@ describe('收藏页批量粘贴 GitHub 仓库解析（parseBatchGitHubRepos）',
     assert.equal(res.repos[0], 'owner0/repo0');
     assert.equal(res.repos[19], 'owner19/repo19');
   });
+
+  it('清洗 Netscape HTML 书签源码、混排中文标点聊天记录并与纯 owner/repo 保序去重', async () => {
+    const { parseBatchGitHubRepos } = await import('@/lib/githubSearch');
+    const raw = [
+      '<!DOCTYPE NETSCAPE-Bookmark-file-1>',
+      '<DL><p>',
+      '<DT><A HREF="https://space.bilibili.com/123456" ADD_DATE="1700000000">B站合集</A>',
+      '<DT><A HREF="https://www.google.com/search?q=ios" ADD_DATE="1700000001">Google</A>',
+      '<DT><A HREF="https://linux.do/t/topic/123" ADD_DATE="1700000002">Linux.do</A>',
+      '<DT><A HREF="https://github.com/SideStore/SideStore/releases/" ICON="data:image/png;base64,iVBORw0KGgo">SideStore</A>',
+      '<DT><A HREF="https://example.com/blog/ios-tips" TYPE="text/html">个人博客</A>',
+      '<DT><A HREF="https://notgithub.com/fake/repo">仿冒域名</A><A HREF="https://example.com/github.com/path/spoof">路径伪装</A><A HREF="https://github.com/khcrysalis/Feather?tab=readme#top">Feather</A>',
+      '群友推荐https://github.com/LiveContainer/LiveContainer/issues/42，还有这个也不错：sidestore/sidestore。',
+      '补一个纯仓库名（capbeard/polaris）以及重复的https://www.github.com/KHCRYSALIS/Feather.git！',
+      '<DT><A HREF="https://github.com/topics/ios">保留路径</A>',
+      '<DT><A HREF="https://github.com/settings/tokens">系统设置</A>',
+      '<DT><A HREF="https://github.com/notifications">系统通知</A>',
+      '<DT><A HREF="https://github.com/my-org/tool.app/">Tool</A>',
+      '</DL><p>'
+    ].join('\n');
+
+    const res = parseBatchGitHubRepos(raw);
+    assert.deepEqual(res.repos, [
+      'sidestore/sidestore',
+      'khcrysalis/feather',
+      'livecontainer/livecontainer',
+      'capbeard/polaris',
+      'my-org/tool.app'
+    ]);
+    assert.equal(res.totalMatched, 5);
+    assert.equal(res.truncated, false);
+  });
 });
 
 

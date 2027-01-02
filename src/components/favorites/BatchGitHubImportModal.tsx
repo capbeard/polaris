@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ClipboardPaste, Loader2, X } from 'lucide-react';
 import ModalPortal from '@/components/ModalPortal';
 import { fetchIosApps } from '@/lib/data';
 import { buildRepoIndexMap, extractGitHubRepoKey } from '@/lib/githubReleases';
@@ -48,6 +48,7 @@ export default function BatchGitHubImportModal({
   const [importing, setImporting] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [summary, setSummary] = useState<BatchImportSummary | null>(null);
+  const [pasteHint, setPasteHint] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -66,6 +67,29 @@ export default function BatchGitHubImportModal({
     () => parseBatchGitHubRepos(rawText, MAX_BATCH_REPOS),
     [rawText]
   );
+
+  const handlePasteFromClipboard = async () => {
+    if (importing) return;
+    setPasteHint(null);
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.readText) {
+      setPasteHint(t('favorites.batchPasteUnsupported'));
+      return;
+    }
+    try {
+      const clipText = await navigator.clipboard.readText();
+      if (!clipText || !clipText.trim()) {
+        setPasteHint(t('favorites.batchPasteEmpty'));
+        return;
+      }
+      setRawText((prev) =>
+        prev.trim() ? `${prev.replace(/\s+$/, '')}\n${clipText.trim()}` : clipText
+      );
+      if (summary) setSummary(null);
+      triggerHaptic('selection');
+    } catch {
+      setPasteHint(t('favorites.batchPasteDenied'));
+    }
+  };
 
   const handleStartImport = async () => {
     if (importing || parsed.repos.length === 0) return;
@@ -271,6 +295,7 @@ export default function BatchGitHubImportModal({
               onChange={(e) => {
                 setRawText(e.target.value);
                 if (summary) setSummary(null);
+                if (pasteHint) setPasteHint(null);
               }}
               placeholder={t('favorites.batchPlaceholder')}
               autoCapitalize="off"
@@ -284,16 +309,35 @@ export default function BatchGitHubImportModal({
               }}
             />
 
-            <div className="flex items-center justify-between gap-2 text-[11px] px-0.5">
-              <span style={{ color: 'var(--polaris-muted)' }}>
-                {t('favorites.batchDetected', { count: parsed.repos.length })}
-              </span>
-              {parsed.truncated && (
-                <span className="font-medium" style={{ color: 'var(--polaris-amber)' }}>
-                  {t('favorites.batchTruncated', { max: MAX_BATCH_REPOS })}
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] px-0.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                <span style={{ color: 'var(--polaris-muted)' }}>
+                  {t('favorites.batchDetected', { count: parsed.repos.length })}
                 </span>
-              )}
+                {parsed.truncated && (
+                  <span className="font-medium" style={{ color: 'var(--polaris-amber)' }}>
+                    {t('favorites.batchTruncated', { max: MAX_BATCH_REPOS })}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => void handlePasteFromClipboard()}
+                className="inline-flex items-center justify-center gap-1 shrink-0 min-h-[44px] -my-2.5 px-2.5 -mr-1.5 rounded-full text-[11px] font-medium polaris-btn-press disabled:opacity-50"
+                style={{
+                  color: 'var(--polaris-muted)'
+                }}
+              >
+                <ClipboardPaste size={12} strokeWidth={1.75} />
+                <span>{t('favorites.batchPasteBtn')}</span>
+              </button>
             </div>
+            {pasteHint && (
+              <p className="text-[11px] px-0.5" style={{ color: 'var(--polaris-amber)' }}>
+                {pasteHint}
+              </p>
+            )}
           </div>
 
           {importing && progress && (
